@@ -82,15 +82,11 @@ public class CaptureService : Service(), SensorEventListener {
     private fun startCapture(intent: Intent?) {
         if (!running.compareAndSet(false, true)) return
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                buildNotification("Recording"),
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, buildNotification("Recording"))
-        }
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification("Recording"),
+            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+        )
 
         wakeLock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK, "trackday-buddy:capture",
@@ -172,17 +168,34 @@ public class CaptureService : Service(), SensorEventListener {
             )
         }
 
+        // See CapabilityProbe.registerMeasurements for why these three branches
+        // exist: API 31 added setFullTracking, API 33 added setIntervalMillis, and the
+        // Note 10 sits at 31.
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val request = GnssMeasurementRequest.Builder()
-                    .setFullTracking(true)
-                    .setIntervalMillis(0)
-                    .build()
-                locationManager.registerGnssMeasurementsCallback(
-                    request, { it.run() }, measurementCallback,
-                )
-            } else {
-                locationManager.registerGnssMeasurementsCallback(measurementCallback, handler)
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                    locationManager.registerGnssMeasurementsCallback(
+                        GnssMeasurementRequest.Builder()
+                            .setFullTracking(true)
+                            .setIntervalMillis(0)
+                            .build(),
+                        { it.run() },
+                        measurementCallback,
+                    )
+
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    locationManager.registerGnssMeasurementsCallback(
+                        GnssMeasurementRequest.Builder().setFullTracking(true).build(),
+                        { it.run() },
+                        measurementCallback,
+                    )
+
+                else -> {
+                    @Suppress("DEPRECATION")
+                    locationManager.registerGnssMeasurementsCallback(
+                        measurementCallback, handler,
+                    )
+                }
             }
         } catch (e: Exception) {
             queue.offer(
@@ -221,9 +234,7 @@ public class CaptureService : Service(), SensorEventListener {
             // The GNSS clock runs on its own timebase. Only elapsedRealtimeNanos puts
             // measurements on the same clock as the IMU, which is the whole point.
             val clock = event.clock
-            val tNanos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                clock.hasElapsedRealtimeNanos()
-            ) {
+            val tNanos = if (clock.hasElapsedRealtimeNanos()) {
                 clock.elapsedRealtimeNanos
             } else {
                 SystemClock.elapsedRealtimeNanos()
@@ -295,12 +306,10 @@ public class CaptureService : Service(), SensorEventListener {
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastThermal > THERMAL_INTERVAL_MS) {
                         lastThermal = now
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            writer.writeThermal(
-                                SystemClock.elapsedRealtimeNanos(),
-                                powerManager.currentThermalStatus,
-                            )
-                        }
+                        writer.writeThermal(
+                            SystemClock.elapsedRealtimeNanos(),
+                            powerManager.currentThermalStatus,
+                        )
                     }
 
                     // Bounded flush interval bounds what a crash can lose.

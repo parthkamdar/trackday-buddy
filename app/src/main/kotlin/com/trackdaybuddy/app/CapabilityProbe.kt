@@ -160,24 +160,50 @@ public class CapabilityProbe(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    /**
+     * Full tracking turns off duty cycling, which is what otherwise makes a phone
+     * behave like a 1 Hz logger (docs/03-accuracy-playbook.md §2).
+     *
+     * Three API levels matter here and they are not the same:
+     *  - API 31 added `GnssMeasurementRequest` and `setFullTracking`;
+     *  - API 33 added `setIntervalMillis`;
+     *  - below 31 only the deprecated callback registration exists.
+     *
+     * The Galaxy Note 10 — the primary capture device — ends at API 31, so these have
+     * to be branched separately. The version check wraps the call itself rather than
+     * the request construction, both because that is what lint can verify and because
+     * it keeps the guard next to the thing being guarded.
+     */
     private fun registerMeasurements(
         callback: GnssMeasurementsEvent.Callback,
         handler: Handler,
     ): Boolean = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Full tracking turns off duty cycling. Without it the chipset sleeps
-            // between epochs to save power, which is exactly the behaviour that makes
-            // a phone look like a 1 Hz logger (docs/03-accuracy-playbook.md §2).
-            val request = GnssMeasurementRequest.Builder()
-                .setFullTracking(true)
-                .setIntervalMillis(0)
-                .build()
-            fullTrackingRequested = true
-            locationManager.registerGnssMeasurementsCallback(
-                request, { it.run() }, callback,
-            )
-        } else {
-            locationManager.registerGnssMeasurementsCallback(callback, handler)
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                fullTrackingRequested = true
+                locationManager.registerGnssMeasurementsCallback(
+                    GnssMeasurementRequest.Builder()
+                        .setFullTracking(true)
+                        .setIntervalMillis(0)
+                        .build(),
+                    { it.run() },
+                    callback,
+                )
+            }
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                fullTrackingRequested = true
+                locationManager.registerGnssMeasurementsCallback(
+                    GnssMeasurementRequest.Builder().setFullTracking(true).build(),
+                    { it.run() },
+                    callback,
+                )
+            }
+
+            else -> {
+                @Suppress("DEPRECATION")
+                locationManager.registerGnssMeasurementsCallback(callback, handler)
+            }
         }
     } catch (_: Exception) {
         false
@@ -257,27 +283,13 @@ public class CapabilityProbe(private val context: Context) {
         }
     }.trim()
 
-    private fun gnssHardwareModelName(): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            locationManager.gnssHardwareModelName
-        } else {
-            null
-        }
+    private fun gnssHardwareModelName(): String? = locationManager.gnssHardwareModelName
 
-    private fun gnssYearOfHardware(): Int? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            locationManager.gnssYearOfHardware
-        } else {
-            null
-        }
+    private fun gnssYearOfHardware(): Int = locationManager.gnssYearOfHardware
 
-    private fun currentThermalStatus(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerManager.currentThermalStatus
-        } else {
-            -1
-        }
+    private fun currentThermalStatus(): Int = powerManager.currentThermalStatus
 
+    /** Thermal headroom is API 30; unlike the calls above, this guard is real. */
     private fun currentThermalHeadroom(): Float? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { powerManager.getThermalHeadroom(0) }

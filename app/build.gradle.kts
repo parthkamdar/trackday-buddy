@@ -1,6 +1,7 @@
 plugins {
+    // AGP 9 compiles Kotlin itself; the separate kotlin-android plugin is gone.
+    // https://kotl.in/gradle/agp-built-in-kotlin
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
@@ -13,6 +14,27 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0-phase0"
+    }
+
+    lint {
+        // Lint failures fail the build. It caught a NoSuchMethodError on the primary
+        // capture device that no test here would have: setIntervalMillis is API 33
+        // while the Galaxy Note 10 ends at API 31.
+        abortOnError = true
+        checkDependencies = true
+
+        disable += setOf(
+            // Capture genuinely requires real GNSS and a gyro. A device without them
+            // cannot record a usable session, so excluding it from install is correct.
+            "UnnecessaryRequiredFeature",
+            // Phase 0's capture screen is a developer tool and is never localised.
+            // Revisit when the real UI lands (phase 9).
+            "SetTextI18n",
+            // allowBackup=false is deliberate: session data stays on the device
+            // (docs/00-principles.md derived rule 4). The replacement attribute only
+            // narrows what is backed up, which is not what we want.
+            "DataExtractionRules",
+        )
     }
 
     buildFeatures {
@@ -32,8 +54,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-
-kotlin { jvmToolchain(17) }
 
 dependencies {
     // Deliberately the only dependency. Phase 0's capture activity uses plain framework

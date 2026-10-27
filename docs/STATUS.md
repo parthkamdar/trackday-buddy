@@ -4,8 +4,9 @@ Updated: 2026-10-28 · Machine: ubuntu · Branch: main
 
 ## Now
 
-**Phase 0, mostly done.** The pure-JVM half is built, tested and verified end to end.
-The Android half is written but **has never been compiled** — see In flight.
+**Phase 0 complete on the build side.** All four modules compile; `:app` produces a
+debug APK; 34 tests and lint are green from a cold build. What remains is physical:
+run the probe on both phones, then capture fixture #1.
 
 ## Done
 
@@ -19,31 +20,46 @@ The Android half is written but **has never been compiled** — see In flight.
 - `:format` — tdblog container, writer, reader, device profile, session manifest
 - `:core` — WGS84/ENU geodesy, `Metric` (Known | Suppressed), session summariser
 - `:replay` — `tdb inspect` and `tdb synth`
-- `:app` — capability probe, capture service, throwaway capture activity *(unbuilt)*
-- CI: JVM job (no SDK) + Android job; Android-free check; degraded-session smoke test
-- 34 tests, green from a cold build with caches disabled
+- `:app` — capability probe, capture service, throwaway capture activity; **builds**,
+  debug APK 3.7 MB, lint clean
+- CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
+  smoke test
+- 34 tests + lint, green from a cold build with caches disabled
 
 ## In flight
 
-- **`:app` has never compiled.** No Android SDK on this machine — installing it needs
-  the SDK licences accepted, which is a consent step for Parth, not something to
-  automate. Expect real compile errors on first build, most likely in
-  `app/build.gradle.kts` (AGP 9 DSL) and around API-level guards. Everything it depends
-  on (`:core`, `:format`) is tested, so failures should be confined to the module.
-- Nothing else is half-finished.
+Nothing. The tree is clean and everything committed builds.
+
+### What the first `:app` build turned up
+
+Recorded because two of these will recur:
+
+1. **A crash on the primary capture device.** `GnssMeasurementRequest.Builder
+   .setIntervalMillis` is API 33; it was guarded at API 31. The Galaxy Note 10 ends at
+   **API 31**, exactly in the gap, so both the probe and the capture service would have
+   thrown `NoSuchMethodError` on the phone this project is built around. Now branched
+   three ways: API 33 (full tracking + interval), API 31 (full tracking only), below
+   that the deprecated registration. **Android lint found this, not a test** — which is
+   why `abortOnError` is on and lint runs in CI.
+2. **FINE location without COARSE.** Since Android 12 the permission dialog offers a
+   precise/approximate toggle; requesting FINE alone can silently yield approximate
+   location, which would produce quietly useless lap times. Both are now requested.
+3. **AGP 9 compiles Kotlin itself** — the `org.jetbrains.kotlin.android` plugin is gone,
+   and `:app` has no `kotlin { }` block.
+4. **Plugins must be declared once at the root** with `apply false`, or a versioned
+   request in a subproject fails against an unversioned classpath entry.
+5. Six dead `SDK_INT >= 29` guards removed (minSdk is 29, so they could never be false).
 
 ## Next
 
-1. **Accept the Android SDK licences and build `:app`** — [dev-setup.md](dev-setup.md)
-   has the commands. Fix whatever the first compile turns up.
-2. **Run the capability probe** on the Note 10 and the Pixel 10, 30 s outdoors.
+1. **Install the debug APK and run the capability probe** on the Note 10 and the Pixel 10, 30 s outdoors.
    *This is what makes the accuracy targets in [10](10-product-spec.md) real; they are
    provisional until it runs.* The answers that change plans: raw-measurement rate,
    L1+L5, valid carrier phase, gyro max rate, `SensorDirectChannel`.
-3. **Capture fixture #1 at Aruani Grid**, with RaceChrono running alongside. Pull it,
+2. **Capture fixture #1 at Aruani Grid**, with RaceChrono running alongside. Pull it,
    `tdb inspect` it, commit it under `tests/fixtures/` via LFS with expected results.
    This closes the Phase 0 gate.
-4. Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against
+3. Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against
    a hand-placed line — target ±0.1 s vs RaceChrono on the same ride.
 
 ## Blocked / needs a real ride
@@ -62,9 +78,15 @@ The Android half is written but **has never been compiled** — see In flight.
   call; no build dependency. See [05](05-rea-playbook.md).
 - `:app` will need androidx eventually (Compose, phase 9). Keep it out until then —
   right now `:core` is its only dependency and that is worth preserving.
+- compileSdk/targetSdk 36 while 37 exists; lint warns about both. Deliberate for now —
+  a targetSdk bump changes runtime behaviour and deserves its own tested step, not a
+  drive-by. The warnings are left visible rather than suppressed so they do not rot.
 
 ## Toolchain on this machine (ubuntu)
 
-JDK 17.0.21 Temurin and Gradle 9.8.2 were installed under `~/.local/opt/` (no sudo,
-both checksum-verified). Nothing system-wide. The wrapper means only the JDK matters;
-see [dev-setup.md](dev-setup.md) for the Mac.
+JDK 17.0.21 Temurin and Gradle 9.8.2 under `~/.local/opt/` (no sudo, both
+checksum-verified). Android SDK at `~/Android/Sdk` — platform 36, build-tools 36.0.0,
+platform-tools. `local.properties` points at it and is gitignored.
+
+The Mac needs the same three; see [dev-setup.md](dev-setup.md). Only the JDK and the
+Android SDK are real installs — Gradle comes from the wrapper.

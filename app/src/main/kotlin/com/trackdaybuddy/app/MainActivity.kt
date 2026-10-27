@@ -219,7 +219,12 @@ public class MainActivity : Activity() {
 
     private fun requestPermissionsIfNeeded() {
         val wanted = mutableListOf<String>()
-        if (!hasLocationPermission()) wanted += Manifest.permission.ACCESS_FINE_LOCATION
+        if (!hasLocationPermission()) {
+            // Both, together. Asking for FINE alone lets the system grant only the
+            // approximate variant, which would quietly produce useless lap times.
+            wanted += Manifest.permission.ACCESS_FINE_LOCATION
+            wanted += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED

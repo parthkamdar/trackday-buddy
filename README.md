@@ -6,12 +6,14 @@ for **beginner and intermediate riders**.
 No external hardware. No subscription. No cloud. Four metrics done properly instead of
 forty done loosely.
 
-**Current state: Phase 0.** The pure-JVM half builds and tests green; the Android app
-is written but not yet compiled. See [docs/STATUS.md](docs/STATUS.md).
+**Current state: Phase 0 built.** All four modules compile, the debug APK builds, 34
+tests and lint are green. Next is physical: run the capability probe, then capture the
+first fixture at Aruani Grid. See [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 ./gradlew check          # :core, :format, :replay - no Android SDK needed
 ./gradlew :replay:installDist && ./replay/build/install/tdb/bin/tdb help
+./gradlew :app:assembleDebug :app:lintDebug   # needs an Android SDK
 ```
 
 ---

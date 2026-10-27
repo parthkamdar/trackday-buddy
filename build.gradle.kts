@@ -1,6 +1,10 @@
+// Every plugin is declared once here, with its version, and applied in the modules
+// that need it. Declaring a versioned plugin only in a subproject fails once another
+// subproject has already put the same artifact on the build classpath unversioned.
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.android.application) apply false
 }
 
 // ---------------------------------------------------------------------------

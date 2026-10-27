@@ -58,13 +58,19 @@ mkdir -p "$ANDROID_HOME/cmdline-tools"
 # download commandlinetools-<os>-<build>_latest.zip from
 # https://developer.android.com/studio#command-line-tools-only
 # unzip so that the tools land in $ANDROID_HOME/cmdline-tools/latest/
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
   "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 ```
 
-You have to read and accept the Android SDK licence terms yourself — that is a consent
-step, not something to automate away.
+Installing implies accepting the [Android SDK terms](https://developer.android.com/studio/terms).
+The separate `sdkmanager --licenses` step is gone — the current tool reports that the
+option "is no longer needed" and prompts during install instead.
+
+Then point the build at it:
+
+```bash
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+```
 
 Then:
 
@@ -97,6 +103,16 @@ adb shell ls /sdcard/Android/data/com.trackdaybuddy.app/files/sessions
 adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/<name>.tdblog
 ./replay/build/install/tdb/bin/tdb inspect <name>.tdblog
 ```
+
+Build and lint the app:
+
+```bash
+./gradlew :app:assembleDebug :app:lintDebug
+```
+
+Lint has `abortOnError`, deliberately: it is the only thing in the build that checks API
+levels against `minSdk`, and it has already caught a crash that would only have appeared
+on the Note 10.
 
 `inspect` exits non-zero when the session is not clean — truncated, dropped samples, or
 out-of-order timestamps — so it can gate a script.
@@ -131,6 +147,15 @@ Gradle prints at configuration time, and set `sdk.dir` in `local.properties`.
 to GitHub and Gradle's pre-flight check does not follow it. `validateDistributionUrl` is
 off in `gradle-wrapper.properties`; the pinned `distributionSha256Sum` is the real
 integrity guarantee.
+
+**`Error resolving plugin [id: 'org.jetbrains.kotlin.android']`** — "already on the
+classpath with an unknown version". Every plugin must be declared once in the root
+`build.gradle.kts` with `apply false`; a versioned request in a subproject fails once
+another subproject has put the same artifact on the build classpath.
+
+**`The 'org.jetbrains.kotlin.android' plugin is no longer required since AGP 9.0`.**
+AGP 9 compiles Kotlin itself. `:app` applies only `com.android.application`, and there
+is no `kotlin { }` block in it. See [kotl.in/gradle/agp-built-in-kotlin](https://kotl.in/gradle/agp-built-in-kotlin).
 
 **`checkNoAndroid` fails.** Something in `:core`, `:format` or `:replay` imported
 `android.*`. That is the one structural rule in the repo — move the code to `:app`
