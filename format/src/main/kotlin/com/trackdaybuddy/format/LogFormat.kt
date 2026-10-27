@@ -1,0 +1,93 @@
+package com.trackdaybuddy.format
+
+/**
+ * The on-disk raw session log ("tdblog").
+ *
+ * Design constraints, from docs/00-principles.md and docs/11-engineering.md:
+ *  - The logger writes **raw only**. Nothing here is smoothed, corrected or converted.
+ *    Timestamps are exactly what the sensor reported.
+ *  - A session interrupted by a crash or a dead battery must still be fully processable
+ *    up to the interruption, so the reader tolerates a truncated final frame.
+ *  - A v1 log must still be readable by v3 code, so unknown record types are skipped
+ *    using the frame length rather than treated as corruption.
+ *
+ * Layout:
+ *
+ *     header  : magic[8] "TDBLOG\0\0" | formatVersion u16 | flags u16 | reserved[20]
+ *     frames  : repeated { varint frameLen | recordType u8 | payload[frameLen-1] }
+ *
+ * All multi-byte scalars are big-endian. `frameLen` counts the type byte plus payload.
+ *
+ * Rationale for a hand-rolled container rather than protobuf: see
+ * docs/decisions/0002-raw-log-format.md.
+ */
+public object LogFormat {
+    public val MAGIC: ByteArray = byteArrayOf(
+        'T'.code.toByte(), 'D'.code.toByte(), 'B'.code.toByte(), 'L'.code.toByte(),
+        'O'.code.toByte(), 'G'.code.toByte(), 0, 0,
+    )
+
+    public const val FORMAT_VERSION: Int = 1
+    public const val HEADER_SIZE: Int = 32
+    public const val RESERVED_SIZE: Int = 20
+
+    /** Guards against a corrupt length prefix being read as a gigabyte allocation. */
+    public const val MAX_FRAME_BYTES: Int = 1 shl 20
+
+    public const val FILE_EXTENSION: String = "tdblog"
+}
+
+/**
+ * Record type tags. Values are permanent: never reuse or renumber one.
+ * Grouped by decade so related types stay together as the set grows.
+ */
+public object RecordType {
+    public const val MANIFEST: Int = 0x01
+
+    public const val ACCEL: Int = 0x10
+    public const val GYRO: Int = 0x11
+    public const val MAG: Int = 0x12
+    public const val BARO: Int = 0x13
+
+    public const val GNSS_FIX: Int = 0x20
+    public const val GNSS_MEASUREMENT: Int = 0x21
+
+    public const val THERMAL: Int = 0x30
+    public const val MARKER: Int = 0x31
+    public const val CAPTURE_ERROR: Int = 0x32
+}
+
+/** What a [LogRecord.Marker] marks. */
+public enum class MarkerKind {
+    SESSION_START,
+    SESSION_END,
+    CALIBRATION_STATIC_BEGIN,
+    CALIBRATION_STATIC_END,
+    CALIBRATION_STRAIGHT_BEGIN,
+    CALIBRATION_STRAIGHT_END,
+    RIDER_TAP,
+    UNKNOWN,
+    ;
+
+    public companion object {
+        public fun fromOrdinal(i: Int): MarkerKind = entries.getOrElse(i) { UNKNOWN }
+    }
+}
+
+/**
+ * Why a capture error was recorded. Any of these means samples were lost, which the
+ * debrief must surface rather than hide (docs/10-product-spec.md, non-functional
+ * requirements).
+ */
+public enum class CaptureErrorKind {
+    BUFFER_OVERRUN,
+    WRITE_FAILURE,
+    SENSOR_UNAVAILABLE,
+    GNSS_UNAVAILABLE,
+    UNKNOWN,
+    ;
+
+    public companion object {
+        public fun fromOrdinal(i: Int): CaptureErrorKind = entries.getOrElse(i) { UNKNOWN }
+    }
+}

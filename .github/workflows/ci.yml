@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The pure-JVM modules build and test without an Android SDK anywhere in sight.
+  # That is the structural rule from docs/11-engineering.md §2, enforced rather than
+  # trusted: if :core or :format ever picks up an Android dependency, this job stops
+  # being able to run and we find out immediately.
+  jvm:
+    name: core / format / replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Android-free check
+        run: ./gradlew checkNoAndroidAll --no-configuration-cache
+
+      - name: Build and test
+        run: ./gradlew check
+
+      - name: End-to-end smoke test
+        run: |
+          ./gradlew :replay:installDist -q
+          TDB=./replay/build/install/tdb/bin/tdb
+
+          # A clean synthetic session must inspect cleanly and exit 0.
+          "$TDB" synth /tmp/clean.tdblog --laps 4
+          "$TDB" inspect /tmp/clean.tdblog
+
+          # A degraded one must be detected and exit non-zero. If this ever passes,
+          # the integrity reporting has silently stopped working.
+          "$TDB" synth /tmp/degraded.tdblog --laps 3 --gnss-gap --drop-samples --truncate
+          if "$TDB" inspect /tmp/degraded.tdblog > /tmp/degraded.txt; then
+            echo "FAIL: a degraded session was reported as clean"
+            cat /tmp/degraded.txt
+            exit 1
+          fi
+          grep -q "NOT CLEAN" /tmp/degraded.txt
+          grep -q "truncated" /tmp/degraded.txt
+          grep -q "BUFFER_OVERRUN" /tmp/degraded.txt
+          echo "degraded session correctly reported as not clean"
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '*/build/reports/tests/**'
+
+  android:
+    name: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble debug
+        run: ./gradlew :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: trackday-buddy-debug
+          path: app/build/outputs/apk/debug/*.apk

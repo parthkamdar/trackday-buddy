@@ -1,0 +1,97 @@
+package com.trackdaybuddy.core.session
+
+import com.trackdaybuddy.format.CaptureErrorKind
+import com.trackdaybuddy.format.LogRecord
+import com.trackdaybuddy.format.SessionManifest
+
+/**
+ * What a raw log actually contains, measured rather than assumed.
+ *
+ * This is the Phase 0 gate: capture a real ride, replay it, and read off whether the
+ * device gave us what the device profile claimed. It stays useful afterwards — the
+ * debrief surfaces [integrity] so a session with dropped samples is never quietly
+ * presented as sound (docs/10-product-spec.md, non-functional requirements).
+ */
+public data class SessionSummary(
+    val manifest: SessionManifest?,
+    val durationSeconds: Double,
+    val channels: List<ChannelStats>,
+    val gnss: GnssObservations,
+    val integrity: IntegrityReport,
+    val markers: List<LogRecord.Marker>,
+    val unknownRecordTypes: Map<Int, Int>,
+)
+
+/**
+ * Per-channel timing. [medianRateHz] is what the sensor really delivered, which is
+ * routinely not what was requested.
+ */
+public data class ChannelStats(
+    val channel: String,
+    val count: Long,
+    /**
+     * Distinct timestamps. For per-satellite GNSS measurements this is the number of
+     * epochs, which is the meaningful rate — [count] counts one record per satellite
+     * per epoch and would make a healthy 1 Hz chipset look like 8 Hz.
+     */
+    val epochCount: Long,
+    val firstTNanos: Long,
+    val lastTNanos: Long,
+    /** Epochs per second. Duplicate timestamps within an epoch do not inflate it. */
+    val medianRateHz: Double,
+    /**
+     * Spread of inter-sample intervals, as a fraction of the median interval. High
+     * jitter degrades the filter even when the mean rate looks fine, so it is reported
+     * separately rather than hidden inside an average.
+     */
+    val jitterRatio: Double,
+    /** Intervals longer than [GAP_FACTOR] times the median — dropped samples or a stall. */
+    val gaps: List<Gap>,
+) {
+    public val durationSeconds: Double get() = (lastTNanos - firstTNanos) / 1e9
+
+    public companion object {
+        public const val GAP_FACTOR: Double = 5.0
+    }
+}
+
+public data class Gap(val startTNanos: Long, val durationSeconds: Double)
+
+/** What the GNSS chipset actually produced, as opposed to what it advertises. */
+public data class GnssObservations(
+    val fixCount: Long,
+    val measurementCount: Long,
+    val medianFixRateHz: Double,
+    val medianMeasurementRateHz: Double,
+    val constellationsSeen: Set<Int>,
+    val carrierFrequenciesHz: Set<Long>,
+    val dualFrequency: Boolean,
+    /** True only if at least one measurement carried a usable accumulated delta range. */
+    val accumulatedDeltaRangeSeen: Boolean,
+    val maxSatellitesUsed: Int,
+    val medianHorizontalAccuracyM: Double?,
+    val medianSpeedAccuracyMps: Double?,
+)
+
+/**
+ * Whether this session can be trusted.
+ *
+ * [isClean] is deliberately strict: any dropped sample, any truncation, any capture
+ * error means the answer is no. A session that fails this is still processable, but the
+ * debrief must say so.
+ */
+public data class IntegrityReport(
+    val truncated: Boolean,
+    val captureErrors: List<CaptureErrorSummary>,
+    val totalRecords: Long,
+    val outOfOrderTimestamps: Long,
+) {
+    public val isClean: Boolean
+        get() = !truncated && captureErrors.isEmpty() && outOfOrderTimestamps == 0L
+}
+
+public data class CaptureErrorSummary(
+    val kind: CaptureErrorKind,
+    val count: Int,
+    val firstDetail: String,
+)

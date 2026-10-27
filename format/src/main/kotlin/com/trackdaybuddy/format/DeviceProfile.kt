@@ -1,0 +1,140 @@
+package com.trackdaybuddy.format
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * What a specific phone can actually do, as measured rather than assumed.
+ *
+ * This is the output of the capability probe and it is committed alongside every
+ * fixture. The pipeline reads it instead of guessing (docs/11-engineering.md §3.1).
+ *
+ * Two uses that matter:
+ *  - deciding whether the per-satellite raw-GNSS path is worth running at all;
+ *  - carrying per-device sensor latency offsets, since a 20 ms error is 0.8 m of
+ *    position error through the filter at speed.
+ */
+@Serializable
+public data class DeviceProfile(
+    val schemaVersion: Int = SCHEMA_VERSION,
+    val capturedAtEpochMs: Long,
+    val device: DeviceIdentity,
+    val sensors: List<SensorCapability>,
+    val gnss: GnssCapability,
+    val thermal: ThermalSnapshot?,
+    /**
+     * Measured offsets applied to each sensor's reported timestamp, nanoseconds.
+     * Empty until a calibration pass has run — never guessed, never defaulted.
+     */
+    val sensorLatencyOffsetNanos: Map<String, Long> = emptyMap(),
+    val notes: String = "",
+) {
+    public companion object {
+        public const val SCHEMA_VERSION: Int = 1
+
+        public val json: Json = Json {
+            prettyPrint = true
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
+    }
+}
+
+@Serializable
+public data class DeviceIdentity(
+    val manufacturer: String,
+    val model: String,
+    val device: String,
+    val androidRelease: String,
+    val sdkInt: Int,
+    val buildFingerprint: String,
+)
+
+@Serializable
+public data class SensorCapability(
+    val type: Int,
+    val stringType: String,
+    val name: String,
+    val vendor: String,
+    val version: Int,
+    /** Derived from minDelay; 0 means the sensor is event-driven rather than streaming. */
+    val maxRateHz: Double,
+    val minDelayUs: Int,
+    val maxDelayUs: Int,
+    val resolution: Float,
+    val maximumRange: Float,
+    val powerMa: Float,
+    val fifoReservedEventCount: Int,
+    val fifoMaxEventCount: Int,
+    /**
+     * Whether `SensorDirectChannel` is usable. Without it we rely on
+     * SENSOR_DELAY_FASTEST plus batching, which has worse jitter.
+     */
+    val supportsDirectChannel: Boolean,
+    val highestDirectReportRateLevel: Int,
+)
+
+/**
+ * The GNSS questions the probe exists to answer. Every field is observed, not inferred
+ * from the model name.
+ */
+@Serializable
+public data class GnssCapability(
+    val hasRawMeasurementSupport: Boolean,
+    /** Measured, not requested — the chipset may deliver faster or slower than asked. */
+    val measuredMeasurementRateHz: Double?,
+    val measuredFixRateHz: Double?,
+    /** Android 12+: whether duty cycling could actually be disabled. */
+    val fullTrackingRequested: Boolean,
+    val constellationsSeen: List<String>,
+    /** Distinct carrier frequencies observed, Hz. Two entries means dual-band (L1+L5). */
+    val carrierFrequenciesHz: List<Double>,
+    val dualFrequency: Boolean,
+    /** Carrier phase. Present on some chipsets only, and the ADR state must still be checked. */
+    val accumulatedDeltaRangeAvailable: Boolean,
+    val hardwareModelName: String?,
+    val yearOfHardware: Int?,
+    val maxCn0DbHz: Double?,
+    val satellitesSeen: Int,
+    val observationWindowSeconds: Double,
+)
+
+@Serializable
+public data class ThermalSnapshot(
+    val statusAtStart: Int,
+    val statusAtEnd: Int,
+    val headroomAtStart: Float?,
+    val headroomAtEnd: Float?,
+)
+
+/**
+ * Session metadata, written as the first record of every log.
+ *
+ * [trackId] may be null: the rider can record at a venue we have never seen and name it
+ * afterwards, which is the primary track-creation path (docs/10-product-spec.md §2.5).
+ */
+@Serializable
+public data class SessionManifest(
+    val schemaVersion: Int = SCHEMA_VERSION,
+    val sessionId: String,
+    val startedAtEpochMs: Long,
+    /** Capture-clock reading at [startedAtEpochMs], the only link between the two clocks. */
+    val startedAtElapsedNanos: Long,
+    val appVersion: String,
+    val logFormatVersion: Int = LogFormat.FORMAT_VERSION,
+    val trackId: String? = null,
+    val trackName: String? = null,
+    val vehicleId: String? = null,
+    val mountNote: String = "",
+    val riderNote: String = "",
+    val deviceProfile: DeviceProfile,
+) {
+    public fun toJson(): String = DeviceProfile.json.encodeToString(this)
+
+    public companion object {
+        public const val SCHEMA_VERSION: Int = 1
+
+        public fun fromJson(text: String): SessionManifest =
+            DeviceProfile.json.decodeFromString(text)
+    }
+}

@@ -1,0 +1,294 @@
+package com.trackdaybuddy.core.session
+
+import com.trackdaybuddy.format.CaptureErrorKind
+import com.trackdaybuddy.format.LogReader
+import com.trackdaybuddy.format.LogRecord
+import com.trackdaybuddy.format.SessionManifest
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * Single pass over a raw log, producing [SessionSummary].
+ *
+ * Single pass because the same code runs on the phone right after a session, where
+ * re-reading a 100 MB file is not free. Memory is bounded regardless of session length:
+ * inter-sample intervals are decimated once the retained set is full, which leaves the
+ * median unchanged while keeping the footprint flat.
+ */
+public class SessionSummarizer {
+
+    private val channels = LinkedHashMap<String, ChannelAccumulator>()
+    private val markers = mutableListOf<LogRecord.Marker>()
+    private val captureErrors = LinkedHashMap<CaptureErrorKind, MutableList<String>>()
+    private val unknownTypes = LinkedHashMap<Int, Int>()
+
+    private var manifest: SessionManifest? = null
+    private var manifestParseError: String? = null
+    private var totalRecords = 0L
+
+    private val constellations = linkedSetOf<Int>()
+    private val carrierFrequencies = linkedSetOf<Long>()
+    private var adrSeen = false
+    private var maxSatellitesUsed = 0
+    private val horizontalAccuracies = BoundedSamples()
+    private val speedAccuracies = BoundedSamples()
+
+    public fun accept(record: LogRecord) {
+        totalRecords++
+        when (record) {
+            is LogRecord.Manifest -> parseManifest(record)
+
+            is LogRecord.Accel -> channel(CH_ACCEL).add(record.tNanos)
+            is LogRecord.Gyro -> channel(CH_GYRO).add(record.tNanos)
+            is LogRecord.Mag -> channel(CH_MAG).add(record.tNanos)
+            is LogRecord.Baro -> channel(CH_BARO).add(record.tNanos)
+
+            is LogRecord.GnssFix -> {
+                channel(CH_GNSS_FIX).add(record.tNanos)
+                maxSatellitesUsed = maxOf(maxSatellitesUsed, record.satellitesUsed)
+                if (record.horizontalAccuracyM > 0f) {
+                    horizontalAccuracies.add(record.horizontalAccuracyM.toDouble())
+                }
+                if (record.speedAccuracyMps > 0f) {
+                    speedAccuracies.add(record.speedAccuracyMps.toDouble())
+                }
+            }
+
+            is LogRecord.GnssMeasurement -> {
+                channel(CH_GNSS_MEAS).add(record.tNanos)
+                constellations += record.constellation
+                if (record.carrierFrequencyHz > 0f) {
+                    carrierFrequencies += record.carrierFrequencyHz.toLong()
+                }
+                // ADR state bit 0 is "valid"; anything else means the carrier phase
+                // cannot be used, however non-zero the range looks.
+                if (record.adrState and 0x1 != 0 && record.accumulatedDeltaRangeM != 0.0) {
+                    adrSeen = true
+                }
+            }
+
+            is LogRecord.Thermal -> channel(CH_THERMAL).add(record.tNanos)
+            is LogRecord.Marker -> markers += record
+            is LogRecord.CaptureError ->
+                captureErrors.getOrPut(record.kind) { mutableListOf() } += record.detail
+
+            is LogRecord.Unknown ->
+                unknownTypes[record.type] = (unknownTypes[record.type] ?: 0) + 1
+        }
+    }
+
+    public fun summarize(truncated: Boolean): SessionSummary {
+        val stats = channels.map { (name, acc) -> acc.toStats(name) }
+        val span = stats.filter { it.count > 1 }
+        val duration = if (span.isEmpty()) {
+            0.0
+        } else {
+            (span.maxOf { it.lastTNanos } - span.minOf { it.firstTNanos }) / 1e9
+        }
+
+        val errors = captureErrors.map { (kind, details) ->
+            CaptureErrorSummary(kind, details.size, details.firstOrNull().orEmpty())
+        }
+
+        val fixStats = stats.firstOrNull { it.channel == CH_GNSS_FIX }
+        val measStats = stats.firstOrNull { it.channel == CH_GNSS_MEAS }
+
+        return SessionSummary(
+            manifest = manifest,
+            durationSeconds = duration,
+            channels = stats,
+            gnss = GnssObservations(
+                fixCount = fixStats?.count ?: 0L,
+                measurementCount = measStats?.count ?: 0L,
+                medianFixRateHz = fixStats?.medianRateHz ?: 0.0,
+                medianMeasurementRateHz = measStats?.medianRateHz ?: 0.0,
+                constellationsSeen = constellations,
+                carrierFrequenciesHz = carrierFrequencies,
+                dualFrequency = distinctBands(carrierFrequencies) >= 2,
+                accumulatedDeltaRangeSeen = adrSeen,
+                maxSatellitesUsed = maxSatellitesUsed,
+                medianHorizontalAccuracyM = horizontalAccuracies.median(),
+                medianSpeedAccuracyMps = speedAccuracies.median(),
+            ),
+            integrity = IntegrityReport(
+                truncated = truncated,
+                captureErrors = errors,
+                totalRecords = totalRecords,
+                outOfOrderTimestamps = channels.values.sumOf { it.outOfOrder },
+            ),
+            markers = markers.toList(),
+            unknownRecordTypes = unknownTypes.toMap(),
+        )
+    }
+
+    private fun parseManifest(record: LogRecord.Manifest) {
+        try {
+            manifest = SessionManifest.fromJson(record.json)
+        } catch (e: Exception) {
+            // A damaged manifest must not stop us salvaging the sensor data behind it.
+            manifestParseError = e.message
+        }
+    }
+
+    private fun channel(name: String) = channels.getOrPut(name) { ChannelAccumulator() }
+
+    /**
+     * Carrier frequencies within a megahertz of each other are the same band; chipsets
+     * report slightly different values for GPS L1 and Galileo E1, which are both ~1575
+     * MHz and must not be counted as dual-frequency.
+     */
+    private fun distinctBands(frequencies: Set<Long>): Int {
+        val sorted = frequencies.sorted()
+        var bands = 0
+        var last = Long.MIN_VALUE
+        for (f in sorted) {
+            if (abs(f - last) > BAND_SEPARATION_HZ) {
+                bands++
+                last = f
+            }
+        }
+        return bands
+    }
+
+    public companion object {
+        public const val CH_ACCEL: String = "accel"
+        public const val CH_GYRO: String = "gyro"
+        public const val CH_MAG: String = "mag"
+        public const val CH_BARO: String = "baro"
+        public const val CH_GNSS_FIX: String = "gnss_fix"
+        public const val CH_GNSS_MEAS: String = "gnss_meas"
+        public const val CH_THERMAL: String = "thermal"
+
+        private const val BAND_SEPARATION_HZ = 50_000_000L
+
+        /** Convenience for the replay CLI and for the on-device debrief. */
+        public fun summarize(file: File): SessionSummary =
+            LogReader.open(file).use { reader ->
+                val summarizer = SessionSummarizer()
+                reader.records().forEach(summarizer::accept)
+                summarizer.summarize(reader.truncated)
+            }
+    }
+}
+
+/** Accumulates timing for one channel without retaining every sample. */
+private class ChannelAccumulator {
+    var count = 0L
+    var epochs = 0L
+    var first = Long.MAX_VALUE
+    var last = Long.MIN_VALUE
+    var outOfOrder = 0L
+
+    private var previous = Long.MIN_VALUE
+    private val intervals = BoundedSamples()
+
+    /** Intervals above this are kept in full; real gaps are rare, so this stays small. */
+    private val gapCandidates = mutableListOf<Pair<Long, Long>>()
+
+    fun add(tNanos: Long) {
+        count++
+        if (tNanos < first) first = tNanos
+        if (tNanos > last) last = tNanos
+        if (previous != Long.MIN_VALUE) {
+            val delta = tNanos - previous
+            when {
+                delta < 0 -> outOfOrder++
+                // Several records sharing one timestamp are one epoch, not several
+                // samples: per-satellite GNSS measurements arrive this way.
+                delta == 0L -> Unit
+                else -> {
+                    epochs++
+                    intervals.add(delta.toDouble())
+                    if (delta > GAP_CANDIDATE_NANOS && gapCandidates.size < MAX_GAP_CANDIDATES) {
+                        gapCandidates += previous to delta
+                    }
+                }
+            }
+        } else {
+            epochs++
+        }
+        if (tNanos > previous) previous = tNanos
+    }
+
+    fun toStats(name: String): ChannelStats {
+        val medianInterval = intervals.median()
+        val rate = if (medianInterval != null && medianInterval > 0) 1e9 / medianInterval else 0.0
+        val jitter = if (medianInterval != null && medianInterval > 0) {
+            (intervals.interquartileRange() ?: 0.0) / medianInterval
+        } else {
+            0.0
+        }
+        val gapThreshold = (medianInterval ?: 0.0) * ChannelStats.GAP_FACTOR
+        val gaps = gapCandidates
+            .filter { gapThreshold > 0 && it.second > gapThreshold }
+            .map { Gap(it.first, it.second / 1e9) }
+
+        return ChannelStats(
+            channel = name,
+            count = count,
+            epochCount = epochs,
+            firstTNanos = if (count == 0L) 0L else first,
+            lastTNanos = if (count == 0L) 0L else last,
+            medianRateHz = rate,
+            jitterRatio = jitter,
+            gaps = gaps,
+        )
+    }
+
+    companion object {
+        private const val GAP_CANDIDATE_NANOS = 50_000_000L // 50 ms
+        private const val MAX_GAP_CANDIDATES = 10_000
+    }
+}
+
+/**
+ * Keeps a bounded, unbiased sample of a stream for order statistics. Once full it
+ * discards every other retained value and doubles the stride, so memory stays flat and
+ * the sample stays spread across the whole session.
+ */
+private class BoundedSamples(private val capacity: Int = 200_000) {
+    private var values = DoubleArray(1024)
+    private var size = 0
+    private var stride = 1
+    private var seen = 0L
+
+    fun add(value: Double) {
+        seen++
+        if (seen % stride != 0L) return
+        if (size == values.size) {
+            if (size >= capacity) {
+                decimate()
+                if (seen % stride != 0L) return
+            } else {
+                values = values.copyOf(values.size * 2)
+            }
+        }
+        values[size++] = value
+    }
+
+    private fun decimate() {
+        var w = 0
+        var r = 0
+        while (r < size) {
+            values[w++] = values[r]
+            r += 2
+        }
+        size = w
+        stride *= 2
+    }
+
+    fun median(): Double? = quantile(0.5)
+
+    fun interquartileRange(): Double? {
+        val q3 = quantile(0.75) ?: return null
+        val q1 = quantile(0.25) ?: return null
+        return q3 - q1
+    }
+
+    private fun quantile(q: Double): Double? {
+        if (size == 0) return null
+        val sorted = values.copyOf(size).also { it.sort() }
+        val idx = ((sorted.size - 1) * q).toInt().coerceIn(0, sorted.size - 1)
+        return sorted[idx]
+    }
+}

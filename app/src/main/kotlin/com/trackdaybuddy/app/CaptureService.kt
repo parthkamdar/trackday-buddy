@@ -1,0 +1,431 @@
+package com.trackdaybuddy.app
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.GnssMeasurementRequest
+import android.location.GnssMeasurementsEvent
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import com.trackdaybuddy.format.CaptureErrorKind
+import com.trackdaybuddy.format.DeviceProfile
+import com.trackdaybuddy.format.LogRecord
+import com.trackdaybuddy.format.LogWriter
+import com.trackdaybuddy.format.MarkerKind
+import com.trackdaybuddy.format.SessionManifest
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Records a session. Raw only — no analysis, no smoothing, no timestamp correction.
+ *
+ * Three things this is built around, all from docs/11-engineering.md §3:
+ *  - `SystemClock.elapsedRealtimeNanos()` is the only clock, and sensor timestamps go in
+ *    exactly as reported so that per-device latency stays a downstream decision.
+ *  - Sensor callbacks never touch the disk. They push to a bounded queue; one writer
+ *    thread drains it.
+ *  - No screen, no analysis, no network during capture. The thermal budget is a feature,
+ *    and an Indian trackday in direct sun is where it gets tested.
+ */
+public class CaptureService : Service(), SensorEventListener {
+
+    private lateinit var sensorManager: SensorManager
+    private lateinit var locationManager: LocationManager
+    private lateinit var powerManager: PowerManager
+
+    private val queue = RecordQueue()
+    private val running = AtomicBoolean(false)
+
+    private var sensorThread: HandlerThread? = null
+    private var writerThread: Thread? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var sessionFile: File? = null
+    private var startElapsedNanos = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCapture()
+                return START_NOT_STICKY
+            }
+            else -> startCapture(intent)
+        }
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startCapture(intent: Intent?) {
+        if (!running.compareAndSet(false, true)) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification("Recording"),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification("Recording"))
+        }
+
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK, "trackday-buddy:capture",
+        ).also { it.acquire(MAX_SESSION_MS) }
+
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(System.currentTimeMillis())
+        val dir = File(getExternalFilesDir(null), "sessions").apply { mkdirs() }
+        val file = File(dir, "$stamp.tdblog")
+        sessionFile = file
+        startElapsedNanos = SystemClock.elapsedRealtimeNanos()
+
+        val profileJson = intent?.getStringExtra(EXTRA_DEVICE_PROFILE)
+        val manifest = buildManifest(stamp, profileJson, intent)
+        if (manifest == null) {
+            // A session whose device profile we cannot read is a session we cannot
+            // interpret later, so refuse rather than record something unusable.
+            Log.e(TAG, "no usable device profile — run the capability probe first")
+            running.set(false)
+            stopSelf()
+            return
+        }
+
+        // Process.THREAD_PRIORITY_* — not java.lang.Thread priorities, which this
+        // constructor silently would not understand.
+        val worker = HandlerThread(
+            "capture-sensors",
+            android.os.Process.THREAD_PRIORITY_URGENT_AUDIO,
+        ).also { it.start() }
+        sensorThread = worker
+        val handler = Handler(worker.looper)
+
+        writerThread = Thread({ writerLoop(file, manifest) }, "capture-writer").apply {
+            priority = Thread.NORM_PRIORITY + 1
+            start()
+        }
+
+        registerSensor(Sensor.TYPE_ACCELEROMETER, handler)
+        registerSensor(Sensor.TYPE_GYROSCOPE, handler)
+        registerSensor(Sensor.TYPE_MAGNETIC_FIELD, handler)
+        registerSensor(Sensor.TYPE_PRESSURE, handler)
+
+        registerGnss(worker, handler)
+        queue.offer(LogRecord.Marker(startElapsedNanos, MarkerKind.SESSION_START, file.name))
+    }
+
+    private fun registerSensor(type: Int, handler: Handler) {
+        val sensor = sensorManager.getDefaultSensor(type)
+        if (sensor == null) {
+            queue.offer(
+                LogRecord.CaptureError(
+                    SystemClock.elapsedRealtimeNanos(),
+                    CaptureErrorKind.SENSOR_UNAVAILABLE,
+                    "sensor type $type not present",
+                ),
+            )
+            return
+        }
+        // SENSOR_DELAY_FASTEST plus batching. SensorDirectChannel would have lower
+        // jitter where supported; that is a phase 6 hardening item once the probe has
+        // told us which of the two target phones can actually do it.
+        sensorManager.registerListener(
+            this, sensor, SensorManager.SENSOR_DELAY_FASTEST, BATCH_LATENCY_US, handler,
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerGnss(worker: HandlerThread, handler: Handler) {
+        try {
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER, 0L, 0f, locationListener, worker.looper,
+            )
+        } catch (e: SecurityException) {
+            queue.offer(
+                LogRecord.CaptureError(
+                    SystemClock.elapsedRealtimeNanos(),
+                    CaptureErrorKind.GNSS_UNAVAILABLE,
+                    "location permission: ${e.message}",
+                ),
+            )
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val request = GnssMeasurementRequest.Builder()
+                    .setFullTracking(true)
+                    .setIntervalMillis(0)
+                    .build()
+                locationManager.registerGnssMeasurementsCallback(
+                    request, { it.run() }, measurementCallback,
+                )
+            } else {
+                locationManager.registerGnssMeasurementsCallback(measurementCallback, handler)
+            }
+        } catch (e: Exception) {
+            queue.offer(
+                LogRecord.CaptureError(
+                    SystemClock.elapsedRealtimeNanos(),
+                    CaptureErrorKind.GNSS_UNAVAILABLE,
+                    "raw measurements unavailable: ${e.message}",
+                ),
+            )
+        }
+    }
+
+    private val locationListener = LocationListener { location ->
+        queue.offer(
+            LogRecord.GnssFix(
+                tNanos = location.elapsedRealtimeNanos,
+                latDeg = location.latitude,
+                lonDeg = location.longitude,
+                altM = location.altitude,
+                speedMps = location.speed,
+                bearingDeg = location.bearing,
+                horizontalAccuracyM = location.accuracy,
+                speedAccuracyMps =
+                    if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else -1f,
+                bearingAccuracyDeg =
+                    if (location.hasBearingAccuracy()) location.bearingAccuracyDegrees else -1f,
+                verticalAccuracyM =
+                    if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else -1f,
+                satellitesUsed = location.extras?.getInt("satellites", 0) ?: 0,
+            ),
+        )
+    }
+
+    private val measurementCallback = object : GnssMeasurementsEvent.Callback() {
+        override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
+            // The GNSS clock runs on its own timebase. Only elapsedRealtimeNanos puts
+            // measurements on the same clock as the IMU, which is the whole point.
+            val clock = event.clock
+            val tNanos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                clock.hasElapsedRealtimeNanos()
+            ) {
+                clock.elapsedRealtimeNanos
+            } else {
+                SystemClock.elapsedRealtimeNanos()
+            }
+
+            for (m in event.measurements) {
+                queue.offer(
+                    LogRecord.GnssMeasurement(
+                        tNanos = tNanos,
+                        constellation = m.constellationType,
+                        svid = m.svid,
+                        cn0DbHz = m.cn0DbHz.toFloat(),
+                        pseudorangeRateMps = m.pseudorangeRateMetersPerSecond,
+                        pseudorangeRateUncertaintyMps =
+                            m.pseudorangeRateUncertaintyMetersPerSecond.toFloat(),
+                        accumulatedDeltaRangeM = m.accumulatedDeltaRangeMeters,
+                        adrState = m.accumulatedDeltaRangeState,
+                        carrierFrequencyHz =
+                            if (m.hasCarrierFrequencyHz()) m.carrierFrequencyHz else 0f,
+                    ),
+                )
+            }
+        }
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val t = event.timestamp
+        val v = event.values
+        val record = when (event.sensor.type) {
+            Sensor.TYPE_ACCELEROMETER -> LogRecord.Accel(t, v[0], v[1], v[2])
+            Sensor.TYPE_GYROSCOPE -> LogRecord.Gyro(t, v[0], v[1], v[2])
+            Sensor.TYPE_MAGNETIC_FIELD -> LogRecord.Mag(t, v[0], v[1], v[2])
+            Sensor.TYPE_PRESSURE -> LogRecord.Baro(t, v[0])
+            else -> return
+        }
+        queue.offer(record)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    private fun writerLoop(file: File, manifest: SessionManifest) {
+        val batch = ArrayList<LogRecord>(BATCH_SIZE)
+        var lastFlush = SystemClock.elapsedRealtime()
+        var lastThermal = 0L
+
+        try {
+            LogWriter.create(file).use { writer ->
+                writer.writeManifest(manifest.toJson())
+
+                while (running.get() || queue.size() > 0) {
+                    batch.clear()
+                    val n = queue.drainTo(batch, BATCH_SIZE)
+
+                    for (i in 0 until n) {
+                        write(writer, batch[i])
+                    }
+
+                    // Any overrun becomes a record in the log itself, so the summary
+                    // reports it even if the app never gets a chance to.
+                    val dropped = queue.resetDropped()
+                    if (dropped > 0) {
+                        writer.writeCaptureError(
+                            SystemClock.elapsedRealtimeNanos(),
+                            CaptureErrorKind.BUFFER_OVERRUN,
+                            "queue full, dropped $dropped records",
+                        )
+                    }
+
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastThermal > THERMAL_INTERVAL_MS) {
+                        lastThermal = now
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            writer.writeThermal(
+                                SystemClock.elapsedRealtimeNanos(),
+                                powerManager.currentThermalStatus,
+                            )
+                        }
+                    }
+
+                    // Bounded flush interval bounds what a crash can lose.
+                    if (now - lastFlush > FLUSH_INTERVAL_MS) {
+                        writer.flush()
+                        lastFlush = now
+                    }
+                }
+
+                writer.writeMarker(SystemClock.elapsedRealtimeNanos(), MarkerKind.SESSION_END, "")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "writer failed", e)
+        }
+    }
+
+    private fun write(writer: LogWriter, record: LogRecord) {
+        when (record) {
+            is LogRecord.Accel -> writer.writeAccel(record.tNanos, record.xMps2, record.yMps2, record.zMps2)
+            is LogRecord.Gyro -> writer.writeGyro(record.tNanos, record.xRadps, record.yRadps, record.zRadps)
+            is LogRecord.Mag -> writer.writeMag(record.tNanos, record.xUt, record.yUt, record.zUt)
+            is LogRecord.Baro -> writer.writeBaro(record.tNanos, record.pressureHpa)
+            is LogRecord.GnssFix -> writer.writeGnssFix(
+                record.tNanos, record.latDeg, record.lonDeg, record.altM,
+                record.speedMps, record.bearingDeg, record.horizontalAccuracyM,
+                record.speedAccuracyMps, record.bearingAccuracyDeg,
+                record.verticalAccuracyM, record.satellitesUsed,
+            )
+            is LogRecord.GnssMeasurement -> writer.writeGnssMeasurement(
+                record.tNanos, record.constellation, record.svid, record.cn0DbHz,
+                record.pseudorangeRateMps, record.pseudorangeRateUncertaintyMps,
+                record.accumulatedDeltaRangeM, record.adrState, record.carrierFrequencyHz,
+            )
+            is LogRecord.Thermal -> writer.writeThermal(record.tNanos, record.status)
+            is LogRecord.Marker -> writer.writeMarker(record.tNanos, record.kind, record.note)
+            is LogRecord.CaptureError ->
+                writer.writeCaptureError(record.tNanos, record.kind, record.detail)
+            is LogRecord.Manifest, is LogRecord.Unknown -> Unit
+        }
+    }
+
+    private fun stopCapture() {
+        if (!running.compareAndSet(true, false)) return
+        sensorManager.unregisterListener(this)
+        runCatching { locationManager.removeUpdates(locationListener) }
+        runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
+        writerThread?.join(WRITER_JOIN_MS)
+        sensorThread?.quitSafely()
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopCapture()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    /** Null when no usable device profile was supplied — the caller must then abort. */
+    private fun buildManifest(
+        sessionId: String,
+        profileJson: String?,
+        intent: Intent?,
+    ): SessionManifest? {
+        val profile = profileJson?.let {
+            runCatching {
+                DeviceProfile.json.decodeFromString(DeviceProfile.serializer(), it)
+            }.getOrNull()
+        } ?: return null
+
+        return SessionManifest(
+            sessionId = sessionId,
+            startedAtEpochMs = System.currentTimeMillis(),
+            startedAtElapsedNanos = startElapsedNanos,
+            appVersion = BuildConfig.VERSION_NAME,
+            trackName = intent?.getStringExtra(EXTRA_TRACK_NAME),
+            vehicleId = intent?.getStringExtra(EXTRA_VEHICLE_ID),
+            mountNote = intent?.getStringExtra(EXTRA_MOUNT_NOTE).orEmpty(),
+            deviceProfile = profile,
+        )
+    }
+
+    private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID, "Session capture", NotificationManager.IMPORTANCE_LOW,
+            ).apply { description = "Shown while a session is being recorded." },
+        )
+    }
+
+    private fun buildNotification(text: String): Notification =
+        Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("trackday-buddy")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true)
+            .build()
+
+    public companion object {
+        private const val TAG = "CaptureService"
+        private const val CHANNEL_ID = "capture"
+        private const val NOTIFICATION_ID = 1
+
+        public const val ACTION_STOP: String = "com.trackdaybuddy.app.STOP"
+        public const val EXTRA_DEVICE_PROFILE: String = "deviceProfile"
+        public const val EXTRA_TRACK_NAME: String = "trackName"
+        public const val EXTRA_VEHICLE_ID: String = "vehicleId"
+        public const val EXTRA_MOUNT_NOTE: String = "mountNote"
+
+        /** Batch sensor events in the FIFO rather than waking per sample. */
+        private const val BATCH_LATENCY_US = 100_000
+
+        private const val BATCH_SIZE = 2048
+        private const val FLUSH_INTERVAL_MS = 1_000L
+        private const val THERMAL_INTERVAL_MS = 10_000L
+        private const val WRITER_JOIN_MS = 5_000L
+        private const val MAX_SESSION_MS = 90 * 60 * 1000L
+    }
+}

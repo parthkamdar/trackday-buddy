@@ -1,0 +1,98 @@
+package com.trackdaybuddy.replay
+
+import com.trackdaybuddy.core.session.SessionSummarizer
+import java.io.File
+import kotlin.system.exitProcess
+
+/**
+ * The desktop replay harness.
+ *
+ * This is how phases 1-5 get built: run the same `:core` code the phone runs, over a
+ * recorded ride, in a loop measured in seconds (docs/11-engineering.md §1). For Phase 0
+ * it answers one question — did the capture actually produce what we think it did.
+ */
+private const val USAGE = """
+tdb - trackday-buddy replay harness
+
+usage:
+  tdb inspect <session.tdblog>    summarise a raw session log
+  tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
+                                  --laps N  --gnss-gap  --drop-samples  --truncate
+  tdb help
+
+"""
+
+public fun main(args: Array<String>) {
+    if (args.isEmpty()) {
+        println(USAGE.trim())
+        exitProcess(2)
+    }
+    when (val command = args[0]) {
+        "inspect" -> exitProcess(inspect(args.drop(1)))
+        "synth" -> exitProcess(synth(args.drop(1)))
+        "help", "--help", "-h" -> {
+            println(USAGE.trim())
+            exitProcess(0)
+        }
+        else -> {
+            System.err.println("unknown command: $command")
+            println(USAGE.trim())
+            exitProcess(2)
+        }
+    }
+}
+
+private fun inspect(args: List<String>): Int {
+    val path = args.firstOrNull()
+    if (path == null) {
+        System.err.println("inspect needs a path to a .tdblog file")
+        return 2
+    }
+    val file = File(path)
+    if (!file.isFile) {
+        System.err.println("not a file: $path")
+        return 2
+    }
+
+    val summary = try {
+        SessionSummarizer.summarize(file)
+    } catch (e: Exception) {
+        System.err.println("could not read $path: ${e.message}")
+        return 1
+    }
+
+    print(SummaryReport.render(summary, file))
+
+    // Exit non-zero when the session is not clean, so CI and scripts can gate on it.
+    return if (summary.integrity.isClean) 0 else 1
+}
+
+private fun synth(args: List<String>): Int {
+    val path = args.firstOrNull { !it.startsWith("--") }
+    if (path == null) {
+        System.err.println("synth needs an output path")
+        return 2
+    }
+    val laps = args.indexOf("--laps").takeIf { it >= 0 }
+        ?.let { args.getOrNull(it + 1)?.toIntOrNull() }
+        ?: 6
+
+    val file = File(path)
+    val records = SyntheticSession.write(
+        target = file,
+        laps = laps,
+        injectGnssGap = "--gnss-gap" in args,
+        injectDroppedSamples = "--drop-samples" in args,
+        seed = 1,
+    )
+
+    if ("--truncate" in args) {
+        // Simulate a dead battery: lop off part of the final frame.
+        val bytes = file.readBytes()
+        file.writeBytes(bytes.copyOfRange(0, bytes.size - 9))
+    }
+
+    println("wrote ${file.path}: $records records, ${file.length() / 1024} KiB")
+    println("NOTE: synthetic data. Plumbing tests only - never an accuracy claim.")
+    return 0
+}

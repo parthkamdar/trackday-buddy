@@ -1,0 +1,23 @@
+# Single source of truth for every dependency version.
+# Both machines resolve identically from this file; nothing is declared ad hoc.
+[versions]
+kotlin = "2.4.21"
+agp = "9.4.1"
+serialization = "1.12.0"
+junit = "6.1.3"
+
+# Android — only used by :app
+compileSdk = "36"
+minSdk = "29"      # Android 10: raw GNSS measurements are mandatory from here (doc 03)
+targetSdk = "36"
+
+[libraries]
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+android-application = { id = "com.android.application", version.ref = "agp" }

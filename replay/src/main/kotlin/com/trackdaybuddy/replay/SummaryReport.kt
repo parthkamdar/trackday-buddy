@@ -1,0 +1,158 @@
+package com.trackdaybuddy.replay
+
+import com.trackdaybuddy.core.session.SessionSummary
+import java.io.File
+import java.util.Locale
+
+/**
+ * Renders a [SessionSummary] for a terminal.
+ *
+ * Deliberately blunt about problems: a session with dropped samples or a truncated tail
+ * says so at the top, not in a footnote. The whole point of Phase 0 is finding out that
+ * the capture is wrong before building six phases on top of it.
+ */
+internal object SummaryReport {
+
+    fun render(summary: SessionSummary, file: File): String = buildString {
+        val sizeMb = file.length() / 1_048_576.0
+        appendLine("=".repeat(72))
+        appendLine("  ${file.name}   ${fmt(sizeMb, 1)} MB   ${fmt(summary.durationSeconds, 1)} s")
+        appendLine("=".repeat(72))
+
+        renderIntegrity(summary)
+        renderManifest(summary)
+        renderChannels(summary)
+        renderGnss(summary)
+        renderMarkers(summary)
+    }
+
+    private fun StringBuilder.renderIntegrity(summary: SessionSummary) {
+        val i = summary.integrity
+        appendLine()
+        if (i.isClean) {
+            appendLine("INTEGRITY  clean - ${i.totalRecords} records, no losses")
+        } else {
+            appendLine("INTEGRITY  NOT CLEAN")
+            if (i.truncated) {
+                appendLine("  - log is truncated: capture was interrupted (crash, battery, kill)")
+            }
+            if (i.outOfOrderTimestamps > 0) {
+                appendLine("  - ${i.outOfOrderTimestamps} out-of-order timestamps")
+            }
+            for (e in i.captureErrors) {
+                appendLine("  - ${e.kind} x${e.count}: ${e.firstDetail}")
+            }
+            appendLine("  total records: ${i.totalRecords}")
+        }
+        if (summary.unknownRecordTypes.isNotEmpty()) {
+            val types = summary.unknownRecordTypes.entries.joinToString {
+                "0x${it.key.toString(16)} x${it.value}"
+            }
+            appendLine("  note: unknown record types present (newer writer?): $types")
+        }
+    }
+
+    private fun StringBuilder.renderManifest(summary: SessionSummary) {
+        val m = summary.manifest
+        appendLine()
+        if (m == null) {
+            appendLine("MANIFEST   absent or unreadable")
+            return
+        }
+        val d = m.deviceProfile.device
+        appendLine("MANIFEST")
+        appendLine("  session    ${m.sessionId}")
+        appendLine("  track      ${m.trackName ?: "(none)"}   vehicle ${m.vehicleId ?: "(none)"}")
+        appendLine("  device     ${d.manufacturer} ${d.model}  Android ${d.androidRelease} (API ${d.sdkInt})")
+        appendLine("  app        ${m.appVersion}   log format v${m.logFormatVersion}")
+        if (m.mountNote.isNotBlank()) appendLine("  mount      ${m.mountNote}")
+
+        val offsets = m.deviceProfile.sensorLatencyOffsetNanos
+        if (offsets.isEmpty()) {
+            appendLine("  latency    NOT CALIBRATED - timestamps are raw (expected before phase 2)")
+        } else {
+            appendLine("  latency    ${offsets.entries.joinToString { "${it.key}=${it.value / 1000}us" }}")
+        }
+    }
+
+    private fun StringBuilder.renderChannels(summary: SessionSummary) {
+        appendLine()
+        appendLine("CHANNELS")
+        appendLine(
+            "  %-10s %10s %9s %10s %9s %8s %s".format(
+                "channel", "records", "epochs", "rate Hz", "jitter", "span s", "gaps",
+            ),
+        )
+        for (c in summary.channels) {
+            val gaps = when {
+                c.gaps.isEmpty() -> "-"
+                else -> "${c.gaps.size} (worst ${fmt(c.gaps.maxOf { it.durationSeconds }, 2)}s)"
+            }
+            appendLine(
+                "  %-10s %10d %9s %10s %8s%% %8s %s".format(
+                    c.channel,
+                    c.count,
+                    if (c.epochCount == c.count) "-" else c.epochCount.toString(),
+                    fmt(c.medianRateHz, 1),
+                    fmt(c.jitterRatio * 100, 1),
+                    fmt(c.durationSeconds, 1),
+                    gaps,
+                ),
+            )
+        }
+    }
+
+    private fun StringBuilder.renderGnss(summary: SessionSummary) {
+        val g = summary.gnss
+        appendLine()
+        appendLine("GNSS")
+        appendLine("  fixes            ${g.fixCount} at ${fmt(g.medianFixRateHz, 2)} Hz")
+        appendLine(
+            "  raw measurements ${g.measurementCount} at ${fmt(g.medianMeasurementRateHz, 2)} Hz" +
+                if (g.measurementCount == 0L) "   <- no raw GNSS: the per-satellite path is unavailable" else "",
+        )
+        appendLine("  constellations   ${g.constellationsSeen.map(::constellationName).sorted().joinToString().ifEmpty { "-" }}")
+        appendLine(
+            "  carrier bands    " +
+                (g.carrierFrequenciesHz.sorted().joinToString { "${fmt(it / 1e6, 2)} MHz" }.ifEmpty { "-" }) +
+                if (g.dualFrequency) "   DUAL-FREQUENCY" else "",
+        )
+        appendLine(
+            "  carrier phase    " +
+                if (g.accumulatedDeltaRangeSeen) {
+                    "available (ADR valid) - TDCP velocity is on the table"
+                } else {
+                    "not available - Doppler velocity only"
+                },
+        )
+        appendLine("  max sats used    ${g.maxSatellitesUsed}")
+        g.medianHorizontalAccuracyM?.let { appendLine("  median h-acc     ${fmt(it, 2)} m") }
+        g.medianSpeedAccuracyMps?.let { appendLine("  median v-acc     ${fmt(it, 3)} m/s") }
+    }
+
+    private fun StringBuilder.renderMarkers(summary: SessionSummary) {
+        if (summary.markers.isEmpty()) return
+        appendLine()
+        appendLine("MARKERS")
+        val base = summary.markers.minOf { it.tNanos }
+        for (m in summary.markers) {
+            val note = if (m.note.isBlank()) "" else "  ${m.note}"
+            appendLine("  %8ss  %-26s%s".format(fmt((m.tNanos - base) / 1e9, 1), m.kind, note))
+        }
+    }
+
+    /** Android's GnssStatus constellation constants. */
+    private fun constellationName(id: Int): String = when (id) {
+        1 -> "GPS"
+        2 -> "SBAS"
+        3 -> "GLONASS"
+        4 -> "QZSS"
+        5 -> "BEIDOU"
+        6 -> "GALILEO"
+        7 -> "IRNSS"
+        else -> "UNKNOWN($id)"
+    }
+
+    private fun fmt(value: Double, decimals: Int): String =
+        String.format(Locale.ROOT, "%.${decimals}f", value)
+}

@@ -1,0 +1,158 @@
+package com.trackdaybuddy.core.session
+
+import com.trackdaybuddy.format.CaptureErrorKind
+import com.trackdaybuddy.format.LogReader
+import com.trackdaybuddy.format.LogWriter
+import com.trackdaybuddy.format.MarkerKind
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+
+class SessionSummarizerTest {
+
+    private fun summarize(bytes: ByteArray): SessionSummary {
+        val reader = LogReader.open(ByteArrayInputStream(bytes))
+        val s = SessionSummarizer()
+        reader.records().forEach(s::accept)
+        return s.summarize(reader.truncated)
+    }
+
+    private fun log(block: LogWriter.() -> Unit): ByteArray {
+        val out = ByteArrayOutputStream()
+        LogWriter.create(out).use { it.block() }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `measures the rate a channel actually delivered`() {
+        val bytes = log {
+            // 200 Hz for 10 s.
+            repeat(2000) { writeAccel(it * 5_000_000L, 0f, 0f, 9.81f) }
+        }
+        val accel = summarize(bytes).channels.single { it.channel == "accel" }
+        assertEquals(2000L, accel.count)
+        assertEquals(200.0, accel.medianRateHz, 0.5)
+        assertEquals(10.0, accel.durationSeconds, 0.01)
+        assertTrue(accel.gaps.isEmpty())
+    }
+
+    @Test
+    fun `per-satellite measurements are counted as epochs, not as a faster rate`() {
+        // Eight satellites per epoch at 1 Hz must read as 1 Hz, not 8 Hz. Getting this
+        // wrong would make every phone look like it had a high-rate chipset.
+        val bytes = log {
+            repeat(30) { epoch ->
+                repeat(8) { sv ->
+                    writeGnssMeasurement(
+                        tNanos = epoch * 1_000_000_000L,
+                        constellation = 1, svid = sv, cn0DbHz = 40f,
+                        pseudorangeRateMps = 0.0, pseudorangeRateUncertaintyMps = 0.1f,
+                        accumulatedDeltaRangeM = 0.0, adrState = 0,
+                        carrierFrequencyHz = 1.57542e9f,
+                    )
+                }
+            }
+        }
+        val ch = summarize(bytes).channels.single { it.channel == "gnss_meas" }
+        assertEquals(240L, ch.count)
+        assertEquals(30L, ch.epochCount)
+        assertEquals(1.0, ch.medianRateHz, 0.01)
+    }
+
+    @Test
+    fun `a dropout is reported as a gap`() {
+        val bytes = log {
+            repeat(20) { writeGnssFix1Hz(it.toLong()) }
+            repeat(20) { writeGnssFix1Hz(it + 26L) } // six seconds missing
+        }
+        val ch = summarize(bytes).channels.single { it.channel == "gnss_fix" }
+        assertEquals(1, ch.gaps.size)
+        assertEquals(7.0, ch.gaps.single().durationSeconds, 0.01)
+    }
+
+    @Test
+    fun `dual frequency needs two real bands, not two nearby ones`() {
+        // GPS L1 and Galileo E1 are both ~1575 MHz. A naive distinct-count would call
+        // that dual-frequency and wrongly promise L5 multipath resistance.
+        val l1Only = log {
+            writeGnssMeasurement(0L, 1, 1, 40f, 0.0, 0.1f, 0.0, 0, 1.57542e9f)
+            writeGnssMeasurement(0L, 6, 2, 40f, 0.0, 0.1f, 0.0, 0, 1.57500e9f)
+        }
+        assertFalse(summarize(l1Only).gnss.dualFrequency)
+
+        val l1AndL5 = log {
+            writeGnssMeasurement(0L, 1, 1, 40f, 0.0, 0.1f, 0.0, 0, 1.57542e9f)
+            writeGnssMeasurement(0L, 1, 2, 40f, 0.0, 0.1f, 0.0, 0, 1.17645e9f)
+        }
+        assertTrue(summarize(l1AndL5).gnss.dualFrequency)
+    }
+
+    @Test
+    fun `carrier phase counts only when the ADR state says it is valid`() {
+        val invalid = log {
+            writeGnssMeasurement(0L, 1, 1, 40f, 0.0, 0.1f, 1234.5, 0, 1.57542e9f)
+        }
+        assertFalse(
+            summarize(invalid).gnss.accumulatedDeltaRangeSeen,
+            "a non-zero ADR with an invalid state must not count as carrier phase",
+        )
+
+        val valid = log {
+            writeGnssMeasurement(0L, 1, 1, 40f, 0.0, 0.1f, 1234.5, 1, 1.57542e9f)
+        }
+        assertTrue(summarize(valid).gnss.accumulatedDeltaRangeSeen)
+    }
+
+    @Test
+    fun `any loss makes a session not clean`() {
+        val clean = log {
+            writeMarker(0L, MarkerKind.SESSION_START, "")
+            repeat(100) { writeAccel(it * 5_000_000L, 0f, 0f, 9.81f) }
+            writeMarker(1_000_000_000L, MarkerKind.SESSION_END, "")
+        }
+        assertTrue(summarize(clean).integrity.isClean)
+
+        val withError = log {
+            repeat(100) { writeAccel(it * 5_000_000L, 0f, 0f, 9.81f) }
+            writeCaptureError(1L, CaptureErrorKind.BUFFER_OVERRUN, "dropped 12")
+        }
+        val integrity = summarize(withError).integrity
+        assertFalse(integrity.isClean)
+        assertEquals(1, integrity.captureErrors.size)
+        assertEquals(CaptureErrorKind.BUFFER_OVERRUN, integrity.captureErrors.single().kind)
+
+        val truncatedBytes = clean.copyOfRange(0, clean.size - 5)
+        assertFalse(summarize(truncatedBytes).integrity.isClean)
+    }
+
+    @Test
+    fun `out-of-order timestamps are counted rather than silently sorted`() {
+        val bytes = log {
+            writeAccel(1_000L, 0f, 0f, 0f)
+            writeAccel(3_000L, 0f, 0f, 0f)
+            writeAccel(2_000L, 0f, 0f, 0f) // late arrival
+            writeAccel(4_000L, 0f, 0f, 0f)
+        }
+        assertEquals(1L, summarize(bytes).integrity.outOfOrderTimestamps)
+    }
+
+    @Test
+    fun `a session with no records summarises without throwing`() {
+        val summary = summarize(log { })
+        assertEquals(0.0, summary.durationSeconds)
+        assertTrue(summary.channels.isEmpty())
+        assertTrue(summary.integrity.isClean)
+    }
+
+    private fun LogWriter.writeGnssFix1Hz(second: Long) = writeGnssFix(
+        tNanos = second * 1_000_000_000L,
+        latDeg = 12.9716, lonDeg = 77.5946, altM = 900.0,
+        speedMps = 20f, bearingDeg = 90f,
+        horizontalAccuracyM = 2.5f, speedAccuracyMps = 0.08f,
+        bearingAccuracyDeg = 1.5f, verticalAccuracyM = 4f,
+        satellitesUsed = 22,
+    )
+}

@@ -1,0 +1,24 @@
+# Gradle / build
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# The only machine-specific file in the repo
+local.properties
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+.DS_Store
+
+# Captured data — fixtures are tracked via LFS under tests/fixtures/ only
+data/
+*.tdblog
+!tests/fixtures/**/*.tdblog
+
+# Python exploration
+notebooks/.ipynb_checkpoints/
+__pycache__/
+.venv/

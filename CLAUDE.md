@@ -1,0 +1,77 @@
+# trackday-buddy
+
+An Android app that turns a phone strapped to a motorcycle into honest trackday
+coaching for beginner and intermediate riders.
+
+**Read [docs/STATUS.md](docs/STATUS.md) first.** It says where the work is right now.
+
+---
+
+## Binding principles
+
+Full text in [docs/00-principles.md](docs/00-principles.md). In short:
+
+1. **Android only.** Desktop exists for development only.
+2. **Phone hardware only.** No external GNSS, OBD, CAN or BLE sensors. Ever.
+3. **Motorcycle track riding only.** Single-track physics is a hard assumption.
+4. **Accuracy over quantity.** Every number ships with an uncertainty and a suppression
+   rule. A metric we cannot test does not ship.
+5. **Beginners and intermediates.** Teaching, not telemetry. Three findings beat forty
+   charts. No helmet audio is available, so the live UI is one line-triggered number on
+   an otherwise black screen — nothing else, and nothing touchable while moving.
+6. **Indian tracks, trivial track creation.** Primary path is "ride a lap, we learn it".
+
+Out of scope, deleted not deferred: iOS, video, audio RPM/gear, external hardware, cloud
+and accounts, prescribed racing lines, live on-screen delta graphs or maps.
+
+## Targets
+
+- **Devices:** Galaxy Note 10 primary, Pixel 10 fallback. Accuracy targets are
+  provisional until the capability probe runs on the Note 10 (doc 11 §3.1).
+- **Tracks:** first validation at Aruani Grid (Bangalore kart track, ~1 km), then
+  Velocity International Circuit; MMRT / Kari / CoASTT are the circuit set.
+- **Short tracks come first and are the harder case.** Every track-scale parameter —
+  trap width, micro-sector length, lap debounce, segmentation thresholds — is *derived
+  from the track*, never hard-coded. Corner segmentation is curvature-driven, never
+  speed-thresholded.
+
+## Architecture
+
+```
+:core    pure Kotlin/JVM, ZERO Android deps — geo, ESKF+smoother, track, laps,
+         corners, metrics, debrief.  One implementation of the maths.
+:format  raw log schema (protobuf), .tdbtrack JSON, CSV/VBO export
+:replay  JVM CLI — runs :core over recorded sessions. Phases 1-5 are developed here,
+         not on a phone.
+:app     Android — capture service, Compose UI, TTS. Calls :core.
+```
+
+`:core` and `:format` must never gain an Android dependency; CI enforces it.
+Logger writes **raw only**; every derived value is reproducible from raw.
+
+## Conventions
+
+- Units in every name: `speedMps`, `leanDeg`, `tNanos`. SI internally, rider units at
+  the UI edge only.
+- All geometry in local ENU metres. Lat/lon only at ingest and export.
+- `SystemClock.elapsedRealtimeNanos()` is the only clock.
+- A metric is `Value(x, uncertainty)` or `Suppressed(reason)`. Never a nullable double.
+- Accuracy claims are CI tests over committed fixtures, not prose.
+- Nothing is hard-coded that could be derived from the track or the device profile.
+
+## Key documents
+
+| | |
+|---|---|
+| [00-principles.md](docs/00-principles.md) | binding constraints — supersedes everything |
+| [10-product-spec.md](docs/10-product-spec.md) | v1 metrics, features, UX, definition of done |
+| [11-engineering.md](docs/11-engineering.md) | modules, pipeline, accuracy gates, build order |
+| [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and handoff |
+| [01](docs/01-how-they-work.md)–[05](docs/05-rea-playbook.md) | background research, written before the principles — subordinate to doc 00 |
+
+## Session ritual
+
+Start: `git pull --rebase && git lfs pull`, then read `docs/STATUS.md`.
+End: update `docs/STATUS.md` (Now / Done / In flight / Next), write an ADR if a real
+decision was made, commit everything including WIP, push. Never leave a machine with
+uncommitted work.

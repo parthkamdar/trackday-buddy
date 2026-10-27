@@ -1,0 +1,204 @@
+package com.trackdaybuddy.replay
+
+import com.trackdaybuddy.format.DeviceIdentity
+import com.trackdaybuddy.format.DeviceProfile
+import com.trackdaybuddy.format.GnssCapability
+import com.trackdaybuddy.format.LogWriter
+import com.trackdaybuddy.format.MarkerKind
+import com.trackdaybuddy.format.SessionManifest
+import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Generates a plausible raw log without a bike.
+ *
+ * This exists to exercise the plumbing - writer, reader, summariser, CLI - before the
+ * first real fixture exists, and afterwards to produce the deliberately-degraded cases
+ * the accuracy gates need (docs/11-engineering.md §5): GNSS gaps, dropped samples, a
+ * truncated tail.
+ *
+ * It is **not** a vehicle model and nothing about its physics should be trusted. A
+ * constant-speed circle is enough to check that bytes survive the trip; it is not
+ * enough to validate a filter, and no accuracy claim may ever rest on it.
+ */
+internal object SyntheticSession {
+
+    /** Aruani Grid, roughly. Short loop, which is the harder case (docs/10 §2.5.1). */
+    private const val ORIGIN_LAT = 12.9716
+    private const val ORIGIN_LON = 77.5946
+    private const val ORIGIN_ALT = 900.0
+
+    private const val LAP_SECONDS = 55.0
+    private const val RADIUS_M = 160.0
+
+    private const val ACCEL_HZ = 200
+    private const val GYRO_HZ = 200
+    private const val BARO_HZ = 25
+    private const val GNSS_HZ = 1
+
+    fun write(
+        target: File,
+        laps: Int,
+        injectGnssGap: Boolean,
+        injectDroppedSamples: Boolean,
+        seed: Int,
+    ): Long {
+        val random = Random(seed)
+        val durationSeconds = LAP_SECONDS * laps
+        val speedMps = 2 * PI * RADIUS_M / LAP_SECONDS
+        val yawRateRadps = 2 * PI / LAP_SECONDS
+        val latPerM = 1.0 / 110_574.0
+        val lonPerM = 1.0 / (111_320.0 * cos(Math.toRadians(ORIGIN_LAT)))
+
+        // A single GNSS outage mid-session, as a pit building or a tree line would cause.
+        val gapStart = durationSeconds * 0.4
+        val gapEnd = gapStart + 6.0
+        fun inGap(t: Double) = injectGnssGap && t in gapStart..gapEnd
+
+        val startEpochMs = System.currentTimeMillis()
+        val t0 = 1_000_000_000L
+
+        LogWriter.create(target).use { w ->
+            w.writeManifest(manifest(startEpochMs, t0, laps).toJson())
+            w.writeMarker(t0, MarkerKind.SESSION_START, "synthetic - not a real ride")
+
+            val totalAccel = (durationSeconds * ACCEL_HZ).toInt()
+            for (i in 0 until totalAccel) {
+                val t = i.toDouble() / ACCEL_HZ
+                // A dropped burst, as a buffer overrun would produce.
+                if (injectDroppedSamples && t > durationSeconds * 0.7 &&
+                    t < durationSeconds * 0.7 + 0.5
+                ) {
+                    continue
+                }
+                val tn = t0 + (t * 1e9).toLong()
+                val lateral = speedMps * yawRateRadps
+                w.writeAccel(
+                    tn,
+                    (lateral + random.nextDouble(-0.08, 0.08)).toFloat(),
+                    (random.nextDouble(-0.08, 0.08)).toFloat(),
+                    (9.81 + random.nextDouble(-0.12, 0.12)).toFloat(),
+                )
+            }
+
+            for (i in 0 until (durationSeconds * GYRO_HZ).toInt()) {
+                val t = i.toDouble() / GYRO_HZ
+                w.writeGyro(
+                    t0 + (t * 1e9).toLong(),
+                    random.nextDouble(-0.01, 0.01).toFloat(),
+                    random.nextDouble(-0.01, 0.01).toFloat(),
+                    (yawRateRadps + random.nextDouble(-0.005, 0.005)).toFloat(),
+                )
+            }
+
+            for (i in 0 until (durationSeconds * BARO_HZ).toInt()) {
+                val t = i.toDouble() / BARO_HZ
+                w.writeBaro(
+                    t0 + (t * 1e9).toLong(),
+                    (908.0 + random.nextDouble(-0.05, 0.05)).toFloat(),
+                )
+            }
+
+            for (i in 0 until (durationSeconds * GNSS_HZ).toInt()) {
+                val t = i.toDouble()
+                if (inGap(t)) continue
+                val tn = t0 + (t * 1e9).toLong()
+                val theta = 2 * PI * t / LAP_SECONDS
+                val east = RADIUS_M * sin(theta)
+                val north = RADIUS_M * (1 - cos(theta))
+
+                w.writeGnssFix(
+                    tNanos = tn,
+                    latDeg = ORIGIN_LAT + north * latPerM,
+                    lonDeg = ORIGIN_LON + east * lonPerM,
+                    altM = ORIGIN_ALT + random.nextDouble(-1.5, 1.5),
+                    speedMps = (speedMps + random.nextDouble(-0.1, 0.1)).toFloat(),
+                    bearingDeg = (Math.toDegrees(theta) % 360.0).toFloat(),
+                    horizontalAccuracyM = (2.4 + random.nextDouble(-0.4, 0.8)).toFloat(),
+                    speedAccuracyMps = (0.08 + random.nextDouble(-0.02, 0.04)).toFloat(),
+                    bearingAccuracyDeg = 1.5f,
+                    verticalAccuracyM = 4.2f,
+                    satellitesUsed = random.nextInt(18, 27),
+                )
+
+                // L1 and L5 across GPS, GLONASS and Galileo, as a dual-band phone gives.
+                for (sv in 1..8) {
+                    val l5 = sv % 3 == 0
+                    w.writeGnssMeasurement(
+                        tNanos = tn,
+                        constellation = when (sv % 3) { 0 -> 6; 1 -> 1; else -> 3 },
+                        svid = sv,
+                        cn0DbHz = (38.0 + random.nextDouble(-6.0, 7.0)).toFloat(),
+                        pseudorangeRateMps = random.nextDouble(-800.0, 800.0),
+                        pseudorangeRateUncertaintyMps = 0.06f,
+                        accumulatedDeltaRangeM = 0.0,
+                        adrState = 0, // unusable, which is the realistic default
+                        carrierFrequencyHz = if (l5) 1.17645e9f else 1.57542e9f,
+                    )
+                }
+            }
+
+            var thermalT = 0.0
+            while (thermalT < durationSeconds) {
+                w.writeThermal(
+                    t0 + (thermalT * 1e9).toLong(),
+                    if (thermalT > durationSeconds * 0.6) 2 else 0,
+                )
+                thermalT += 10.0
+            }
+
+            if (injectDroppedSamples) {
+                w.writeCaptureError(
+                    t0 + (durationSeconds * 0.7 * 1e9).toLong(),
+                    com.trackdaybuddy.format.CaptureErrorKind.BUFFER_OVERRUN,
+                    "synthetic: dropped 100 accel samples",
+                )
+            }
+
+            w.writeMarker(t0 + (durationSeconds * 1e9).toLong(), MarkerKind.SESSION_END, "")
+            return w.recordsWritten
+        }
+    }
+
+    private fun manifest(startEpochMs: Long, t0: Long, laps: Int) = SessionManifest(
+        sessionId = "synthetic-${laps}laps",
+        startedAtEpochMs = startEpochMs,
+        startedAtElapsedNanos = t0,
+        appVersion = "0.1.0-phase0-synthetic",
+        trackName = "Synthetic oval (NOT a real track)",
+        vehicleId = "synthetic",
+        mountNote = "synthetic",
+        riderNote = "Generated by `tdb synth`. Not a real ride. Never use for accuracy claims.",
+        deviceProfile = DeviceProfile(
+            capturedAtEpochMs = startEpochMs,
+            device = DeviceIdentity(
+                manufacturer = "synthetic",
+                model = "synthetic",
+                device = "synthetic",
+                androidRelease = "0",
+                sdkInt = 0,
+                buildFingerprint = "synthetic",
+            ),
+            sensors = emptyList(),
+            gnss = GnssCapability(
+                hasRawMeasurementSupport = true,
+                measuredMeasurementRateHz = 1.0,
+                measuredFixRateHz = 1.0,
+                fullTrackingRequested = true,
+                constellationsSeen = listOf("GPS", "GLONASS", "GALILEO"),
+                carrierFrequenciesHz = listOf(1.57542e9, 1.17645e9),
+                dualFrequency = true,
+                accumulatedDeltaRangeAvailable = false,
+                hardwareModelName = "synthetic",
+                yearOfHardware = null,
+                maxCn0DbHz = 45.0,
+                satellitesSeen = 8,
+                observationWindowSeconds = 0.0,
+            ),
+            thermal = null,
+        ),
+    )
+}

@@ -1,0 +1,316 @@
+package com.trackdaybuddy.app
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorDirectChannel
+import android.hardware.SensorManager
+import android.location.GnssMeasurementRequest
+import android.location.GnssMeasurementsEvent
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
+import com.trackdaybuddy.format.DeviceIdentity
+import com.trackdaybuddy.format.DeviceProfile
+import com.trackdaybuddy.format.GnssCapability
+import com.trackdaybuddy.format.SensorCapability
+import com.trackdaybuddy.format.ThermalSnapshot
+import kotlin.math.abs
+
+/**
+ * Measures what this phone can actually do.
+ *
+ * Built first on purpose (docs/11-engineering.md §3.1): the accuracy targets in the
+ * product spec are provisional until this has run on the Galaxy Note 10. Nothing here
+ * infers capability from a model name — every field is observed.
+ *
+ * It is a shipped diagnostic rather than a one-off script, because its output is the
+ * device profile the pipeline reads at every stage, and because per-device sensor
+ * latency offsets live in the same structure.
+ */
+public class CapabilityProbe(private val context: Context) {
+
+    public interface Listener {
+        public fun onProgress(message: String)
+        public fun onComplete(profile: DeviceProfile)
+    }
+
+    private val sensorManager =
+        context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val locationManager =
+        context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val powerManager =
+        context.getSystemService(Context.POWER_SERVICE) as PowerManager
+
+    private var thread: HandlerThread? = null
+
+    // Observations accumulated over the GNSS window.
+    private val constellations = linkedSetOf<Int>()
+    private val carrierFrequencies = linkedSetOf<Long>()
+    private var adrSeen = false
+    private var maxCn0 = 0.0
+    private var satellitesSeen = 0
+    private var measurementEpochs = 0
+    private var fixCount = 0
+    private var firstObservationNanos = 0L
+    private var lastObservationNanos = 0L
+    private var fullTrackingRequested = false
+    private var rawSupported = false
+
+    /**
+     * @param observationSeconds how long to watch GNSS. Thirty seconds outdoors with a
+     *   clear view is enough to see every constellation and both bands; indoors it will
+     *   under-report, and the report says so rather than pretending otherwise.
+     */
+    @SuppressLint("MissingPermission")
+    public fun run(observationSeconds: Int, listener: Listener) {
+        val thermalAtStart = currentThermalStatus()
+        val headroomAtStart = currentThermalHeadroom()
+
+        val sensors = probeSensors()
+        listener.onProgress("Found ${sensors.size} sensors. Watching GNSS for ${observationSeconds}s...")
+
+        val worker = HandlerThread("capability-probe").also { it.start() }
+        thread = worker
+        val handler = Handler(worker.looper)
+
+        val locationListener = LocationListener { location ->
+            fixCount++
+            note(location.elapsedRealtimeNanos)
+        }
+
+        val measurementCallback = object : GnssMeasurementsEvent.Callback() {
+            override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
+                measurementEpochs++
+                satellitesSeen = maxOf(satellitesSeen, event.measurements.size)
+                note(SystemClock.elapsedRealtimeNanos())
+
+                for (m in event.measurements) {
+                    constellations += m.constellationType
+                    maxCn0 = maxOf(maxCn0, m.cn0DbHz)
+                    if (m.hasCarrierFrequencyHz()) {
+                        carrierFrequencies += m.carrierFrequencyHz.toLong()
+                    }
+                    // Bit 0 of the ADR state is "valid". A non-zero range with an
+                    // invalid state is not carrier phase, however promising it looks.
+                    if (m.accumulatedDeltaRangeState and 0x1 != 0) adrSeen = true
+                }
+            }
+        }
+
+        try {
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER, 0L, 0f, locationListener, worker.looper,
+            )
+        } catch (e: SecurityException) {
+            listener.onProgress("Location permission missing: ${e.message}")
+        }
+
+        rawSupported = registerMeasurements(measurementCallback, handler)
+
+        handler.postDelayed({
+            try {
+                locationManager.removeUpdates(locationListener)
+                locationManager.unregisterGnssMeasurementsCallback(measurementCallback)
+            } catch (_: Exception) {
+                // Unregistering something that never registered is not an error here.
+            }
+
+            val window = (lastObservationNanos - firstObservationNanos) / 1e9
+            val profile = DeviceProfile(
+                capturedAtEpochMs = System.currentTimeMillis(),
+                device = identity(),
+                sensors = sensors,
+                gnss = GnssCapability(
+                    hasRawMeasurementSupport = rawSupported,
+                    measuredMeasurementRateHz = rate(measurementEpochs, window),
+                    measuredFixRateHz = rate(fixCount, window),
+                    fullTrackingRequested = fullTrackingRequested,
+                    constellationsSeen = constellations.map(::constellationName).sorted(),
+                    carrierFrequenciesHz = carrierFrequencies.map { it.toDouble() }.sorted(),
+                    dualFrequency = distinctBands() >= 2,
+                    accumulatedDeltaRangeAvailable = adrSeen,
+                    hardwareModelName = gnssHardwareModelName(),
+                    yearOfHardware = gnssYearOfHardware(),
+                    maxCn0DbHz = maxCn0.takeIf { it > 0 },
+                    satellitesSeen = satellitesSeen,
+                    observationWindowSeconds = window,
+                ),
+                thermal = ThermalSnapshot(
+                    statusAtStart = thermalAtStart,
+                    statusAtEnd = currentThermalStatus(),
+                    headroomAtStart = headroomAtStart,
+                    headroomAtEnd = currentThermalHeadroom(),
+                ),
+                notes = buildNotes(window),
+            )
+            listener.onComplete(profile)
+            worker.quitSafely()
+            thread = null
+        }, observationSeconds * 1000L)
+    }
+
+    public fun cancel() {
+        thread?.quitSafely()
+        thread = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerMeasurements(
+        callback: GnssMeasurementsEvent.Callback,
+        handler: Handler,
+    ): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Full tracking turns off duty cycling. Without it the chipset sleeps
+            // between epochs to save power, which is exactly the behaviour that makes
+            // a phone look like a 1 Hz logger (docs/03-accuracy-playbook.md §2).
+            val request = GnssMeasurementRequest.Builder()
+                .setFullTracking(true)
+                .setIntervalMillis(0)
+                .build()
+            fullTrackingRequested = true
+            locationManager.registerGnssMeasurementsCallback(
+                request, { it.run() }, callback,
+            )
+        } else {
+            locationManager.registerGnssMeasurementsCallback(callback, handler)
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun probeSensors(): List<SensorCapability> =
+        sensorManager.getSensorList(Sensor.TYPE_ALL)
+            .filter { it.type in INTERESTING_SENSOR_TYPES }
+            .map { s ->
+                SensorCapability(
+                    type = s.type,
+                    stringType = s.stringType ?: "",
+                    name = s.name,
+                    vendor = s.vendor,
+                    version = s.version,
+                    // minDelay is microseconds between samples at the fastest rate.
+                    maxRateHz = if (s.minDelay > 0) 1_000_000.0 / s.minDelay else 0.0,
+                    minDelayUs = s.minDelay,
+                    maxDelayUs = s.maxDelay,
+                    resolution = s.resolution,
+                    maximumRange = s.maximumRange,
+                    powerMa = s.power,
+                    fifoReservedEventCount = s.fifoReservedEventCount,
+                    fifoMaxEventCount = s.fifoMaxEventCount,
+                    supportsDirectChannel =
+                        s.isDirectChannelTypeSupported(SensorDirectChannel.TYPE_MEMORY_FILE) ||
+                            s.isDirectChannelTypeSupported(SensorDirectChannel.TYPE_HARDWARE_BUFFER),
+                    highestDirectReportRateLevel = s.highestDirectReportRateLevel,
+                )
+            }
+
+    private fun identity() = DeviceIdentity(
+        manufacturer = Build.MANUFACTURER,
+        model = Build.MODEL,
+        device = Build.DEVICE,
+        androidRelease = Build.VERSION.RELEASE,
+        sdkInt = Build.VERSION.SDK_INT,
+        buildFingerprint = Build.FINGERPRINT,
+    )
+
+    private fun note(tNanos: Long) {
+        if (firstObservationNanos == 0L) firstObservationNanos = tNanos
+        lastObservationNanos = tNanos
+    }
+
+    private fun rate(count: Int, windowSeconds: Double): Double? =
+        if (count > 1 && windowSeconds > 0) (count - 1) / windowSeconds else null
+
+    /**
+     * GPS L1 and Galileo E1 are both near 1575 MHz; counting them separately would
+     * wrongly report dual-frequency and promise L5 multipath resistance we do not have.
+     */
+    private fun distinctBands(): Int {
+        val sorted = carrierFrequencies.sorted()
+        var bands = 0
+        var last = Long.MIN_VALUE
+        for (f in sorted) {
+            if (abs(f - last) > BAND_SEPARATION_HZ) {
+                bands++
+                last = f
+            }
+        }
+        return bands
+    }
+
+    private fun buildNotes(window: Double): String = buildString {
+        if (fixCount == 0) {
+            append("No GNSS fixes during the probe — run it outdoors with a clear sky view. ")
+        }
+        if (!rawSupported) {
+            append("Raw GNSS measurements unavailable: the per-satellite path is off the table. ")
+        } else if (measurementEpochs == 0) {
+            append("Raw GNSS registered but produced nothing in ${window.toInt()}s. ")
+        }
+        if (!adrSeen) {
+            append("No valid carrier phase: Doppler velocity only, no TDCP. ")
+        }
+    }.trim()
+
+    private fun gnssHardwareModelName(): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locationManager.gnssHardwareModelName
+        } else {
+            null
+        }
+
+    private fun gnssYearOfHardware(): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locationManager.gnssYearOfHardware
+        } else {
+            null
+        }
+
+    private fun currentThermalStatus(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            powerManager.currentThermalStatus
+        } else {
+            -1
+        }
+
+    private fun currentThermalHeadroom(): Float? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { powerManager.getThermalHeadroom(0) }
+                .getOrNull()
+                ?.takeIf { !it.isNaN() }
+        } else {
+            null
+        }
+
+    private fun constellationName(id: Int): String = when (id) {
+        1 -> "GPS"
+        2 -> "SBAS"
+        3 -> "GLONASS"
+        4 -> "QZSS"
+        5 -> "BEIDOU"
+        6 -> "GALILEO"
+        7 -> "IRNSS"
+        else -> "UNKNOWN($id)"
+    }
+
+    private companion object {
+        const val BAND_SEPARATION_HZ = 50_000_000L
+
+        val INTERESTING_SENSOR_TYPES = setOf(
+            Sensor.TYPE_ACCELEROMETER,
+            Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+            Sensor.TYPE_GYROSCOPE,
+            Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
+            Sensor.TYPE_MAGNETIC_FIELD,
+            Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+            Sensor.TYPE_PRESSURE,
+            Sensor.TYPE_ROTATION_VECTOR,
+            Sensor.TYPE_GAME_ROTATION_VECTOR,
+        )
+    }
+}
