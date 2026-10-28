@@ -3,6 +3,7 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.format.DeviceIdentity
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.GnssCapability
+import com.trackdaybuddy.format.LogRecord
 import com.trackdaybuddy.format.LogWriter
 import com.trackdaybuddy.format.MarkerKind
 import com.trackdaybuddy.format.SessionManifest
@@ -124,6 +125,40 @@ internal object SyntheticSession {
                     satellitesUsed = random.nextInt(18, 27),
                 )
 
+                // The receiver clock, once per epoch, as a real measurement callback gives.
+                w.writeGnssClock(
+                    tNanos = tn,
+                    timeNanos = 1_000_000_000L * i,
+                    fullBiasNanos = -1_300_000_000_000_000_000L,
+                    biasNanos = 0.5,
+                    driftNanosPerSecond = -9.0,
+                    hardwareClockDiscontinuityCount = 0,
+                    leapSecond = 18,
+                    presentFields = LogRecord.GnssClock.HAS_FULL_BIAS or
+                        LogRecord.GnssClock.HAS_BIAS or
+                        LogRecord.GnssClock.HAS_DRIFT or
+                        LogRecord.GnssClock.HAS_LEAP_SECOND,
+                )
+
+                // A plausible sky. Azimuths rotate slowly and elevations are fixed per
+                // satellite — enough to exercise the channel, nowhere near orbital truth,
+                // which is why no accuracy claim may rest on this (P4).
+                w.writeGnssStatus(
+                    tNanos = tn,
+                    satellites = (1..8).map { sv ->
+                        LogRecord.GnssSatellite(
+                            constellation = when (sv % 3) { 0 -> 6; 1 -> 1; else -> 3 },
+                            svid = sv,
+                            azimuthDeg = ((sv * 45.0 + t * 0.01) % 360.0).toFloat(),
+                            elevationDeg = (15.0 + sv * 8.0).toFloat(),
+                            cn0DbHz = (38.0 + random.nextDouble(-6.0, 7.0)).toFloat(),
+                            usedInFix = sv <= 6,
+                            hasEphemeris = true,
+                            hasAlmanac = true,
+                        )
+                    },
+                )
+
                 // L1 and L5 across GPS, GLONASS and Galileo, as a dual-band phone gives.
                 for (sv in 1..8) {
                     val l5 = sv % 3 == 0
@@ -134,8 +169,10 @@ internal object SyntheticSession {
                         cn0DbHz = (38.0 + random.nextDouble(-6.0, 7.0)).toFloat(),
                         pseudorangeRateMps = random.nextDouble(-800.0, 800.0),
                         pseudorangeRateUncertaintyMps = 0.06f,
-                        accumulatedDeltaRangeM = 0.0,
-                        adrState = 0, // unusable, which is the realistic default
+                        accumulatedDeltaRangeM = t * 20.0 + sv,
+                        // Bit 0 is "valid". Set here so the raw-processing readiness
+                        // path is exercised; the values themselves are not physical.
+                        adrState = 1,
                         carrierFrequencyHz = if (l5) 1.17645e9f else 1.57542e9f,
                     )
                 }
@@ -143,9 +180,13 @@ internal object SyntheticSession {
 
             var thermalT = 0.0
             while (thermalT < durationSeconds) {
+                val hot = thermalT > durationSeconds * 0.6
                 w.writeThermal(
                     t0 + (thermalT * 1e9).toLong(),
-                    if (thermalT > durationSeconds * 0.6) 2 else 0,
+                    if (hot) 2 else 0,
+                    // Headroom falls as the session goes on, which is the shape a real
+                    // phone shows. Synthetic, so it proves plumbing and nothing else.
+                    if (hot) 0.15f else 0.7f,
                 )
                 thermalT += 10.0
             }

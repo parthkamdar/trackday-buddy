@@ -27,7 +27,15 @@ public object LogFormat {
         'O'.code.toByte(), 'G'.code.toByte(), 0, 0,
     )
 
-    public const val FORMAT_VERSION: Int = 1
+    /**
+     * 1 — the original set.
+     * 2 — adds GNSS_STATUS and GNSS_CLOCK, and a headroom field on THERMAL.
+     *
+     * Bumped because carrier phase is useless without satellite geometry and a receiver
+     * clock, and a session recorded without them can never be reprocessed: the
+     * information is not in the file. See docs/STATUS.md.
+     */
+    public const val FORMAT_VERSION: Int = 2
     public const val HEADER_SIZE: Int = 32
     public const val RESERVED_SIZE: Int = 20
 
@@ -51,6 +59,12 @@ public object RecordType {
 
     public const val GNSS_FIX: Int = 0x20
     public const val GNSS_MEASUREMENT: Int = 0x21
+
+    /** v2. Per-satellite azimuth and elevation: the geometry that makes TDCP possible. */
+    public const val GNSS_STATUS: Int = 0x22
+
+    /** v2. The receiver's own clock, without which phase measurements cannot be aligned. */
+    public const val GNSS_CLOCK: Int = 0x23
 
     public const val THERMAL: Int = 0x30
     public const val MARKER: Int = 0x31

@@ -26,6 +26,7 @@ internal object SummaryReport {
         renderManifest(summary)
         renderChannels(summary)
         renderGnss(summary)
+        renderRawReadiness(summary)
         renderThermal(summary)
         renderMarkers(summary)
     }
@@ -137,6 +138,33 @@ internal object SummaryReport {
         g.medianSpeedAccuracyMps?.let { appendLine("  median spd-acc   ${fmt(it, 3)} m/s") }
     }
 
+    /**
+     * Whether this session can ever support carrier-phase processing.
+     *
+     * Printed loudly when it cannot, because that is a property of the recording and
+     * not of the code: no later work recovers it, and the only fix is to ride again.
+     */
+    private fun StringBuilder.renderRawReadiness(summary: SessionSummary) {
+        val r = summary.rawProcessing
+        appendLine()
+        appendLine("RAW GNSS PROCESSING")
+        appendLine("  carrier phase (ADR)      ${yesNo(r.carrierPhase)}")
+        appendLine("  satellite geometry       ${yesNo(r.satelliteGeometry)}" +
+            if (r.maxSatellitesVisible > 0) "   (up to ${r.maxSatellitesVisible} visible)" else "")
+        appendLine("  receiver clock           ${yesNo(r.receiverClock)}")
+        if (r.clockDiscontinuities > 0) {
+            appendLine("  clock jumps              ${r.clockDiscontinuities} — phase is not continuous across these")
+        }
+        if (r.isReady) {
+            appendLine("  READY — this session can support TDCP.")
+        } else {
+            appendLine("  NOT READY — missing ${r.missing.joinToString(", ")}.")
+            appendLine("  This cannot be fixed later; the data is not in the file.")
+        }
+    }
+
+    private fun yesNo(value: Boolean): String = if (value) "yes" else "NO"
+
     private fun StringBuilder.renderThermal(summary: SessionSummary) {
         val counts = summary.thermalStatusCounts
         if (counts.isEmpty()) return
@@ -147,6 +175,9 @@ internal object SummaryReport {
         for ((status, n) in counts) {
             val share = 100.0 * n / total
             appendLine("  %-22s %5d samples  %5.1f%%".format(thermalName(status), n, share))
+        }
+        summary.minThermalHeadroom?.let {
+            appendLine("  %-22s %.2f  (0 = throttling)".format("closest to throttling", it))
         }
         if (worst >= THROTTLING_STATUS) {
             appendLine("  WARNING: the phone was throttling during this session.")

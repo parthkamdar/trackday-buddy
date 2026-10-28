@@ -46,7 +46,7 @@ class LogRoundTripTest {
                 accumulatedDeltaRangeM = 1234.5678,
                 adrState = 1, carrierFrequencyHz = 1.57542e9f,
             )
-            writeThermal(8_000L, 2)
+            writeThermal(8_000L, 2, 0.75f)
             writeCaptureError(9_000L, CaptureErrorKind.BUFFER_OVERRUN, "dropped 3 accel")
             writeMarker(10_000L, MarkerKind.SESSION_END, "")
         }
@@ -72,7 +72,7 @@ class LogRoundTripTest {
         assertEquals(-523.125, meas.pseudorangeRateMps)
         assertEquals(1234.5678, meas.accumulatedDeltaRangeM)
 
-        assertEquals(LogRecord.Thermal(8_000L, 2), records[7])
+        assertEquals(LogRecord.Thermal(8_000L, 2, 0.75f), records[7])
         assertEquals(
             LogRecord.CaptureError(9_000L, CaptureErrorKind.BUFFER_OVERRUN, "dropped 3 accel"),
             records[8],

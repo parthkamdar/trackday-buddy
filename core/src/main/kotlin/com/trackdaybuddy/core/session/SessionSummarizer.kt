@@ -22,6 +22,12 @@ public class SessionSummarizer {
     private val captureErrors = LinkedHashMap<CaptureErrorKind, MutableList<String>>()
     private val unknownTypes = LinkedHashMap<Int, Int>()
     private val thermalStatuses = sortedMapOf<Int, Long>()
+    private var satelliteGeometrySeen = false
+    private var maxSatellitesVisible = 0
+    private var clockDiscontinuities = 0
+    private var lastClockDiscontinuity = -1
+    private var thermalHeadroomSeen = false
+    private var minThermalHeadroom = Float.MAX_VALUE
 
     private var manifest: SessionManifest? = null
     private var manifestParseError: String? = null
@@ -68,9 +74,32 @@ public class SessionSummarizer {
                 }
             }
 
+            is LogRecord.GnssStatus -> {
+                channel(CH_GNSS_STATUS).add(record.tNanos)
+                maxSatellitesVisible = maxOf(maxSatellitesVisible, record.satellites.size)
+                if (record.satellites.any { it.elevationDeg != 0f || it.azimuthDeg != 0f }) {
+                    satelliteGeometrySeen = true
+                }
+            }
+
+            is LogRecord.GnssClock -> {
+                channel(CH_GNSS_CLOCK).add(record.tNanos)
+                // A change here means the receiver's clock jumped and accumulated phase
+                // either side of it cannot be differenced.
+                val previous = lastClockDiscontinuity
+                if (previous >= 0 && record.hardwareClockDiscontinuityCount != previous) {
+                    clockDiscontinuities++
+                }
+                lastClockDiscontinuity = record.hardwareClockDiscontinuityCount
+            }
+
             is LogRecord.Thermal -> {
                 channel(CH_THERMAL).add(record.tNanos)
                 thermalStatuses[record.status] = (thermalStatuses[record.status] ?: 0L) + 1L
+                record.headroom?.let {
+                    minThermalHeadroom = minOf(minThermalHeadroom, it)
+                    thermalHeadroomSeen = true
+                }
             }
             is LogRecord.Marker -> markers += record
             is LogRecord.CaptureError ->
@@ -123,6 +152,14 @@ public class SessionSummarizer {
             markers = markers.toList(),
             unknownRecordTypes = unknownTypes.toMap(),
             thermalStatusCounts = thermalStatuses.toMap(),
+            rawProcessing = RawProcessingReadiness(
+                satelliteGeometry = satelliteGeometrySeen,
+                receiverClock = channels.containsKey(CH_GNSS_CLOCK),
+                carrierPhase = adrSeen,
+                maxSatellitesVisible = maxSatellitesVisible,
+                clockDiscontinuities = clockDiscontinuities,
+            ),
+            minThermalHeadroom = if (thermalHeadroomSeen) minThermalHeadroom.toDouble() else null,
         )
     }
 
@@ -162,6 +199,8 @@ public class SessionSummarizer {
         public const val CH_BARO: String = "baro"
         public const val CH_GNSS_FIX: String = "gnss_fix"
         public const val CH_GNSS_MEAS: String = "gnss_meas"
+        public const val CH_GNSS_STATUS: String = "gnss_status"
+        public const val CH_GNSS_CLOCK: String = "gnss_clock"
         public const val CH_THERMAL: String = "thermal"
 
         private const val BAND_SEPARATION_HZ = 50_000_000L

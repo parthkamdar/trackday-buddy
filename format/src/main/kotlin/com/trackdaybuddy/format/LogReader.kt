@@ -136,8 +136,51 @@ public class LogReader private constructor(
             carrierFrequencyHz = buf.float,
         )
 
-        RecordType.THERMAL ->
-            LogRecord.Thermal(buf.long, buf.get().toInt() and 0xFF)
+        // v1 thermal carried status alone. Branching on the file's own version is what
+        // the version field is for, and it means the two committed v1 fixtures keep
+        // reading rather than being regenerated or abandoned.
+        RecordType.THERMAL -> {
+            val t = buf.long
+            val status = buf.get().toInt() and 0xFF
+            val headroom = if (buf.remaining() >= 4) buf.float else null
+            LogRecord.Thermal(t, status, headroom)
+        }
+
+        RecordType.GNSS_STATUS -> {
+            val t = buf.long
+            val count = buf.short.toInt() and 0xFFFF
+            val satellites = ArrayList<LogRecord.GnssSatellite>(count)
+            repeat(count) {
+                val constellation = buf.get().toInt() and 0xFF
+                val svid = buf.short.toInt()
+                val azimuth = buf.float
+                val elevation = buf.float
+                val cn0 = buf.float
+                val flags = buf.get().toInt() and 0xFF
+                satellites += LogRecord.GnssSatellite(
+                    constellation = constellation,
+                    svid = svid,
+                    azimuthDeg = azimuth,
+                    elevationDeg = elevation,
+                    cn0DbHz = cn0,
+                    usedInFix = flags and 0x01 != 0,
+                    hasEphemeris = flags and 0x02 != 0,
+                    hasAlmanac = flags and 0x04 != 0,
+                )
+            }
+            LogRecord.GnssStatus(t, satellites)
+        }
+
+        RecordType.GNSS_CLOCK -> LogRecord.GnssClock(
+            tNanos = buf.long,
+            timeNanos = buf.long,
+            fullBiasNanos = buf.long,
+            biasNanos = buf.double,
+            driftNanosPerSecond = buf.double,
+            hardwareClockDiscontinuityCount = buf.int,
+            leapSecond = buf.int,
+            presentFields = buf.int,
+        )
 
         RecordType.MARKER -> {
             val t = buf.long

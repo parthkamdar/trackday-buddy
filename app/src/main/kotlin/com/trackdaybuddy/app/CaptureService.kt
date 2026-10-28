@@ -216,6 +216,7 @@ public class CaptureService : Service(), SensorEventListener {
     @SuppressLint("MissingPermission")
     private fun registerGnss(worker: HandlerThread, handler: Handler) {
         try {
+            locationManager.registerGnssStatusCallback(statusCallback, handler)
             locationManager.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER, 0L, 0f, locationListener, worker.looper,
             )
@@ -278,6 +279,32 @@ public class CaptureService : Service(), SensorEventListener {
         )
     }
 
+    /**
+     * Where every satellite is in the sky, once per epoch.
+     *
+     * The receiver has already solved this from its own ephemeris, so logging azimuth
+     * and elevation is far cheaper than decoding navigation messages ourselves — and it
+     * is the piece that turns carrier phase into a velocity rather than a number.
+     */
+    private val statusCallback = object : android.location.GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: android.location.GnssStatus) {
+            val satellites = ArrayList<LogRecord.GnssSatellite>(status.satelliteCount)
+            for (i in 0 until status.satelliteCount) {
+                satellites += LogRecord.GnssSatellite(
+                    constellation = status.getConstellationType(i),
+                    svid = status.getSvid(i),
+                    azimuthDeg = status.getAzimuthDegrees(i),
+                    elevationDeg = status.getElevationDegrees(i),
+                    cn0DbHz = status.getCn0DbHz(i),
+                    usedInFix = status.usedInFix(i),
+                    hasEphemeris = status.hasEphemerisData(i),
+                    hasAlmanac = status.hasAlmanacData(i),
+                )
+            }
+            queue.offer(LogRecord.GnssStatus(SystemClock.elapsedRealtimeNanos(), satellites))
+        }
+    }
+
     private val measurementCallback = object : GnssMeasurementsEvent.Callback() {
         override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
             // The GNSS clock runs on its own timebase. Only elapsedRealtimeNanos puts
@@ -288,6 +315,28 @@ public class CaptureService : Service(), SensorEventListener {
             } else {
                 SystemClock.elapsedRealtimeNanos()
             }
+
+            // The clock, once per epoch. Without it the phase measurements below cannot
+            // be aligned, and the discontinuity count is the only warning that the
+            // receiver's clock jumped and phase is no longer continuous across it.
+            var present = 0
+            if (clock.hasFullBiasNanos()) present = present or LogRecord.GnssClock.HAS_FULL_BIAS
+            if (clock.hasBiasNanos()) present = present or LogRecord.GnssClock.HAS_BIAS
+            if (clock.hasDriftNanosPerSecond()) present = present or LogRecord.GnssClock.HAS_DRIFT
+            if (clock.hasLeapSecond()) present = present or LogRecord.GnssClock.HAS_LEAP_SECOND
+            queue.offer(
+                LogRecord.GnssClock(
+                    tNanos = tNanos,
+                    timeNanos = clock.timeNanos,
+                    fullBiasNanos = if (clock.hasFullBiasNanos()) clock.fullBiasNanos else 0L,
+                    biasNanos = if (clock.hasBiasNanos()) clock.biasNanos else 0.0,
+                    driftNanosPerSecond =
+                        if (clock.hasDriftNanosPerSecond()) clock.driftNanosPerSecond else 0.0,
+                    hardwareClockDiscontinuityCount = clock.hardwareClockDiscontinuityCount,
+                    leapSecond = if (clock.hasLeapSecond()) clock.leapSecond else 0,
+                    presentFields = present,
+                ),
+            )
 
             for (m in event.measurements) {
                 queue.offer(
@@ -358,6 +407,7 @@ public class CaptureService : Service(), SensorEventListener {
                         writer.writeThermal(
                             SystemClock.elapsedRealtimeNanos(),
                             powerManager.currentThermalStatus,
+                            thermalHeadroom(),
                         )
                     }
 
@@ -374,6 +424,24 @@ public class CaptureService : Service(), SensorEventListener {
             Log.e(TAG, "writer failed", e)
         }
     }
+
+    /**
+     * How close the phone is to throttling, 0..1, or NaN when the platform will not say.
+     *
+     * NaN rather than a number: a fabricated 0.0 reads as "about to throttle" and a
+     * fabricated 1.0 as "plenty of room", and both would be a guess dressed as a
+     * measurement. The reader already treats a missing value as missing.
+     */
+    private fun thermalHeadroom(): Float =
+        // API 30, and minSdk is 29. The guard wraps the call itself so lint can verify
+        // it — the last time an unguarded API slipped through here it killed the process
+        // on the primary device (docs/STATUS.md).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { powerManager.getThermalHeadroom(THERMAL_FORECAST_SECONDS) }
+                .getOrDefault(Float.NaN)
+        } else {
+            Float.NaN
+        }
 
     private fun write(writer: LogWriter, record: LogRecord) {
         when (record) {
@@ -392,7 +460,14 @@ public class CaptureService : Service(), SensorEventListener {
                 record.pseudorangeRateMps, record.pseudorangeRateUncertaintyMps,
                 record.accumulatedDeltaRangeM, record.adrState, record.carrierFrequencyHz,
             )
-            is LogRecord.Thermal -> writer.writeThermal(record.tNanos, record.status)
+            is LogRecord.Thermal ->
+                writer.writeThermal(record.tNanos, record.status, record.headroom ?: Float.NaN)
+            is LogRecord.GnssStatus -> writer.writeGnssStatus(record.tNanos, record.satellites)
+            is LogRecord.GnssClock -> writer.writeGnssClock(
+                record.tNanos, record.timeNanos, record.fullBiasNanos, record.biasNanos,
+                record.driftNanosPerSecond, record.hardwareClockDiscontinuityCount,
+                record.leapSecond, record.presentFields,
+            )
             is LogRecord.Marker -> writer.writeMarker(record.tNanos, record.kind, record.note)
             is LogRecord.CaptureError ->
                 writer.writeCaptureError(record.tNanos, record.kind, record.detail)
@@ -405,6 +480,7 @@ public class CaptureService : Service(), SensorEventListener {
         sensorManager.unregisterListener(this)
         runCatching { locationManager.removeUpdates(locationListener) }
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
+        runCatching { locationManager.unregisterGnssStatusCallback(statusCallback) }
         writerThread?.join(WRITER_JOIN_MS)
         sensorThread?.quitSafely()
         wakeLock?.takeIf { it.isHeld }?.release()
@@ -483,6 +559,14 @@ public class CaptureService : Service(), SensorEventListener {
         private const val BATCH_SIZE = 2048
         private const val FLUSH_INTERVAL_MS = 1_000L
         private const val THERMAL_INTERVAL_MS = 10_000L
+
+        /**
+         * How far ahead to ask the platform to forecast thermal headroom.
+         *
+         * Zero means "right now". Ten seconds matches the sampling interval, so each
+         * sample covers the gap to the next one rather than leaving it unobserved.
+         */
+        private const val THERMAL_FORECAST_SECONDS = 10
         private const val WRITER_JOIN_MS = 5_000L
         private const val MAX_SESSION_MS = 90 * 60 * 1000L
     }

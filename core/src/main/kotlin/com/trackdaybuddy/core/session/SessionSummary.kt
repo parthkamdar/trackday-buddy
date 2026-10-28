@@ -26,7 +26,38 @@ public data class SessionSummary(
      * that reaches 2 was being throttled while it recorded, and every rate above is suspect.
      */
     val thermalStatusCounts: Map<Int, Long>,
+    /** Whether this session carries what raw-GNSS processing needs. */
+    val rawProcessing: RawProcessingReadiness = RawProcessingReadiness(),
+    /** Closest the phone came to throttling, 0..1, or null in a log that predates it. */
+    val minThermalHeadroom: Double? = null,
 )
+
+/**
+ * Whether a session can support carrier-phase processing at all.
+ *
+ * Worth reporting prominently, because the answer cannot be fixed afterwards. Carrier
+ * phase gives the change in range to each satellite; turning that into motion needs the
+ * direction to each satellite and a continuous receiver clock. A session missing either
+ * is permanently limited to what the chipset's own position solution offers, and no
+ * amount of later work recovers it.
+ */
+public data class RawProcessingReadiness(
+    val satelliteGeometry: Boolean = false,
+    val receiverClock: Boolean = false,
+    val carrierPhase: Boolean = false,
+    val maxSatellitesVisible: Int = 0,
+    /** Each one breaks phase continuity either side of it. */
+    val clockDiscontinuities: Int = 0,
+) {
+    public val isReady: Boolean get() = satelliteGeometry && receiverClock && carrierPhase
+
+    public val missing: List<String>
+        get() = buildList {
+            if (!carrierPhase) add("carrier phase (ADR)")
+            if (!satelliteGeometry) add("satellite azimuth/elevation")
+            if (!receiverClock) add("receiver clock")
+        }
+}
 
 /**
  * Per-channel timing. [medianRateHz] is what the sensor really delivered, which is

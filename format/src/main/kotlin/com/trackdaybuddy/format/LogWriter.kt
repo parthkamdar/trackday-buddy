@@ -113,9 +113,58 @@ public class LogWriter private constructor(
         endFrame()
     }
 
-    public fun writeThermal(tNanos: Long, status: Int) {
+    public fun writeThermal(tNanos: Long, status: Int, headroom: Float) {
         begin(RecordType.THERMAL)
-        buf.putLong(tNanos).put(status.coerceIn(0, 255).toByte())
+        buf.putLong(tNanos).put(status.coerceIn(0, 255).toByte()).putFloat(headroom)
+        endFrame()
+    }
+
+    /**
+     * One record per epoch, holding every satellite the receiver can see.
+     *
+     * Written as a single frame rather than one per satellite so that an epoch is
+     * atomic: a half-written sky is worse than none, because the geometry would be
+     * solved from a subset without anything saying so.
+     */
+    public fun writeGnssStatus(tNanos: Long, satellites: List<LogRecord.GnssSatellite>) {
+        val count = satellites.size.coerceAtMost(MAX_SATELLITES)
+        beginVariable(RecordType.GNSS_STATUS, 8 + 2 + count * SATELLITE_BYTES)
+        buf.putLong(tNanos).putShort(count.toShort())
+        for (i in 0 until count) {
+            val sv = satellites[i]
+            var flags = 0
+            if (sv.usedInFix) flags = flags or 0x01
+            if (sv.hasEphemeris) flags = flags or 0x02
+            if (sv.hasAlmanac) flags = flags or 0x04
+            buf.put(sv.constellation.coerceIn(0, 255).toByte())
+                .putShort(sv.svid.coerceIn(0, Short.MAX_VALUE.toInt()).toShort())
+                .putFloat(sv.azimuthDeg)
+                .putFloat(sv.elevationDeg)
+                .putFloat(sv.cn0DbHz)
+                .put(flags.toByte())
+        }
+        endFrame()
+    }
+
+    public fun writeGnssClock(
+        tNanos: Long,
+        timeNanos: Long,
+        fullBiasNanos: Long,
+        biasNanos: Double,
+        driftNanosPerSecond: Double,
+        hardwareClockDiscontinuityCount: Int,
+        leapSecond: Int,
+        presentFields: Int,
+    ) {
+        begin(RecordType.GNSS_CLOCK)
+        buf.putLong(tNanos)
+            .putLong(timeNanos)
+            .putLong(fullBiasNanos)
+            .putDouble(biasNanos)
+            .putDouble(driftNanosPerSecond)
+            .putInt(hardwareClockDiscontinuityCount)
+            .putInt(leapSecond)
+            .putInt(presentFields)
         endFrame()
     }
 
@@ -170,6 +219,12 @@ public class LogWriter private constructor(
     }
 
     public companion object {
+        /** 16 bytes each: constellation, svid, azimuth, elevation, C/N0, flags. */
+        private const val SATELLITE_BYTES = 16
+
+        /** Comfortably above any real sky; bounds the frame so one epoch cannot overrun. */
+        private const val MAX_SATELLITES = 128
+
         /** 64 KiB keeps syscalls rare at 500 Hz while bounding what a crash can lose. */
         private const val BUFFER_BYTES = 64 * 1024
 

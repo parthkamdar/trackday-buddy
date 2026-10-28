@@ -90,7 +90,69 @@ public sealed interface LogRecord {
     public data class Thermal(
         override val tNanos: Long,
         val status: Int,
+        /**
+         * How close the phone is to throttling, 0..1, or null in a v1 log.
+         *
+         * [status] is a step function that reads 0 right up until throttling has already
+         * started. Headroom is the continuous warning, and it is the one worth watching
+         * across four hours in the sun.
+         */
+        val headroom: Float? = null,
     ) : LogRecord
+
+    /**
+     * Where every satellite was in the sky at one epoch.
+     *
+     * Carrier phase tells us how far the range to a satellite changed. Turning that into
+     * "which way did the motorcycle move" needs the direction to each satellite, and
+     * this is where it comes from — the receiver has already computed it, so we log it
+     * rather than decoding ephemeris ourselves.
+     */
+    public data class GnssStatus(
+        override val tNanos: Long,
+        val satellites: List<GnssSatellite>,
+    ) : LogRecord
+
+    public data class GnssSatellite(
+        val constellation: Int,
+        val svid: Int,
+        /** Degrees clockwise from true north. */
+        val azimuthDeg: Float,
+        /** Degrees above the horizon. */
+        val elevationDeg: Float,
+        val cn0DbHz: Float,
+        val usedInFix: Boolean,
+        val hasEphemeris: Boolean,
+        val hasAlmanac: Boolean,
+    )
+
+    /**
+     * The receiver's clock at one measurement epoch.
+     *
+     * [hardwareClockDiscontinuityCount] matters more than it looks: when it changes, the
+     * receiver's clock jumped, and accumulated phase either side of that jump cannot be
+     * differenced. Missing it would produce a velocity spike that looks like riding.
+     */
+    public data class GnssClock(
+        override val tNanos: Long,
+        val timeNanos: Long,
+        val fullBiasNanos: Long,
+        val biasNanos: Double,
+        val driftNanosPerSecond: Double,
+        val hardwareClockDiscontinuityCount: Int,
+        val leapSecond: Int,
+        /** Bit flags: which of the optional fields the receiver actually reported. */
+        val presentFields: Int,
+    ) : LogRecord {
+        public companion object {
+            public const val HAS_FULL_BIAS: Int = 1 shl 0
+            public const val HAS_BIAS: Int = 1 shl 1
+            public const val HAS_DRIFT: Int = 1 shl 2
+            public const val HAS_LEAP_SECOND: Int = 1 shl 3
+        }
+
+        public fun has(flag: Int): Boolean = presentFields and flag != 0
+    }
 
     /** A point of interest in the session timeline. */
     public data class Marker(
