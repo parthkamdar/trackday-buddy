@@ -93,6 +93,16 @@ metadata this dataset is missing.
   unfiltered, so a number that looks wrong in `inspect` can be chased to its source.
   `tdb inspect` now reports a thermal-status histogram and warns when a session was
   recorded while throttling.
+- **`tdb map --satellite`** puts a Mapbox satellite image behind it, verified end to
+  end on 2026-10-29: the 21.7-minute road session renders at zoom 17 with the trajectory
+  landing on the actual streets ridden, which is the check that the Web Mercator overlay
+  is correct. Mapbox is the provider (a card-free account works); Google Maps SDK is the
+  fallback. The token comes from `MAPBOX_TOKEN` or a gitignored `.mapbox-token`, never
+  from an argument, and the SVG embeds image bytes rather than the request URL so a map
+  can be shared without leaking it. With no token the map still draws from geometry.
+  **Worth noting what the backdrop reveals:** GNSS error becomes visible. Where the
+  trajectory leaves the road you are looking at the 8–24 m position bucket from the
+  findings above, rather than reading about it.
 - **`tdb map`** draws a session as SVG: trajectory coloured by speed, every fix shown as
   a dot so the 1 Hz sampling is visible, and a track file's timing lines laid over it.
   The geometry is in `:core` (`core/map/TrackMap.kt`) so the phone's map view and the

@@ -186,6 +186,15 @@ the backdrop is a presentation layer and nothing may depend on it
 rendered SVG embeds the image bytes rather than the request URL, so a map you send to
 someone does not carry your token.
 
+To look at a rendered map without opening a browser — useful for checking alignment:
+
+```bash
+chromium --headless --disable-gpu --screenshot="$PWD/maps/road-sat.png" \
+  --window-size=1000,700 "file://$PWD/maps/road-sat.svg"
+```
+
+Write the PNG inside the project. A snap-packaged Chromium cannot write to `/tmp`.
+
 `imu` emits a magnitude column, which is the cheapest standing sanity check available:
 over a settled stretch the accelerometer magnitude must sit on local gravity (9.78 m/s²
 in Bangalore). If it does not, the units or the write path are wrong, and no filter
