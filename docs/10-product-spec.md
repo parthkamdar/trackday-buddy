@@ -350,6 +350,18 @@ convenience, not a dependency, and it stays out until something actually needs i
 The upshot is that the map works in a paddock with no signal, keeps §2.7 true, and a
 go-kart track renders exactly as well as MMRT.
 
+**The track must be drawn at its width, not as a hairline.** A centreline tells a rider
+nothing about whether they used the track; a surface with their line inside it does.
+Width comes from an OSM `width` tag where there is one, else a per-track value, else the
+**envelope of the rider's own laps** — measured rather than assumed, and arguably the
+more useful number, since it shows how much of the track they actually use.
+
+**The backdrop is a separate, optional layer and the map must work without it.** Timing
+never depends on a tile provider ([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md)).
+In increasing cost: the width ribbon above (free, offline), a user-supplied
+georeferenced image, or a satellite tile layer if the first two prove insufficient
+against a real session.
+
 **Honesty rules for drawing a trajectory.** Doc 13 puts the racing line in *low
 confidence*, and the map must not quietly promote it:
 

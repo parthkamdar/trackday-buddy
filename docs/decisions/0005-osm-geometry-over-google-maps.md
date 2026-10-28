@@ -1,6 +1,8 @@
 # 0005 — OpenStreetMap geometry over the Google Maps SDK
 
-Date: 2026-10-29 · Status: accepted
+Date: 2026-10-29 · Status: accepted, **amended the same day** — see *Amendment: the
+backdrop is reopened* at the end. The decision below stands for the **data**; the
+**backdrop** no longer does.
 
 ## Context
 
@@ -119,3 +121,54 @@ The rider's own laps owe nobody anything.
 - An `import-osm` path is worth building: pull a venue's `highway=raceway` way and write
   a `.tdbtrack` with its centreline filled in, so a track has an outline before it has
   ever been ridden.
+
+---
+
+## Amendment: the backdrop is reopened
+
+Added the same day, after seeing a real RaceChrono session at Aruani Grid.
+
+Two of the three reasons above were weaker than I wrote them.
+
+**Reason 1, offline, barely applies to the map view.** The map is a *post-session* tool
+([ADR 0004](0004-no-live-ui-body-carried-phone.md) — nothing happens on track), and the
+rider expects to look at it at home, on wifi. I used "the phone has no SIM and Aruani is
+40 km away" as the decisive argument, but nothing has to be rendered at the track. The
+argument holds only for the one task that *is* done trackside — nudging a start/finish
+line in the paddock — and that is a narrow case, not a decisive one.
+
+**Reason 3, "satellite matters less", is simply wrong.** Shown what RaceChrono produces,
+the thing the rider values is exactly the satellite backdrop: the trajectory sitting on
+*visible asphalt*, so you can see the track edges and where you were within them. Our
+own objection to the flag clutter is about RaceChrono's markers, not its map. An
+outline is an abstract line; a photograph shows the surface you actually rode.
+
+**Reason 2, the billing account, stands unchanged.** It is still a card on file for a
+service that is free today, still an API key in an APK, and still against derived rule 4.
+
+### What the amendment changes
+
+**The data layer does not move.** Track geometry, start/finish, sectors, lap timing and
+every metric stay on OSM geometry and the rider's own laps: offline, keyless, free,
+shareable. **Timing must never depend on a tile provider** — that is the part of this
+ADR worth keeping, and it is not a close call.
+
+**The backdrop becomes a separate, optional layer**, and the map view must render
+correctly without it. Three ways to fill it, in increasing cost:
+
+1. **Track-width ribbon from the geometry we already have.** The OSM centreline stroked
+   at the track's width gives a surface, not a hairline, with the trajectory inside it.
+   Free, offline, no key, works everywhere. Width comes from an OSM `width` tag where
+   present (Aruani has none), else a per-track value, else the envelope of the rider's
+   own laps — which is measured rather than assumed, and arguably more useful, since it
+   shows how much of the track they actually use.
+2. **A user-supplied georeferenced image**, as already allowed in [10 §2.6](../10-product-spec.md).
+3. **A satellite tile layer**, if 1 and 2 prove insufficient in practice. If so, the
+   provider is chosen then, on what it costs in setup and dependency — and the app still
+   has to work with the layer switched off.
+
+### Still open
+
+Whether the ribbon is enough. It is cheap, so it gets built first and judged against a
+real Aruani session rather than argued about. If a rider cannot tell where the track
+edge is, that is the evidence for layer 3.

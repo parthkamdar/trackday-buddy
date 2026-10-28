@@ -29,23 +29,30 @@ and ODbL so it can be bundled. The hardest case, an Indian kart track nobody wou
 expect to be mapped, already is. The rider's own averaged laps remain the better and
 primary source once they exist (P6).
 
-**No satellite imagery, and no Google Maps SDK** ([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md)).
+**Map data from OSM; the backdrop is reopened**
+([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md), amended same day). Timing,
+geometry and sectors stay on OSM plus the rider's own laps — offline, keyless, free, and
+**never dependent on a tile provider**. The *backdrop* is a separate optional layer, and
+seeing a real RaceChrono session changed the weighting: what a rider values there is the
+trajectory sitting on visible asphalt. Two of my three original arguments were weak —
+offline barely applies to a post-session map looked at on home wifi, and "satellite
+matters less" was simply wrong. The billing-account objection stands. Next cheapest step
+is a **track-width ribbon** from the geometry we already have, judged against a real
+Aruani session rather than argued about.
 The Google mobile SDK was checked properly and **is** free and unlimited — that part of
-the pitch is true, and cost is not why it was declined. It was declined because Google
-forbids offline and cached map content while the capture phone has no SIM and Aruani is
-40 km away; because billing must be enabled and an API key shipped even at zero cost,
-against derived rule 4; and because what it really adds is satellite imagery, which
-matters less now that OSM has the geometry. The honest cost of that choice is that a
-photograph is better than an outline for placing a line at a venue you have never
-ridden — a once-per-venue task, and one your own trajectory solves after a single
-session. Third-party imagery is not shippable regardless: Esri, Bing and Mapbox all
-restrict offline copies and derivative use, and open imagery (Sentinel-2, Landsat) is
-~10 m per pixel, where one pixel is wider than a kart track. A rider may point a track
-at their own georeferenced image; we neither supply nor share one.
-**No tile library is needed for v1** either — an outline is geometry. If a slippy
-background is ever wanted, osmdroid (Apache 2.0) or MapLibre Native (BSD-2) with
-OpenFreeMap tiles (no key, no view limit, self-hostable) keep the no-account property
-that the Google SDK cannot.
+the pitch is true, and cost was never why it was declined. What survives of the original
+objection is the billing account: a card on file for a service that is free today, an
+API key shipped in an APK, against derived rule 4.
+
+Third-party imagery is not *bundleable* regardless — Esri, Bing and Mapbox all restrict
+offline copies and derivative use, and open imagery (Sentinel-2, Landsat) is ~10 m per
+pixel, where one pixel is wider than a kart track — but a live tile layer is a different
+question from shipping images, and that one is open. A rider may also point a track at
+their own georeferenced image; we neither supply nor share one. If a slippy background
+is wanted without an account, osmdroid (Apache 2.0) or MapLibre Native (BSD-2) with
+OpenFreeMap tiles (no key, no view limit, self-hostable) keep the no-account property —
+though OpenFreeMap serves vector map data, not imagery, so it answers the *context*
+question and not the *asphalt* one.
 
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
@@ -227,6 +234,36 @@ Each channel now gets its own first-to-last span, and TTFF is stamped from the f
 actual fix. This is the third probe bug of the same family — a measurement that is wrong
 in a plausible direction and has no test. Phase 1 should give the probe a replayable
 fixture so these stop being found by eye.
+
+## What a real RaceChrono session at Aruani showed
+
+Seen 2026-10-29, from a previous Aruani session on Parth's own phone. **RaceChrono's lap
+detection failed on it, and not subtly.**
+
+| | |
+|---|---|
+| session distance, its own figure | 9.224 km |
+| Aruani lap length (OSM) | 812 m |
+| **laps actually ridden** | **~11.4** |
+| **laps RaceChrono reported** | **3** |
+
+Its own per-lap distances give it away: lap 1 is 3.686 km (4.5 laps counted as one), lap
+2 is 5.445 km (6.7 laps counted as one). And the **"Best lap" and "Optimal lap" of
+0:32.07 are 5 metres of travel** — 0.56 km/h, the bike standing still near the trap,
+triggering it repeatedly. Every headline number on that session summary is wrong.
+
+This is the clearest evidence yet for the project's premise, and it sharpens two things:
+
+- **Lap detection is the whole game, and it is not a solved problem we are re-doing.**
+  A commercial app with years of use gets it wrong at a kart track. Phase 1's ±0.1 s
+  gate against RaceChrono needs a session where RaceChrono itself worked, or the
+  comparison is meaningless — worth checking its lap list looks sane before trusting it
+  as a baseline.
+- **It is almost certainly the trap, not the timing.** A 50 m wide bidirectional trap
+  with no bearing, sitting off the racing line, will catch a bike in the paddock and
+  miss crossings at speed. Our refusal to infer a start/finish, the derived trap width
+  in [10 §2.5.1](10-product-spec.md), and the one-way flag all exist for this failure —
+  and here it is in the wild.
 
 ## In flight
 
