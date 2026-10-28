@@ -126,9 +126,14 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ## Next
 
-1. **Outdoors with the Note 10, in one trip:** re-run the probe, then start a 2–3
-   minute capture standing still and stop it. The first fixes the profile; the second
-   proves GNSS records actually reach the log. Neither needs daylight.
+1. **Outdoors with the Note 10, in one trip, in this order:**
+   a. **Run capability probe** standing still with open sky. Wait for
+      `Acquired after Ns` → `Measuring…` → the report. Roughly 1–2 minutes. **The probe
+      writes no session log**, so riding during it records nothing.
+   b. **Start capture**, *then* ride for a few minutes, then **Stop capture**. This is
+      the part that produces a fixture, and moving data is worth far more than
+      stationary: speed, heading, lean and real GNSS dynamics all at once.
+   Neither step needs daylight.
 2. **Re-run the probe outdoors on the Note 10** with the current build. The stored
    profile was captured before `HIGH_SAMPLING_RATE_SENSORS` was declared, so its sensor
    table says 200 Hz when the truth is 500 Hz. The GNSS half is sound; the IMU half is
