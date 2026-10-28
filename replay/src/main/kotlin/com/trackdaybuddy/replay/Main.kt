@@ -20,6 +20,8 @@ usage:
   tdb imu     <session.tdblog>    dump accel and gyro as CSV   [--every N]
   tdb map     <session.tdblog>    draw the ridden trajectory as SVG
                                   [--track <t.tdbtrack>] [--out <map.svg>]
+                                  [--satellite]  Mapbox backdrop; needs MAPBOX_TOKEN
+                                                 or a .mapbox-token file
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
                                   --laps N  --gnss-gap  --drop-samples  --truncate
   tdb import-track <in.rcz> [out.tdbtrack] [--start-finish "<line name>"]

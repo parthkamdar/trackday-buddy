@@ -163,6 +163,29 @@ sectors and unclassified lines, dashed when the file carried no bearing. This is
 check that a start/finish line is where you think it is, which is not a question any
 table of numbers can answer.
 
+To put a satellite image behind the map, add `--satellite`:
+
+```bash
+./tdb map <name>.tdblog --track tracks/aruani-grid.tdbtrack --satellite --out maps/aruani.svg
+```
+
+That needs a Mapbox access token. **Never pass it as an argument** — arguments are
+visible to every process on the machine and are saved into shell history. Use one of:
+
+```bash
+export MAPBOX_TOKEN='pk....'
+```
+
+or write it to `.mapbox-token` in the repository root, which is gitignored. A public
+`pk....` token from mapbox.com is what you want; a secret `sk....` token has no business
+being here.
+
+Without a token the map still draws, from geometry, and says why. That is deliberate —
+the backdrop is a presentation layer and nothing may depend on it
+([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)). The
+rendered SVG embeds the image bytes rather than the request URL, so a map you send to
+someone does not carry your token.
+
 `imu` emits a magnitude column, which is the cheapest standing sanity check available:
 over a settled stretch the accelerometer magnitude must sit on local gravity (9.78 m/s²
 in Bangalore). If it does not, the units or the write path are wrong, and no filter

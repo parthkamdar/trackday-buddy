@@ -25,3 +25,6 @@ __pycache__/
 
 # Generated map renders. Reproducible from the session, so never committed.
 /maps/
+
+# Mapbox access token. Never committed; see docs/dev-setup.md.
+.mapbox-token

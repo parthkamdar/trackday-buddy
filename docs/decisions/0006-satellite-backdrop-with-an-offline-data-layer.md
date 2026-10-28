@@ -67,17 +67,38 @@ where one pixel is wider than the track — free, and useless for this.
 So the no-card options divide cleanly: the ones with genuinely free satellite do not have
 usable resolution, and the ones with usable resolution want a card. With one exception.
 
-**Try Esri ArcGIS Location Platform first.** It is the only candidate that plausibly
-gives sub-metre imagery with no payment method — Esri's own docs say a payment method is
-required to enable pay-as-you-go *beyond* the free tier, which implies the free tier
-itself needs none — and it has a first-party Kotlin SDK. Confirm at sign-up, since no
-source states it outright, and read the terms on what counts as commercial use.
+**Chosen: Mapbox, with Google Maps SDK as the fallback.** Parth created a Mapbox
+account on 2026-10-29 without a payment method, which settles the question the comparison
+could not: the card-free path works. Mapbox's own docs note that a card-free account runs
+with trial-level caps rather than the full 25k-MAU free tier, so if those caps bite, the
+fallback is Google — $0 and unlimited, with the risk analysis below.
 
-**Google is the fallback, and the card risk is smaller than it looks.** The Maps SDK SKU
-is $0 with an unlimited cap — there is no paid band to overrun. Runaway Google Maps bills
-come from Places, Geocoding and Directions, none of which this app ever calls. Restrict
-the key to *Maps SDK for Android* plus the package name and signing certificate, and
-there is nothing billable it can reach.
+Esri ArcGIS Location Platform remains the strongest untried no-card option and is worth
+revisiting if Mapbox's caps prove restrictive.
+
+**The Google fallback's card risk is smaller than it looks.** The Maps SDK SKU is $0 with
+an unlimited cap — there is no paid band to overrun. Runaway Google Maps bills come from
+Places, Geocoding and Directions, none of which this app ever calls. Restrict the key to
+*Maps SDK for Android* plus the package name and signing certificate, and there is
+nothing billable it can reach.
+
+### What is built against Mapbox so far
+
+`tdb map --satellite` in the replay harness, which is where the approach gets proven
+before any Android work. Three decisions in it are worth keeping when the phone's map
+view is written:
+
+- **Centre-and-zoom, never a bounding box.** A bbox request is fitted to the image's
+  aspect ratio by the server, which may widen the area returned — and the overlay would
+  then be drawn for the box we asked for rather than the one we got. The trajectory would
+  sit beside the track with nothing indicating anything was wrong.
+- **The token never appears in an argument or in the output.** Arguments are visible to
+  every process on the machine and land in shell history, so it comes from `MAPBOX_TOKEN`
+  or a gitignored `.mapbox-token`. The SVG embeds the image *bytes*, never the request
+  URL, because the URL carries the token inside a file whose whole purpose is being
+  looked at and sent to people.
+- **No token, or a failed request, is not an error.** The map draws from geometry
+  instead and says why. That is ADR 0006's rule being enforced rather than stated.
 
 ## Consequences
 
