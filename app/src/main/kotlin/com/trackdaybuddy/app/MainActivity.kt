@@ -11,7 +11,9 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
+import android.content.SharedPreferences
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -29,6 +31,7 @@ import java.io.File
 public class MainActivity : Activity() {
 
     private lateinit var output: TextView
+    private lateinit var mountField: EditText
     private lateinit var probeButton: Button
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
@@ -58,6 +61,22 @@ public class MainActivity : Activity() {
                 gravity = Gravity.CENTER
             },
         )
+
+        // How the phone was held is not a label, it is the difference between a session
+        // whose attitude data means something and one whose does not. Two rides carried
+        // on the body showed the gravity vector moving 1-15 degrees per second while the
+        // bike was stopped, so a session that does not say how it was mounted cannot be
+        // compared with any other.
+        mountField = EditText(this).apply {
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setTypeface(Typeface.MONOSPACE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            hint = "how is the phone mounted? e.g. tank bag, bar mount, thigh bag"
+            setSingleLine()
+            setText(prefs().getString(PREF_MOUNT, "").orEmpty())
+        }
+        root.addView(mountField)
 
         probeButton = button("Run capability probe - go outside first") { runProbe() }
         startButton = button("Start capture") { startCapture() }
@@ -175,9 +194,16 @@ public class MainActivity : Activity() {
             return
         }
 
+        val mount = mountField.text.toString().trim()
+        if (mount.isEmpty()) {
+            log("Say how the phone is mounted first — without it the session cannot be compared with any other.")
+            return
+        }
+        prefs().edit().putString(PREF_MOUNT, mount).apply()
+
         val intent = Intent(this, CaptureService::class.java).apply {
             putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
-            putExtra(CaptureService.EXTRA_MOUNT_NOTE, "phase-0 test")
+            putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
         }
         startForegroundService(intent)
         capturing = true
@@ -259,5 +285,10 @@ public class MainActivity : Activity() {
 
         /** A cold GNSS start outdoors can take a minute. Give it two. */
         const val PROBE_FIX_TIMEOUT_SECONDS = 120
+
+        const val PREFS = "trackday-buddy"
+        const val PREF_MOUNT = "mountNote"
     }
+
+    private fun prefs(): SharedPreferences = getSharedPreferences(PREFS, MODE_PRIVATE)
 }

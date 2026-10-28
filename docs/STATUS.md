@@ -103,9 +103,42 @@ Accelerometer spectra over two 15 s stretches at 30–55 km/h: energy 5–20 Hz 
 that of 20–50 Hz, and 100–250 Hz is negligible. No clipping anywhere — peak 41.5 m/s² of
 78.45 available, gyro peak 8.8 rad/s of 17.45.
 
-500 Hz is therefore comfortable, with real headroom. **But this says nothing about a
-rigid mount**, which is the case that matters and is not what was tested. See
-Open questions.
+500 Hz is therefore comfortable, with real headroom. **But both rides were body-carried**
+— session 1 in a trouser pocket, session 2 in a thigh bag — so this is the spectrum of a
+mechanically isolated phone, not of one bolted to a motorcycle. It cannot stand in for
+the mounted case. See finding 6.
+
+### 6. Neither ride can yield a lean angle, and we can measure by how much
+
+Taking the 1-second mean of the accelerometer gives the gravity direction: vibration
+averages out, orientation remains. Restricted to **seconds where GNSS says the bike was
+stopped**, any change in that direction is the phone moving relative to the bike —
+cornering and braking are excluded by construction.
+
+| | stationary seconds | median change per second | p90 | max |
+|---|---|---|---|---|
+| session 1, trouser pocket | 30 | **14.5°** | 57.4° | 67.2° |
+| session 2, thigh bag | 929 | **1.09°** | 11.6° | 54.0° |
+
+A rigidly mounted phone at rest should show a small fraction of a degree. The pocket was
+tumbling. The thigh bag is an order of magnitude better and still moves more in one
+second than the entire ±1.5° lean-angle budget in [10](10-product-spec.md).
+
+**Lean angle, the headline metric, requires a rigid mount. No filter recovers bike roll
+from a phone rotating independently of the bike**, because the information is not in the
+data. What survives body carriage is everything GNSS-derived — lap and sector times,
+speed, line, braking points — which is all of Phase 1 and most of Phase 2. Both sessions
+are fully usable for that work.
+
+Worth noting as a fallback rather than a plan: lean can also be estimated kinematically
+from speed and path curvature alone, `atan(v²/gR)`, with no IMU attitude at all. It
+ignores rider hang-off, camber and suspension, so it is a coarser number with a wider
+uncertainty — but it degrades honestly and would let a bag-carried phone still say
+something. Worth a decision in Phase 4, not before.
+
+**The mount is now a required field** on the capture screen, remembered between
+sessions. A session that does not say how the phone was held cannot be compared with any
+other, and these two only revealed it because the question was asked afterwards.
 
 ### 5. The probe under-reported the fix rate by half — fixed
 
@@ -241,10 +274,12 @@ Before the weekend, in order of what breaks the trackday if skipped:
    recording this project has. It belongs under `tests/fixtures/` via LFS with its
    expected `tdb inspect` output, so every later change is checked against real data
    instead of synthetic.
-3. **One short verification ride** with the phone mounted *the way it will be at the
-   track*, and the mount written into the manifest. Twenty minutes is plenty. This is
-   the only way to learn the rigid-mount vibration spectrum before committing to a
-   filter design, and the current data cannot stand in for it.
+3. **One short verification ride with the phone mounted on the bike**, the way it will
+   be at the track. Twenty minutes is plenty. Two questions at once: the vibration
+   spectrum of a rigid mount, and whether the gravity direction actually holds still
+   while stopped. If it does not, lean angle is off the table for the trackday and we
+   should know that before, not after. The mount field on the capture screen is now
+   required, so the answer travels with the data.
 4. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
    TTFF. Two minutes, any open sky.
 
@@ -269,13 +304,14 @@ give the probe a replayable fixture, since three of its bugs so far were silent.
 
 ## Open questions
 
-- **Where was the phone during the 2026-10-28 rides?** The manifest says `phase-0 test`,
-  which is a placeholder, and the answer changes how the vibration result reads. A phone
-  in a jacket pocket or a foam-lined tank bag is mechanically isolated and would show
-  exactly the 5–20 Hz suspension-dominated spectrum observed. A phone bolted to the bars
-  or the subframe would not. Until this is known, finding 4 says only "500 Hz is enough
-  for *this* mounting". **Record the mount in the manifest from now on** — it is one
-  string and it decides whether a session's IMU data is comparable to another's.
+- **What mount at the track?** Answered for the two road rides — pocket, then thigh bag,
+  neither usable for attitude. Unanswered for the trackday. The live UI in
+  [10 §2.2](10-product-spec.md) is a number on a black screen with no helmet audio, so
+  the phone has to be *visible* anyway: the product already assumes a bike mount, and
+  finding 6 says lean angle does too. Open part is which mount. A bar clamp is the most
+  rigid and the worst for vibration — high-frequency bar buzz is known to damage phone
+  camera OIS, which is a real cost even on a spare handset. A tank bag or a damped mount
+  trades a little rigidity for a lot of that risk.
 - Note 10 vs Pixel 10 as primary. The probe plus fixture #2 decide it on evidence.
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?
