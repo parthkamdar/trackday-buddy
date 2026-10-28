@@ -17,12 +17,15 @@ Full text in [docs/00-principles.md](docs/00-principles.md). In short:
 4. **Accuracy over quantity.** Every number ships with an uncertainty and a suppression
    rule. A metric we cannot test does not ship.
 5. **Beginners and intermediates.** Teaching, not telemetry. Three findings beat forty
-   charts. No helmet audio is available, so the live UI is one line-triggered number on
-   an otherwise black screen — nothing else, and nothing touchable while moving.
+   charts. **No live UI at all** — the phone rides in the rider's breast pocket (mounts
+   are not allowed at most Indian trackdays), so the app records and the rider looks
+   afterwards. The IMU therefore measures the *rider*, never the motorcycle.
 6. **Indian tracks, trivial track creation.** Primary path is "ride a lap, we learn it".
 
 Out of scope, deleted not deferred: iOS, video, audio RPM/gear, external hardware, cloud
-and accounts, prescribed racing lines, live on-screen delta graphs or maps.
+and accounts, prescribed racing lines, any live UI, phone mounts, and every metric that
+needs motorcycle attitude — lean angle, roll rate, trail braking, wheelie detection.
+What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md).
 
 ## Targets
 
@@ -67,6 +70,7 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 | [10-product-spec.md](docs/10-product-spec.md) | v1 metrics, features, UX, definition of done |
 | [11-engineering.md](docs/11-engineering.md) | modules, pipeline, accuracy gates, build order |
 | [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and handoff |
+| [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | what we can measure, what we cannot, measured not assumed |
 | [01](docs/01-how-they-work.md)–[05](docs/05-rea-playbook.md) | background research, written before the principles — subordinate to doc 00 |
 
 ## Session ritual

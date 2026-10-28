@@ -1,6 +1,6 @@
 # 0003 — A line-triggered lap board, because there is no helmet audio
 
-Date: 2026-10-28 · Status: accepted
+Date: 2026-10-28 · Status: superseded by [0004](0004-no-live-ui-body-carried-phone.md)
 
 ## Context
 

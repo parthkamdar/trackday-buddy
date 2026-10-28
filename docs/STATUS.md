@@ -4,6 +4,15 @@ Updated: 2026-10-28 · Machine: ubuntu · Branch: main
 
 ## Now
 
+**Scope settled on 2026-10-28 ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md)):
+no live UI, and the phone is never mounted** — it rides in the inside breast pocket of the
+racing suit, because mounts are not allowed at most Indian trackdays. The app records;
+the rider looks afterwards. The IMU therefore measures the rider's torso, never the
+motorcycle, which kills lean angle and everything else needing bike attitude. What we can
+and cannot measure is now settled in [13](13-metrics-feasibility.md), measured rather than
+assumed. In exchange, processing offline means we can run the session backwards as well as
+forwards, which no live app can do.
+
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
 Two road sessions on 2026-10-28 evening, Note 10, hotspot on throughout:
@@ -72,6 +81,12 @@ Across 1,294 fixes, `horizontalAccuracyM` takes **nine distinct values** and no 
 
 `verticalAccuracyM` is mostly a flat 3.00. But `speedAccuracyMps` is continuous —
 0.40, 0.42, 0.47, 0.65, 1.27 — and so is `bearingAccuracyDeg`.
+
+Both degrade under motion, and the moving numbers are the honest ones: speed accuracy
+median **0.58 m/s** while riding against 0.18 m/s stopped, heading **10°**, position
+bucket 8–24 m against 6–8 m. This was a night ride between buildings, close to the worst
+case for multipath; a kart track with open sky should be markedly better, but not until
+measured.
 
 So the Broadcom chipset reports position accuracy as a **coarse quality bucket, not an
 error estimate**. The median "8.00 m" in `tdb inspect` is a bucket label; true error is
@@ -234,7 +249,8 @@ IMU half had to be re-derived from a capture, because the probe under-reported i
 | Chipset | Broadcom BCM4775 (2016) |
 | Time to first fix | **7.8 s** cold, with Wi-Fi A-GNSS — the hotspot plan works |
 | Reported h-accuracy | **quantised to a 1.5x ladder**, not an error estimate |
-| Reported speed accuracy | continuous; median **0.18 m/s** while riding |
+| Reported speed accuracy | continuous; **0.58 m/s moving**, 0.18 m/s stopped |
+| Reported heading accuracy | continuous; **10° median while moving**, p90 26° |
 | Thermal at idle | status 0, headroom 0.59 → 0.62 |
 
 **IMU — 500 Hz, not the 200 Hz the probe first reported.**
@@ -274,12 +290,11 @@ Before the weekend, in order of what breaks the trackday if skipped:
    recording this project has. It belongs under `tests/fixtures/` via LFS with its
    expected `tdb inspect` output, so every later change is checked against real data
    instead of synthetic.
-3. **One short verification ride with the phone mounted on the bike**, the way it will
-   be at the track. Twenty minutes is plenty. Two questions at once: the vibration
-   spectrum of a rigid mount, and whether the gravity direction actually holds still
-   while stopped. If it does not, lean angle is off the table for the trackday and we
-   should know that before, not after. The mount field on the capture screen is now
-   required, so the answer travels with the data.
+3. **One short ride with the phone in the suit's breast pocket**, which is where it will
+   actually be. Twenty minutes is plenty, and it closes the last unknown about carriage:
+   a chest pocket inside leathers should be steadier than the thigh bag's 1.09°/s, but
+   nothing has measured it. It does not change any high-confidence metric — those are
+   all GNSS — so this is useful, not blocking.
 4. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
    TTFF. Two minutes, any open sky.
 
@@ -304,14 +319,10 @@ give the probe a replayable fixture, since three of its bugs so far were silent.
 
 ## Open questions
 
-- **What mount at the track?** Answered for the two road rides — pocket, then thigh bag,
-  neither usable for attitude. Unanswered for the trackday. The live UI in
-  [10 §2.2](10-product-spec.md) is a number on a black screen with no helmet audio, so
-  the phone has to be *visible* anyway: the product already assumes a bike mount, and
-  finding 6 says lean angle does too. Open part is which mount. A bar clamp is the most
-  rigid and the worst for vibration — high-frequency bar buzz is known to damage phone
-  camera OIS, which is a real cost even on a spare handset. A tank bag or a damped mount
-  trades a little rigidity for a lot of that risk.
+- **[10-product-spec.md](10-product-spec.md) is now partly wrong** and should be revised
+  against [13](13-metrics-feasibility.md): its metric group B is lean angle to ±1.5°, and
+  §2.2 is a live lap board. Both are gone. Not urgent, but it is the spec, so it should
+  not be left stating things that are no longer true.
 - Note 10 vs Pixel 10 as primary. The probe plus fixture #2 decide it on evidence.
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?

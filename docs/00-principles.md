@@ -82,10 +82,11 @@ These fall straight out of the six above and settle most arguments before they s
 2. **One implementation of the maths.** The processing core is written once, runs
    on-device and in the desktop replay harness from the same source. No port, no
    reimplementation, no drift between "the research code" and "the app". (P4)
-3. **Screen dark on track.** Nothing in the live UI may reward looking at it while
-   moving. No helmet audio is available to us (the rider does not use an intercom), so
-   live feedback is a single line-triggered number and nothing else — no graphs, no
-   delta bar, no map, no interaction. (P5)
+3. **Nothing on track.** There is no live UI. The phone rides in the inside breast
+   pocket of the rider's suit — mounts are not allowed at most Indian trackdays — so
+   there is nothing to look at and nothing to hear. The app records; the rider looks
+   afterwards. This also means the IMU measures the *rider*, never the motorcycle.
+   (P5, and [ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md))
 4. **No cloud, no account, no social.** All data stays on the device. Sharing is a file
    the rider chooses to send. (P5, and it removes an entire class of work)
 5. **Thermal budget is a feature.** An Indian trackday is 35–45 °C in direct sun. A
@@ -113,6 +114,9 @@ Deleted, not deferred — do not re-litigate without changing a principle above:
 | Prescribed "ideal" racing lines | P5 (safety) |
 | Live on-screen delta graph, map or traces while riding | P5 (safety), derived rule 3 |
 | Any live UI that requires touching the phone mid-session | P5 (safety) |
+| **Any live UI at all**, lap board and TTS included | derived rule 3, [ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md) |
+| **Mounting the phone on the motorcycle** | not allowed at most Indian trackdays |
+| **Lean angle, bike roll rate, trail braking, wheelie detection** | needs motorcycle attitude; the phone is on the rider ([13](13-metrics-feasibility.md)) |
 
 ---
 
