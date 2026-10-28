@@ -60,12 +60,20 @@ public class CapabilityProbe(private val context: Context) {
 
     // Acquisition is tracked separately from measurement. Rates measured across a cold
     // start would be averaged over a period when the chipset was producing nothing.
+    //
+    // Fixes and measurement epochs get a window each, because they do not start
+    // together: a receiver tracks satellites, and so emits raw measurements, for some
+    // seconds before it has enough of them to solve a position. Sharing one window
+    // divides the fix count by a span that began before the first fix existed, which on
+    // the Note 10 reported a true 1 Hz receiver as 0.48 Hz.
     private var probeStartNanos = 0L
     private var firstFixNanos = 0L
-    private var windowStartNanos = 0L
-    private var windowLastNanos = 0L
-    private var windowFixCount = 0
-    private var windowEpochCount = 0
+    private var fixFirstNanos = 0L
+    private var fixLastNanos = 0L
+    private var fixCount = 0
+    private var epochFirstNanos = 0L
+    private var epochLastNanos = 0L
+    private var epochCount = 0
     private var observing = false
 
     /**
@@ -108,10 +116,11 @@ public class CapabilityProbe(private val context: Context) {
 
         val locationListener = LocationListener { location ->
             onAcquired(handler, observationSeconds, listener)
-            if (observing) {
-                windowFixCount++
-                windowLastNanos = location.elapsedRealtimeNanos
-            }
+            // A fix carries its own elapsedRealtime stamp, which beats arrival time.
+            if (firstFixNanos == 0L) firstFixNanos = location.elapsedRealtimeNanos
+            if (fixFirstNanos == 0L) fixFirstNanos = location.elapsedRealtimeNanos
+            fixLastNanos = location.elapsedRealtimeNanos
+            fixCount++
         }
 
         val measurementCallback = object : GnssMeasurementsEvent.Callback() {
@@ -132,10 +141,10 @@ public class CapabilityProbe(private val context: Context) {
                 }
 
                 onAcquired(handler, observationSeconds, listener)
-                if (observing) {
-                    windowEpochCount++
-                    windowLastNanos = SystemClock.elapsedRealtimeNanos()
-                }
+                val now = SystemClock.elapsedRealtimeNanos()
+                if (epochFirstNanos == 0L) epochFirstNanos = now
+                epochLastNanos = now
+                epochCount++
             }
         }
 
@@ -143,11 +152,8 @@ public class CapabilityProbe(private val context: Context) {
             runCatching { locationManager.removeUpdates(locationListener) }
             runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
 
-            val window = if (observing && windowLastNanos > windowStartNanos) {
-                (windowLastNanos - windowStartNanos) / 1e9
-            } else {
-                0.0
-            }
+            val fixWindow = span(fixFirstNanos, fixLastNanos)
+            val epochWindow = span(epochFirstNanos, epochLastNanos)
             val ttff = if (firstFixNanos > 0) (firstFixNanos - probeStartNanos) / 1e9 else null
 
             listener.onComplete(
@@ -158,8 +164,8 @@ public class CapabilityProbe(private val context: Context) {
                     highSamplingRateSensorsGranted = highSamplingRateGranted(),
                     gnss = GnssCapability(
                         hasRawMeasurementSupport = rawSupported,
-                        measuredMeasurementRateHz = rate(windowEpochCount, window),
-                        measuredFixRateHz = rate(windowFixCount, window),
+                        measuredMeasurementRateHz = rate(epochCount, epochWindow),
+                        measuredFixRateHz = rate(fixCount, fixWindow),
                         fullTrackingRequested = fullTrackingRequested,
                         constellationsSeen = constellations.map(::constellationName).sorted(),
                         carrierFrequenciesHz = carrierFrequencies.map { it.toDouble() }.sorted(),
@@ -169,7 +175,7 @@ public class CapabilityProbe(private val context: Context) {
                         yearOfHardware = gnssYearOfHardware(),
                         maxCn0DbHz = maxCn0.takeIf { it > 0 },
                         satellitesSeen = satellitesSeen,
-                        observationWindowSeconds = window,
+                        observationWindowSeconds = epochWindow,
                         timeToFirstFixSeconds = ttff,
                     ),
                     thermal = ThermalSnapshot(
@@ -178,7 +184,7 @@ public class CapabilityProbe(private val context: Context) {
                         headroomAtStart = headroomAtStart,
                         headroomAtEnd = currentThermalHeadroom(),
                     ),
-                    notes = buildNotes(window, ttff, firstFixTimeoutSeconds),
+                    notes = buildNotes(epochWindow, ttff, firstFixTimeoutSeconds),
                 ),
             )
             worker.quitSafely()
@@ -208,7 +214,7 @@ public class CapabilityProbe(private val context: Context) {
                 if (thread == null) return
                 val elapsed = (SystemClock.elapsedRealtimeNanos() - probeStartNanos) / 1_000_000_000
                 if (observing) {
-                    listener.onProgress("Measuring... ${windowEpochCount} epochs, ${windowFixCount} fixes")
+                    listener.onProgress("Measuring... $epochCount epochs, $fixCount fixes")
                 } else {
                     listener.onProgress("Acquiring... ${elapsed}s, ${satellitesSeen} satellites visible")
                 }
@@ -222,11 +228,10 @@ public class CapabilityProbe(private val context: Context) {
     private fun onAcquired(handler: Handler, observationSeconds: Int, listener: Listener) {
         if (observing) return
         observing = true
-        firstFixNanos = SystemClock.elapsedRealtimeNanos()
-        windowStartNanos = firstFixNanos
-        windowLastNanos = firstFixNanos
-        val ttff = (firstFixNanos - probeStartNanos) / 1e9
-        listener.onProgress("Acquired after %.1fs. Measuring for ${observationSeconds}s...".format(ttff))
+        // Whichever channel woke first starts the observation clock; each channel's own
+        // rate is still measured over its own first-to-last span.
+        val since = (SystemClock.elapsedRealtimeNanos() - probeStartNanos) / 1e9
+        listener.onProgress("Acquired after %.1fs. Measuring for ${observationSeconds}s...".format(since))
 
         finishRunnable?.let {
             handler.removeCallbacks(it)
@@ -335,6 +340,10 @@ public class CapabilityProbe(private val context: Context) {
     private fun rate(count: Int, windowSeconds: Double): Double? =
         if (count > 1 && windowSeconds > 0) (count - 1) / windowSeconds else null
 
+    /** Seconds between the first and last sample of a channel, or 0 if it never ran. */
+    private fun span(firstNanos: Long, lastNanos: Long): Double =
+        if (firstNanos > 0 && lastNanos > firstNanos) (lastNanos - firstNanos) / 1e9 else 0.0
+
     /**
      * GPS L1 and Galileo E1 are both near 1575 MHz; counting them separately would
      * wrongly report dual-frequency and promise L5 multipath resistance we do not have.
@@ -367,7 +376,7 @@ public class CapabilityProbe(private val context: Context) {
             }
             if (!rawSupported) {
                 append("Raw GNSS measurements unavailable: the per-satellite path is off the table. ")
-            } else if (windowEpochCount == 0) {
+            } else if (epochCount == 0) {
                 append("Raw GNSS registered but produced nothing in ${window.toInt()}s. ")
             }
             if (!adrSeen) {

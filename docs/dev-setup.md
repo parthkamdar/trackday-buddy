@@ -124,6 +124,19 @@ on the Note 10.
 `inspect` exits non-zero when the session is not clean — truncated, dropped samples, or
 out-of-order timestamps — so it can gate a script.
 
+When a number in `inspect` looks wrong, dump the channel behind it and check by hand.
+Both dumps are raw: no smoothing, no filtering, no unit conversion.
+
+```bash
+./tdb fixes <name>.tdblog > fixes.csv          # one row per GNSS fix
+./tdb imu   <name>.tdblog --every 10 > imu.csv # every 10th accel and gyro sample
+```
+
+`imu` emits a magnitude column, which is the cheapest standing sanity check available:
+over a settled stretch the accelerometer magnitude must sit on local gravity (9.78 m/s²
+in Bangalore). If it does not, the units or the write path are wrong, and no filter
+downstream will tell you so.
+
 Generate a synthetic session when you need to exercise the plumbing without a bike:
 
 ```bash

@@ -21,6 +21,7 @@ public class SessionSummarizer {
     private val markers = mutableListOf<LogRecord.Marker>()
     private val captureErrors = LinkedHashMap<CaptureErrorKind, MutableList<String>>()
     private val unknownTypes = LinkedHashMap<Int, Int>()
+    private val thermalStatuses = sortedMapOf<Int, Long>()
 
     private var manifest: SessionManifest? = null
     private var manifestParseError: String? = null
@@ -67,7 +68,10 @@ public class SessionSummarizer {
                 }
             }
 
-            is LogRecord.Thermal -> channel(CH_THERMAL).add(record.tNanos)
+            is LogRecord.Thermal -> {
+                channel(CH_THERMAL).add(record.tNanos)
+                thermalStatuses[record.status] = (thermalStatuses[record.status] ?: 0L) + 1L
+            }
             is LogRecord.Marker -> markers += record
             is LogRecord.CaptureError ->
                 captureErrors.getOrPut(record.kind) { mutableListOf() } += record.detail
@@ -118,6 +122,7 @@ public class SessionSummarizer {
             ),
             markers = markers.toList(),
             unknownRecordTypes = unknownTypes.toMap(),
+            thermalStatusCounts = thermalStatuses.toMap(),
         )
     }
 

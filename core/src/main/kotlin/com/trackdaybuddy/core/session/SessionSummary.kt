@@ -20,6 +20,12 @@ public data class SessionSummary(
     val integrity: IntegrityReport,
     val markers: List<LogRecord.Marker>,
     val unknownRecordTypes: Map<Int, Int>,
+    /**
+     * How many thermal samples arrived at each Android thermal status, worst status last.
+     * A long session that never leaves status 0 is a session the phone could sustain; one
+     * that reaches 2 was being throttled while it recorded, and every rate above is suspect.
+     */
+    val thermalStatusCounts: Map<Int, Long>,
 )
 
 /**

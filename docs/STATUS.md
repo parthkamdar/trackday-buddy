@@ -4,11 +4,29 @@ Updated: 2026-10-28 · Machine: ubuntu · Branch: main
 
 ## Now
 
-**Capture is working on real hardware.** A 30-second bench session on the Note 10
-produced 33,472 records, clean, no losses: accel and gyro at 500 Hz, mag 100 Hz,
-baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
+**Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
-**The probe must be re-run outdoors** before its profile is usable — see below.
+Two road sessions on 2026-10-28 evening, Note 10, hotspot on throughout:
+
+| | 21:55 | 22:20 |
+|---|---|---|
+| duration | 5.2 min | **21.7 min** |
+| records | 357,696 | **1,505,086** |
+| integrity | clean, no losses | clean, no losses |
+| accel / gyro | 500.0 Hz, 0.0% jitter | 500.0 Hz, 0.0% jitter |
+| GNSS fixes | 305 at 1.00 Hz | 1,294 at 1.00 Hz |
+| raw measurements | 13,667 | 59,985 |
+| path / max speed | 2.1 km, 46 km/h | 2.6 km, 57 km/h |
+| thermal | status 0 throughout | status 0 throughout |
+
+**The GNSS write path works** — that was the last unproven part of Phase 0, and it is
+closed. Dual-band L1+L5, ADR valid, 17–36 satellites used, no dropped records in
+1.86 million.
+
+Phase 1 can start. What is still unknown is the *track* case, not the capture case: four
+hours, direct sun, a rigid mount and 100+ km/h. See **What the ride data showed** below
+for the two findings that change design, and **Open questions** for the one piece of
+metadata this dataset is missing.
 
 ## Done
 
@@ -27,6 +45,10 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
   fits given how much RaceChrono interoperates with VBO); bearings are millidegrees,
   widths millimetres, and a bearing of 0 means unset. Two other readings also yield
   valid coordinates and one lands 50 km away, so a test pins the encoding.
+- `:replay` — `tdb fixes` and `tdb imu` dump GNSS and inertial channels as CSV, raw and
+  unfiltered, so a number that looks wrong in `inspect` can be chased to its source.
+  `tdb inspect` now reports a thermal-status histogram and warns when a session was
+  recorded while throttling.
 - `:replay` — `tdb import-track`; `./tdb` wrapper that finds a JDK and rebuilds the
   CLI on demand, so neither a clean build nor an unconfigured shell breaks the
   documented commands
@@ -35,6 +57,73 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
 - 34 tests + lint, green from a cold build with caches disabled
+
+## What the ride data showed
+
+Analysed with `tdb inspect`, `tdb fixes` and `tdb imu` over both sessions.
+
+### 1. Horizontal accuracy is quantised, speed accuracy is not
+
+Across 1,294 fixes, `horizontalAccuracyM` takes **nine distinct values** and no others:
+
+```
+3, 4, 6, 8, 12, 16, 24, 32, 48, 96 m      (a ladder of roughly 1.5x steps)
+```
+
+`verticalAccuracyM` is mostly a flat 3.00. But `speedAccuracyMps` is continuous —
+0.40, 0.42, 0.47, 0.65, 1.27 — and so is `bearingAccuracyDeg`.
+
+So the Broadcom chipset reports position accuracy as a **coarse quality bucket, not an
+error estimate**. The median "8.00 m" in `tdb inspect` is a bucket label; true error is
+very probably much better. Two consequences, both load-bearing:
+
+- **Never feed `horizontalAccuracyM` into the filter as a measurement variance.** It
+  cannot carry that meaning. It is usable as a three-or-four-level quality gate and
+  nothing finer.
+- **The Doppler channel is the one with a real covariance**, which is what doc 03 §1
+  assumed on other grounds. This moves TDCP from "worth building" to "the main event".
+
+### 2. The accelerometer scale is correct to ~0.02%
+
+Mean |a| over settled 100 s blocks: **9.765–9.797 m/s²**. Local gravity at 12.98°N and
+900 m is **9.780 m/s²**. That validates units, axis scaling and the whole write path at
+once, and it is the cheapest standing check we have — `tdb imu` emits a magnitude column
+for exactly this.
+
+### 3. The first gyro sample of a session is garbage
+
+Sample 0 of the 22:20 session reads **17.96 rad/s** — 1,029 °/s, and *above the
+sensor's own ±17.45 rad/s range*. A registration transient, not a reading. Everything
+after it is sane. **The ESKF must discard leading IMU samples**, or initial attitude
+starts with a 1,000 °/s kick.
+
+### 4. Vibration sits at 5–20 Hz, with almost nothing above 50 Hz
+
+Accelerometer spectra over two 15 s stretches at 30–55 km/h: energy 5–20 Hz is **~60x**
+that of 20–50 Hz, and 100–250 Hz is negligible. No clipping anywhere — peak 41.5 m/s² of
+78.45 available, gyro peak 8.8 rad/s of 17.45.
+
+500 Hz is therefore comfortable, with real headroom. **But this says nothing about a
+rigid mount**, which is the case that matters and is not what was tested. See
+Open questions.
+
+### 5. The probe under-reported the fix rate by half — fixed
+
+The 21:55 profile says `measuredFixRateHz: 0.48`. Both capture sessions say **1.00 Hz**,
+from identical `requestLocationUpdates` calls. The probe was wrong, not the receiver.
+
+Cause: fixes and measurement epochs shared one observation window, and that window began
+at *whichever arrived first*. A receiver emits raw measurements as soon as it is tracking
+satellites, seconds before it has enough of them to solve a position — so the window
+opened on the first measurement epoch and then divided 15 fixes by a 29 s span that
+began ~14 s before the first fix existed. Exactly half, which is what made it look real.
+`timeToFirstFixSeconds: 7.85` was mislabelled for the same reason: it was time to first
+*measurement*.
+
+Each channel now gets its own first-to-last span, and TTFF is stamped from the first
+actual fix. This is the third probe bug of the same family — a measurement that is wrong
+in a plausible direction and has no test. Phase 1 should give the probe a replayable
+fixture so these stop being found by eye.
 
 ## In flight
 
@@ -45,13 +134,12 @@ Worth a glance at the map link before the first timed session, since a wrong lin
 plausible lap times measured from the wrong place. The other trap
 ("New trap (1)", type 3, 50 m, no bearing) stays unclassified.
 
-One thing **unverified**, which matters:
-
-- **The GNSS write path has never been exercised.** The only successful capture so far
-  was a bench test indoors, so it contains zero `GnssFix` and zero `GnssMeasurement`
-  records. The IMU path is proven at 500 Hz; the GNSS path is only proven as far as the
-  probe, which reads the same APIs but writes nothing to a log. A few minutes of static
-  capture outdoors closes this, and it needs no bike and no track.
+**The thermal channel logs status only, not headroom.** Status is a step function that
+reads 0 right up until the phone is already throttling; headroom is the continuous
+0–1 ratio that shows it coming. Both road sessions read status 0 end to end, which tells
+us nothing about hour three in the sun. Logging headroom alongside status needs a
+`Thermal` record field and so a log format v2 — small, and worth doing before four hours
+of track data, not after.
 
 ### What the first `:app` build turned up
 
@@ -109,9 +197,12 @@ IMU half had to be re-derived from a capture, because the probe under-reported i
 | Bands | **dual: L1 1575.42 MHz + L5 1176.45 MHz** |
 | Carrier phase (ADR) | **available** — TDCP velocity is on the table |
 | Constellations | GPS, GLONASS, Galileo, BeiDou, QZSS |
-| Satellites / C/N0 | 44 seen, max 45.0 dB-Hz |
-| Chipset | Broadcom BCM4775 |
-| Thermal at idle | status 0, headroom 0.59 → 0.61 |
+| Satellites / C/N0 | 47 seen, max 46.3 dB-Hz; **17–36 used** while riding |
+| Chipset | Broadcom BCM4775 (2016) |
+| Time to first fix | **7.8 s** cold, with Wi-Fi A-GNSS — the hotspot plan works |
+| Reported h-accuracy | **quantised to a 1.5x ladder**, not an error estimate |
+| Reported speed accuracy | continuous; median **0.18 m/s** while riding |
+| Thermal at idle | status 0, headroom 0.59 → 0.62 |
 
 **IMU — 500 Hz, not the 200 Hz the probe first reported.**
 
@@ -141,26 +232,33 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ## Next
 
-1. **Outdoors with the Note 10, in one trip, in this order:**
-   a. **Run capability probe** standing still with open sky. Wait for
-      `Acquired after Ns` → `Measuring…` → the report. Roughly 1–2 minutes. **The probe
-      writes no session log**, so riding during it records nothing.
-   b. **Start capture**, *then* ride for a few minutes, then **Stop capture**. This is
-      the part that produces a fixture, and moving data is worth far more than
-      stationary: speed, heading, lean and real GNSS dynamics all at once.
-   Neither step needs daylight.
-2. **Re-run the probe outdoors on the Note 10** with the current build. The stored
-   profile was captured before `HIGH_SAMPLING_RATE_SENSORS` was declared, so its sensor
-   table says 200 Hz when the truth is 500 Hz. The GNSS half is sound; the IMU half is
-   not. Then run it on the Pixel 10 for a best-case reference. on the Note 10 and the Pixel 10, 30 s outdoors.
-   *This is what makes the accuracy targets in [10](10-product-spec.md) real; they are
-   provisional until it runs.* The answers that change plans: raw-measurement rate,
-   L1+L5, valid carrier phase, gyro max rate, `SensorDirectChannel`.
-3. **Capture fixture #1 at Aruani Grid**, with RaceChrono running alongside. Pull it,
-   `tdb inspect` it, commit it under `tests/fixtures/` via LFS with expected results.
-   This closes the Phase 0 gate.
-4. Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against
-   a hand-placed line — target ±0.1 s vs RaceChrono on the same ride.
+Before the weekend, in order of what breaks the trackday if skipped:
+
+1. **Log thermal headroom, not just status** (log format v2). Four hours in the sun is
+   the one failure mode we have no data on and cannot recover after the fact. Status 0
+   tells us nothing until it is already too late.
+2. **Commit a fixture.** The 21.7-minute road session is the first real multi-channel
+   recording this project has. It belongs under `tests/fixtures/` via LFS with its
+   expected `tdb inspect` output, so every later change is checked against real data
+   instead of synthetic.
+3. **One short verification ride** with the phone mounted *the way it will be at the
+   track*, and the mount written into the manifest. Twenty minutes is plenty. This is
+   the only way to learn the rigid-mount vibration spectrum before committing to a
+   filter design, and the current data cannot stand in for it.
+4. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
+   TTFF. Two minutes, any open sky.
+
+Then, at the track:
+
+5. **Capture fixture #2 at Aruani Grid**, with RaceChrono running alongside, and the
+   track ridden start to finish. Pull it, `tdb inspect` it, commit it. This is what
+   makes the accuracy gates in [11 §5](11-engineering.md) real.
+6. **Run the probe on the Pixel 10** for a best-case reference, now that the probe's
+   numbers can be trusted to compare.
+
+Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against a
+hand-placed line — target ±0.1 s vs RaceChrono on the same ride. Phase 1 should also
+give the probe a replayable fixture, since three of its bugs so far were silent.
 
 ## Blocked / needs a real ride
 
@@ -171,7 +269,14 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ## Open questions
 
-- Note 10 vs Pixel 10 as primary. The probe plus fixture #1 decide it on evidence.
+- **Where was the phone during the 2026-10-28 rides?** The manifest says `phase-0 test`,
+  which is a placeholder, and the answer changes how the vibration result reads. A phone
+  in a jacket pocket or a foam-lined tank bag is mechanically isolated and would show
+  exactly the 5–20 Hz suspension-dominated spectrum observed. A phone bolted to the bars
+  or the subframe would not. Until this is known, finding 4 says only "500 Hz is enough
+  for *this* mounting". **Record the mount in the manifest from now on** — it is one
+  string and it decides whether a session's IMU data is comparable to another's.
+- Note 10 vs Pixel 10 as primary. The probe plus fixture #2 decide it on evidence.
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?
 - Whether to recover existing RaceChrono sessions from app storage. Parth's data, his
@@ -190,15 +295,15 @@ now reports worst-gap alongside jitter for exactly this reason.
   assistance stays useful for a few hours, so going online before leaving makes
   acquisition at the track quick. We read `GPS_PROVIDER` directly and never the fused
   or network provider, so no Wi-Fi or cell positioning enters the data.
+  **Confirmed on 2026-10-28:** with a hotspot connected, first fix came in **7.8 s**.
 - **Night makes no difference.** GNSS is radio, not optical. Ionospheric delay is
   slightly lower at night and the phone runs cooler. Sky view is what matters.
 
 ## Toolchain on this machine (ubuntu)
 
-`./gradlew` needs `JAVA_HOME`, and this machine has none set — the JDK was installed to
-`~/.local/opt` without touching any shell profile. `./tdb` works regardless; `./gradlew`
-does not until a profile line is added. See [dev-setup.md](dev-setup.md).
-
+`JAVA_HOME` and `PATH` are now exported from `~/.bashrc`, so `./gradlew` works in an
+interactive shell. `./tdb` never needed it and still does not — it finds a JDK itself,
+which is why CI calls it. See [dev-setup.md](dev-setup.md).
 
 JDK 17.0.21 Temurin and Gradle 9.8.2 under `~/.local/opt/` (no sudo, both
 checksum-verified). Android SDK at `~/Android/Sdk` — platform 36, build-tools 36.0.0,

@@ -16,6 +16,8 @@ tdb - trackday-buddy replay harness
 
 usage:
   tdb inspect <session.tdblog>    summarise a raw session log
+  tdb fixes   <session.tdblog>    dump the GNSS fixes as CSV, for diagnosis
+  tdb imu     <session.tdblog>    dump accel and gyro as CSV   [--every N]
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
                                   --laps N  --gnss-gap  --drop-samples  --truncate
   tdb import-track <in.rcz> [out.tdbtrack] [--start-finish "<line name>"]
@@ -31,6 +33,8 @@ public fun main(args: Array<String>) {
     }
     when (val command = args[0]) {
         "inspect" -> exitProcess(inspect(args.drop(1)))
+        "fixes" -> exitProcess(Fixes.run(args.drop(1)))
+        "imu" -> exitProcess(Imu.run(args.drop(1)))
         "synth" -> exitProcess(synth(args.drop(1)))
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
         "help", "--help", "-h" -> {

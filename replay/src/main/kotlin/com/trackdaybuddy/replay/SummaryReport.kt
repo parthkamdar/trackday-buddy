@@ -13,6 +13,9 @@ import java.util.Locale
  */
 internal object SummaryReport {
 
+    /** PowerManager.THERMAL_STATUS_MODERATE — the point at which Android starts throttling. */
+    private const val THROTTLING_STATUS = 2
+
     fun render(summary: SessionSummary, file: File): String = buildString {
         val sizeMb = file.length() / 1_048_576.0
         appendLine("=".repeat(72))
@@ -23,6 +26,7 @@ internal object SummaryReport {
         renderManifest(summary)
         renderChannels(summary)
         renderGnss(summary)
+        renderThermal(summary)
         renderMarkers(summary)
     }
 
@@ -128,7 +132,38 @@ internal object SummaryReport {
         )
         appendLine("  max sats used    ${g.maxSatellitesUsed}")
         g.medianHorizontalAccuracyM?.let { appendLine("  median h-acc     ${fmt(it, 2)} m") }
-        g.medianSpeedAccuracyMps?.let { appendLine("  median v-acc     ${fmt(it, 3)} m/s") }
+        // Speed accuracy, not vertical: this is the receiver's own estimate of how good its
+        // Doppler velocity is, and it is the number the filter will actually lean on.
+        g.medianSpeedAccuracyMps?.let { appendLine("  median spd-acc   ${fmt(it, 3)} m/s") }
+    }
+
+    private fun StringBuilder.renderThermal(summary: SessionSummary) {
+        val counts = summary.thermalStatusCounts
+        if (counts.isEmpty()) return
+        val total = counts.values.sum()
+        val worst = counts.keys.max()
+        appendLine()
+        appendLine("THERMAL")
+        for ((status, n) in counts) {
+            val share = 100.0 * n / total
+            appendLine("  %-22s %5d samples  %5.1f%%".format(thermalName(status), n, share))
+        }
+        if (worst >= THROTTLING_STATUS) {
+            appendLine("  WARNING: the phone was throttling during this session.")
+            appendLine("  Sample rates above are what survived throttling, not what the hardware can do.")
+        }
+    }
+
+    /** android.os.PowerManager thermal status constants. */
+    private fun thermalName(status: Int): String = when (status) {
+        0 -> "0 none"
+        1 -> "1 light"
+        2 -> "2 moderate"
+        3 -> "3 severe"
+        4 -> "4 critical"
+        5 -> "5 emergency"
+        6 -> "6 shutdown"
+        else -> "$status unknown"
     }
 
     private fun StringBuilder.renderMarkers(summary: SessionSummary) {
