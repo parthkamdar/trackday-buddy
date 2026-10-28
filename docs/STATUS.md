@@ -49,10 +49,19 @@ Recorded because two of these will recur:
 4. **Plugins must be declared once at the root** with `apply false`, or a versioned
    request in a subproject fails against an unversioned classpath entry.
 5. Six dead `SDK_INT >= 29` guards removed (minSdk is 29, so they could never be false).
+6. **The probe would have lied on a cold start.** It measured for a fixed 30 s from
+   launch, but a cold GNSS acquisition outdoors routinely takes 30–60 s — so it would
+   have reported "no raw measurements, single band, no carrier phase" about a perfectly
+   capable phone, and the accuracy targets would have been revised down against a
+   phantom. Now two-phase: wait to acquire (up to 120 s), *then* measure for 30 s. Time
+   to first fix is reported separately, and if acquisition never happens the rates come
+   back null with a loud "NEVER ACQUIRED" rather than zero.
 
 ## Next
 
-1. **Install the debug APK and run the capability probe** on the Note 10 and the Pixel 10, 30 s outdoors.
+1. **Install the debug APK and run the capability probe**, outdoors, on both phones.
+   Expect: acquiring… → acquired after Ns → measuring 30 s → report. If it says
+   NEVER ACQUIRED, the profile is void — move somewhere with open sky and re-run. on the Note 10 and the Pixel 10, 30 s outdoors.
    *This is what makes the accuracy targets in [10](10-product-spec.md) real; they are
    provisional until it runs.* The answers that change plans: raw-measurement rate,
    L1+L5, valid carrier phase, gyro max rate, `SensorDirectChannel`.

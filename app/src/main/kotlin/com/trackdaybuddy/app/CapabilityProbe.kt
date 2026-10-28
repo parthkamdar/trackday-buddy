@@ -47,6 +47,7 @@ public class CapabilityProbe(private val context: Context) {
         context.getSystemService(Context.POWER_SERVICE) as PowerManager
 
     private var thread: HandlerThread? = null
+    private var finishRunnable: Runnable? = null
 
     // Observations accumulated over the GNSS window.
     private val constellations = linkedSetOf<Int>()
@@ -54,41 +55,71 @@ public class CapabilityProbe(private val context: Context) {
     private var adrSeen = false
     private var maxCn0 = 0.0
     private var satellitesSeen = 0
-    private var measurementEpochs = 0
-    private var fixCount = 0
-    private var firstObservationNanos = 0L
-    private var lastObservationNanos = 0L
     private var fullTrackingRequested = false
     private var rawSupported = false
 
+    // Acquisition is tracked separately from measurement. Rates measured across a cold
+    // start would be averaged over a period when the chipset was producing nothing.
+    private var probeStartNanos = 0L
+    private var firstFixNanos = 0L
+    private var windowStartNanos = 0L
+    private var windowLastNanos = 0L
+    private var windowFixCount = 0
+    private var windowEpochCount = 0
+    private var observing = false
+
     /**
-     * @param observationSeconds how long to watch GNSS. Thirty seconds outdoors with a
-     *   clear view is enough to see every constellation and both bands; indoors it will
-     *   under-report, and the report says so rather than pretending otherwise.
+     * Runs in two phases, which matters more than it looks.
+     *
+     * A cold GNSS start outdoors routinely takes 30-60 seconds — no almanac, no
+     * ephemeris. A fixed 30-second window started at launch would frequently expire
+     * before the chipset produced anything, and report "no raw measurements, single
+     * band, no carrier phase" about a phone that is perfectly capable. That is the
+     * worst possible failure for this tool, because it answers the question wrongly
+     * rather than refusing to answer, and the accuracy targets in
+     * docs/10-product-spec.md would then be revised down against a phantom.
+     *
+     * So: wait for acquisition first (up to [firstFixTimeoutSeconds]), then measure for
+     * [observationSeconds]. Time to first fix is reported in its own right, and if
+     * acquisition never happens the rates come back null rather than zero.
+     *
+     * @param observationSeconds measurement window, starting at the first fix. Thirty
+     *   seconds with a clear sky view is enough to see every constellation and both
+     *   bands.
+     * @param firstFixTimeoutSeconds give up waiting to acquire after this.
      */
     @SuppressLint("MissingPermission")
-    public fun run(observationSeconds: Int, listener: Listener) {
+    public fun run(
+        observationSeconds: Int,
+        firstFixTimeoutSeconds: Int,
+        listener: Listener,
+    ) {
         val thermalAtStart = currentThermalStatus()
         val headroomAtStart = currentThermalHeadroom()
 
         val sensors = probeSensors()
-        listener.onProgress("Found ${sensors.size} sensors. Watching GNSS for ${observationSeconds}s...")
+        listener.onProgress("Found ${sensors.size} sensors.")
+        listener.onProgress("Waiting for GNSS to acquire (up to ${firstFixTimeoutSeconds}s)...")
 
         val worker = HandlerThread("capability-probe").also { it.start() }
         thread = worker
         val handler = Handler(worker.looper)
+        probeStartNanos = SystemClock.elapsedRealtimeNanos()
 
         val locationListener = LocationListener { location ->
-            fixCount++
-            note(location.elapsedRealtimeNanos)
+            onAcquired(handler, observationSeconds, listener)
+            if (observing) {
+                windowFixCount++
+                windowLastNanos = location.elapsedRealtimeNanos
+            }
         }
 
         val measurementCallback = object : GnssMeasurementsEvent.Callback() {
             override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
-                measurementEpochs++
+                // Constellations, bands and ADR are "ever seen" facts, so they are
+                // collected from the moment we register — seeing them during
+                // acquisition still means the chipset can see them.
                 satellitesSeen = maxOf(satellitesSeen, event.measurements.size)
-                note(SystemClock.elapsedRealtimeNanos())
-
                 for (m in event.measurements) {
                     constellations += m.constellationType
                     maxCn0 = maxOf(maxCn0, m.cn0DbHz)
@@ -99,8 +130,60 @@ public class CapabilityProbe(private val context: Context) {
                     // invalid state is not carrier phase, however promising it looks.
                     if (m.accumulatedDeltaRangeState and 0x1 != 0) adrSeen = true
                 }
+
+                onAcquired(handler, observationSeconds, listener)
+                if (observing) {
+                    windowEpochCount++
+                    windowLastNanos = SystemClock.elapsedRealtimeNanos()
+                }
             }
         }
+
+        val finish = Runnable {
+            runCatching { locationManager.removeUpdates(locationListener) }
+            runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
+
+            val window = if (observing && windowLastNanos > windowStartNanos) {
+                (windowLastNanos - windowStartNanos) / 1e9
+            } else {
+                0.0
+            }
+            val ttff = if (firstFixNanos > 0) (firstFixNanos - probeStartNanos) / 1e9 else null
+
+            listener.onComplete(
+                DeviceProfile(
+                    capturedAtEpochMs = System.currentTimeMillis(),
+                    device = identity(),
+                    sensors = sensors,
+                    gnss = GnssCapability(
+                        hasRawMeasurementSupport = rawSupported,
+                        measuredMeasurementRateHz = rate(windowEpochCount, window),
+                        measuredFixRateHz = rate(windowFixCount, window),
+                        fullTrackingRequested = fullTrackingRequested,
+                        constellationsSeen = constellations.map(::constellationName).sorted(),
+                        carrierFrequenciesHz = carrierFrequencies.map { it.toDouble() }.sorted(),
+                        dualFrequency = distinctBands() >= 2,
+                        accumulatedDeltaRangeAvailable = adrSeen,
+                        hardwareModelName = gnssHardwareModelName(),
+                        yearOfHardware = gnssYearOfHardware(),
+                        maxCn0DbHz = maxCn0.takeIf { it > 0 },
+                        satellitesSeen = satellitesSeen,
+                        observationWindowSeconds = window,
+                        timeToFirstFixSeconds = ttff,
+                    ),
+                    thermal = ThermalSnapshot(
+                        statusAtStart = thermalAtStart,
+                        statusAtEnd = currentThermalStatus(),
+                        headroomAtStart = headroomAtStart,
+                        headroomAtEnd = currentThermalHeadroom(),
+                    ),
+                    notes = buildNotes(window, ttff, firstFixTimeoutSeconds),
+                ),
+            )
+            worker.quitSafely()
+            thread = null
+        }
+        finishRunnable = finish
 
         try {
             locationManager.requestLocationUpdates(
@@ -111,47 +194,43 @@ public class CapabilityProbe(private val context: Context) {
         }
 
         rawSupported = registerMeasurements(measurementCallback, handler)
+        if (!rawSupported) {
+            listener.onProgress("Raw GNSS measurements unavailable on this device.")
+        }
 
-        handler.postDelayed({
-            try {
-                locationManager.removeUpdates(locationListener)
-                locationManager.unregisterGnssMeasurementsCallback(measurementCallback)
-            } catch (_: Exception) {
-                // Unregistering something that never registered is not an error here.
+        // Give up if the sky never shows up.
+        handler.postDelayed(finish, firstFixTimeoutSeconds * 1000L)
+
+        // Keep the screen honest about what it is waiting for.
+        val ticker = object : Runnable {
+            override fun run() {
+                if (thread == null) return
+                val elapsed = (SystemClock.elapsedRealtimeNanos() - probeStartNanos) / 1_000_000_000
+                if (observing) {
+                    listener.onProgress("Measuring... ${windowEpochCount} epochs, ${windowFixCount} fixes")
+                } else {
+                    listener.onProgress("Acquiring... ${elapsed}s, ${satellitesSeen} satellites visible")
+                }
+                handler.postDelayed(this, TICK_MS)
             }
+        }
+        handler.postDelayed(ticker, TICK_MS)
+    }
 
-            val window = (lastObservationNanos - firstObservationNanos) / 1e9
-            val profile = DeviceProfile(
-                capturedAtEpochMs = System.currentTimeMillis(),
-                device = identity(),
-                sensors = sensors,
-                gnss = GnssCapability(
-                    hasRawMeasurementSupport = rawSupported,
-                    measuredMeasurementRateHz = rate(measurementEpochs, window),
-                    measuredFixRateHz = rate(fixCount, window),
-                    fullTrackingRequested = fullTrackingRequested,
-                    constellationsSeen = constellations.map(::constellationName).sorted(),
-                    carrierFrequenciesHz = carrierFrequencies.map { it.toDouble() }.sorted(),
-                    dualFrequency = distinctBands() >= 2,
-                    accumulatedDeltaRangeAvailable = adrSeen,
-                    hardwareModelName = gnssHardwareModelName(),
-                    yearOfHardware = gnssYearOfHardware(),
-                    maxCn0DbHz = maxCn0.takeIf { it > 0 },
-                    satellitesSeen = satellitesSeen,
-                    observationWindowSeconds = window,
-                ),
-                thermal = ThermalSnapshot(
-                    statusAtStart = thermalAtStart,
-                    statusAtEnd = currentThermalStatus(),
-                    headroomAtStart = headroomAtStart,
-                    headroomAtEnd = currentThermalHeadroom(),
-                ),
-                notes = buildNotes(window),
-            )
-            listener.onComplete(profile)
-            worker.quitSafely()
-            thread = null
-        }, observationSeconds * 1000L)
+    /** Idempotent: the first fix or measurement epoch flips us into the measuring phase. */
+    private fun onAcquired(handler: Handler, observationSeconds: Int, listener: Listener) {
+        if (observing) return
+        observing = true
+        firstFixNanos = SystemClock.elapsedRealtimeNanos()
+        windowStartNanos = firstFixNanos
+        windowLastNanos = firstFixNanos
+        val ttff = (firstFixNanos - probeStartNanos) / 1e9
+        listener.onProgress("Acquired after %.1fs. Measuring for ${observationSeconds}s...".format(ttff))
+
+        finishRunnable?.let {
+            handler.removeCallbacks(it)
+            handler.postDelayed(it, observationSeconds * 1000L)
+        }
     }
 
     public fun cancel() {
@@ -244,11 +323,6 @@ public class CapabilityProbe(private val context: Context) {
         buildFingerprint = Build.FINGERPRINT,
     )
 
-    private fun note(tNanos: Long) {
-        if (firstObservationNanos == 0L) firstObservationNanos = tNanos
-        lastObservationNanos = tNanos
-    }
-
     private fun rate(count: Int, windowSeconds: Double): Double? =
         if (count > 1 && windowSeconds > 0) (count - 1) / windowSeconds else null
 
@@ -269,19 +343,31 @@ public class CapabilityProbe(private val context: Context) {
         return bands
     }
 
-    private fun buildNotes(window: Double): String = buildString {
-        if (fixCount == 0) {
-            append("No GNSS fixes during the probe — run it outdoors with a clear sky view. ")
-        }
-        if (!rawSupported) {
-            append("Raw GNSS measurements unavailable: the per-satellite path is off the table. ")
-        } else if (measurementEpochs == 0) {
-            append("Raw GNSS registered but produced nothing in ${window.toInt()}s. ")
-        }
-        if (!adrSeen) {
-            append("No valid carrier phase: Doppler velocity only, no TDCP. ")
-        }
-    }.trim()
+    private fun buildNotes(window: Double, ttff: Double?, timeoutSeconds: Int): String =
+        buildString {
+            if (ttff == null) {
+                append(
+                    "GNSS never acquired in ${timeoutSeconds}s, so every rate here is " +
+                        "unmeasured rather than low. Re-run outdoors with a clear sky view " +
+                        "before drawing any conclusion from this profile. ",
+                )
+                return@buildString
+            }
+            if (ttff > 45) {
+                append("Slow cold start (%.0fs to first fix). ".format(ttff))
+            }
+            if (!rawSupported) {
+                append("Raw GNSS measurements unavailable: the per-satellite path is off the table. ")
+            } else if (windowEpochCount == 0) {
+                append("Raw GNSS registered but produced nothing in ${window.toInt()}s. ")
+            }
+            if (!adrSeen) {
+                append("No valid carrier phase: Doppler velocity only, no TDCP. ")
+            }
+            if (distinctBands() < 2) {
+                append("Single band only: expect more multipath than a dual-band phone. ")
+            }
+        }.trim()
 
     private fun gnssHardwareModelName(): String? = locationManager.gnssHardwareModelName
 
@@ -312,6 +398,7 @@ public class CapabilityProbe(private val context: Context) {
 
     private companion object {
         const val BAND_SEPARATION_HZ = 50_000_000L
+        const val TICK_MS = 5_000L
 
         val INTERESTING_SENSOR_TYPES = setOf(
             Sensor.TYPE_ACCELEROMETER,

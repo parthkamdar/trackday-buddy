@@ -96,7 +96,14 @@ public data class GnssCapability(
     val yearOfHardware: Int?,
     val maxCn0DbHz: Double?,
     val satellitesSeen: Int,
+    /** Length of the measurement window, which starts only once GNSS has acquired. */
     val observationWindowSeconds: Double,
+    /**
+     * Seconds from registering to the first fix. Null means GNSS never acquired within
+     * the timeout, which makes every rate below meaningless rather than merely low —
+     * the two cases must not be confused.
+     */
+    val timeToFirstFixSeconds: Double? = null,
 )
 
 @Serializable

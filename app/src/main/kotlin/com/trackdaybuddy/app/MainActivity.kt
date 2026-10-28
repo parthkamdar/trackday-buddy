@@ -59,7 +59,7 @@ public class MainActivity : Activity() {
             },
         )
 
-        probeButton = button("Run capability probe (30s, go outside)") { runProbe() }
+        probeButton = button("Run capability probe - go outside first") { runProbe() }
         startButton = button("Start capture") { startCapture() }
         stopButton = button("Stop capture") { stopCapture() }.also { it.isEnabled = false }
 
@@ -90,10 +90,12 @@ public class MainActivity : Activity() {
             return
         }
         probeButton.isEnabled = false
-        log("Probing... go outside with a clear view of the sky.\n")
+        log("Probing. Stand outside with a clear view of the sky.")
+        log("It waits for GNSS to acquire, then measures for ${PROBE_SECONDS}s.\n")
 
         CapabilityProbe(this).run(
             observationSeconds = PROBE_SECONDS,
+            firstFixTimeoutSeconds = PROBE_FIX_TIMEOUT_SECONDS,
             listener = object : CapabilityProbe.Listener {
                 override fun onProgress(message: String) = runOnUiThread { log(message) }
 
@@ -131,6 +133,13 @@ public class MainActivity : Activity() {
         appendLine()
         val g = profile.gnss
         appendLine("GNSS")
+        if (g.timeToFirstFixSeconds == null) {
+            // Distinguish "we could not measure" from "the phone is slow". Treating the
+            // first as the second is how a capable phone gets written off.
+            appendLine("  ** NEVER ACQUIRED - every rate below is unmeasured, not low **")
+        } else {
+            appendLine("  time to first fix  %.1f s".format(g.timeToFirstFixSeconds))
+        }
         appendLine("  raw measurements   ${if (g.hasRawMeasurementSupport) "YES" else "NO"}")
         appendLine("  full tracking      ${if (g.fullTrackingRequested) "requested" else "unavailable"}")
         appendLine("  measurement rate   ${g.measuredMeasurementRateHz?.let { "%.2f Hz".format(it) } ?: "-"}")
@@ -140,6 +149,7 @@ public class MainActivity : Activity() {
         appendLine("  dual frequency     ${if (g.dualFrequency) "YES (L1+L5)" else "no"}")
         appendLine("  carrier phase      ${if (g.accumulatedDeltaRangeAvailable) "YES" else "no"}")
         appendLine("  satellites         ${g.satellitesSeen}   max C/N0 ${g.maxCn0DbHz?.let { "%.1f".format(it) } ?: "-"}")
+        appendLine("  window             %.1f s".format(g.observationWindowSeconds))
         profile.thermal?.let {
             appendLine()
             appendLine("THERMAL  status ${it.statusAtStart} -> ${it.statusAtEnd}")
@@ -240,6 +250,11 @@ public class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_PERMISSIONS = 1
+
+        /** Measurement window, started at the first fix rather than at launch. */
         const val PROBE_SECONDS = 30
+
+        /** A cold GNSS start outdoors can take a minute. Give it two. */
+        const val PROBE_FIX_TIMEOUT_SECONDS = 120
     }
 }
