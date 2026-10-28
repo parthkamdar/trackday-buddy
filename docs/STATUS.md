@@ -4,9 +4,11 @@ Updated: 2026-10-28 · Machine: ubuntu · Branch: main
 
 ## Now
 
-**Phase 0 complete on the build side.** All four modules compile; `:app` produces a
-debug APK; 34 tests and lint are green from a cold build. What remains is physical:
-run the probe on both phones, then capture fixture #1.
+**Capture is working on real hardware.** A 30-second bench session on the Note 10
+produced 33,472 records, clean, no losses: accel and gyro at 500 Hz, mag 100 Hz,
+baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
+
+**The probe must be re-run outdoors** before its profile is usable — see below.
 
 ## Done
 
@@ -49,7 +51,22 @@ Recorded because two of these will recur:
 4. **Plugins must be declared once at the root** with `apply false`, or a versioned
    request in a subproject fails against an unversioned classpath entry.
 5. Six dead `SDK_INT >= 29` guards removed (minSdk is 29, so they could never be false).
-6. **The probe would have lied on a cold start.** It measured for a fixed 30 s from
+6. **Capture crashed the process on every attempt, and had never worked.** Android 12
+   refuses sensor sampling above 200 Hz without `HIGH_SAMPLING_RATE_SENSORS`, and
+   `SENSOR_DELAY_FASTEST` is 0 µs, which counts as "above 200 Hz". `registerSensor`
+   threw `SecurityException` on the main thread inside `onStartCommand`, killing the
+   process after the writer had already opened the log — eight session files, six of
+   them zero bytes, two containing a manifest and a single thermal record. The
+   permission is now declared, registration asks for the sensor's own `minDelay`
+   instead of the magic 0, and registration failure is a logged capture error that
+   aborts the session cleanly rather than an uncaught throw. Found by reading the
+   phone's crash buffer, not by any test here.
+7. **The probe under-reported the IMU by 2.5x.** Without that same permission,
+   Android 12+ clamps the `minDelay` it reports to 5000 µs — so the probe measured a
+   500 Hz IMU as a 200 Hz one, silently and with no error, and the lean-angle target
+   would have been revised down on the strength of it. The profile now records whether
+   the permission was held.
+8. **The probe would have lied on a cold start.** It measured for a fixed 30 s from
    launch, but a cold GNSS acquisition outdoors routinely takes 30–60 s — so it would
    have reported "no raw measurements, single band, no carrier phase" about a perfectly
    capable phone, and the accuracy targets would have been revised down against a
@@ -57,11 +74,56 @@ Recorded because two of these will recur:
    to first fix is reported separately, and if acquisition never happens the rates come
    back null with a loud "NEVER ACQUIRED" rather than zero.
 
+## What the Note 10 actually is
+
+Measured 2026-10-28. The GNSS half came from a real outdoor probe run and is good; the
+IMU half had to be re-derived from a capture, because the probe under-reported it.
+
+**GNSS — better than assumed.**
+
+| | |
+|---|---|
+| Raw measurements | **yes**, full tracking accepted |
+| Rate | **1.0 Hz** — no free high-rate mode |
+| Bands | **dual: L1 1575.42 MHz + L5 1176.45 MHz** |
+| Carrier phase (ADR) | **available** — TDCP velocity is on the table |
+| Constellations | GPS, GLONASS, Galileo, BeiDou, QZSS |
+| Satellites / C/N0 | 44 seen, max 45.0 dB-Hz |
+| Chipset | Broadcom BCM4775 |
+| Thermal at idle | status 0, headroom 0.59 → 0.61 |
+
+**IMU — 500 Hz, not the 200 Hz the probe first reported.**
+
+| | |
+|---|---|
+| Accelerometer | 500 Hz (2000 µs), FIFO 3000 |
+| Gyroscope | 500 Hz (2000 µs), **FIFO 0 — no hardware buffer** |
+| Magnetometer | 100 Hz |
+| Barometer | 10 Hz (doc 02 had assumed ~25) |
+| `SensorDirectChannel` | **not supported on any sensor** |
+
+Timestamps are very regular: interquartile range ~0.1 µs at 500 Hz. But the tail is not
+flat — accel showed a worst interval of 4.7 ms against a 2.0 ms median. `tdb inspect`
+now reports worst-gap alongside jitter for exactly this reason.
+
+### What this means for the accuracy targets
+
+- **Lean angle ±1.5° looks achievable.** 500 Hz gyro is at the top of what doc 03
+  assumed, not the bottom. This was the most at-risk target.
+- **TDCP velocity is worth building**, since ADR is actually available — doc 03 §2
+  treated that as unlikely on a phone.
+- **L5 matters at Aruani Grid**, where fences and buildings are close.
+- **GNSS at 1 Hz confirms the thesis**: all the dynamics between fixes come from the
+  IMU, which is the whole reason for the ESKF.
+- The gyro's missing FIFO means a scheduling stall loses samples outright. The writer
+  thread must never block, and this is a thing to watch in the phase-6 thermal work.
+
 ## Next
 
-1. **Install the debug APK and run the capability probe**, outdoors, on both phones.
-   Expect: acquiring… → acquired after Ns → measuring 30 s → report. If it says
-   NEVER ACQUIRED, the profile is void — move somewhere with open sky and re-run. on the Note 10 and the Pixel 10, 30 s outdoors.
+1. **Re-run the probe outdoors on the Note 10** with the current build. The stored
+   profile was captured before `HIGH_SAMPLING_RATE_SENSORS` was declared, so its sensor
+   table says 200 Hz when the truth is 500 Hz. The GNSS half is sound; the IMU half is
+   not. Then run it on the Pixel 10 for a best-case reference. on the Note 10 and the Pixel 10, 30 s outdoors.
    *This is what makes the accuracy targets in [10](10-product-spec.md) real; they are
    provisional until it runs.* The answers that change plans: raw-measurement rate,
    L1+L5, valid carrier phase, gyro max rate, `SensorDirectChannel`.

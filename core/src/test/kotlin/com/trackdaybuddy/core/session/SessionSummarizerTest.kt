@@ -147,6 +147,26 @@ class SessionSummarizerTest {
         assertTrue(summary.integrity.isClean)
     }
 
+    @Test
+    fun `worst interval is reported even when typical jitter is zero`() {
+        // Taken from a real Note 10 capture: 500 Hz with an interquartile range of
+        // 0.1 us, so jitter reads 0.0%, but with occasional intervals of 2.4x the
+        // median. Reporting only the median would hide exactly the tail a filter cares
+        // about, and it is below the gap threshold so it is not reported as a gap.
+        val bytes = log {
+            var t = 0L
+            repeat(1000) { i ->
+                writeAccel(t, 0f, 0f, 9.81f)
+                t += if (i == 500) 4_800_000L else 2_000_000L
+            }
+        }
+        val ch = summarize(bytes).channels.single { it.channel == "accel" }
+        assertEquals(500.0, ch.medianRateHz, 1.0)
+        assertEquals(0.0, ch.jitterRatio, 0.001)
+        assertEquals(0.0048, ch.maxIntervalSeconds, 1e-6)
+        assertTrue(ch.gaps.isEmpty(), "2.4x the median is a hiccup, not a gap")
+    }
+
     private fun LogWriter.writeGnssFix1Hz(second: Long) = writeGnssFix(
         tNanos = second * 1_000_000_000L,
         latDeg = 12.9716, lonDeg = 77.5946, altM = 900.0,

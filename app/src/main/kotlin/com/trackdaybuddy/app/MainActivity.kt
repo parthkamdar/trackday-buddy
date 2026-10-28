@@ -120,6 +120,9 @@ public class MainActivity : Activity() {
         appendLine("DEVICE  ${d.manufacturer} ${d.model}  Android ${d.androidRelease} (API ${d.sdkInt})")
         appendLine()
         appendLine("SENSORS")
+        if (!profile.highSamplingRateSensorsGranted) {
+            appendLine("  ** rates clamped to 200 Hz: HIGH_SAMPLING_RATE_SENSORS not granted **")
+        }
         for (s in profile.sensors) {
             appendLine(
                 "  %-28s %6.0f Hz  fifo %5d  direct %s".format(

@@ -155,6 +155,7 @@ public class CapabilityProbe(private val context: Context) {
                     capturedAtEpochMs = System.currentTimeMillis(),
                     device = identity(),
                     sensors = sensors,
+                    highSamplingRateSensorsGranted = highSamplingRateGranted(),
                     gnss = GnssCapability(
                         hasRawMeasurementSupport = rawSupported,
                         measuredMeasurementRateHz = rate(windowEpochCount, window),
@@ -314,6 +315,14 @@ public class CapabilityProbe(private val context: Context) {
                 )
             }
 
+    /**
+     * Android 12+ clamps the reported `minDelay` to 5000 us without this permission,
+     * so whether we held it decides whether the sensor table above is true.
+     */
+    private fun highSamplingRateGranted(): Boolean =
+        context.checkSelfPermission("android.permission.HIGH_SAMPLING_RATE_SENSORS") ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
     private fun identity() = DeviceIdentity(
         manufacturer = Build.MANUFACTURER,
         model = Build.MODEL,
@@ -366,6 +375,12 @@ public class CapabilityProbe(private val context: Context) {
             }
             if (distinctBands() < 2) {
                 append("Single band only: expect more multipath than a dual-band phone. ")
+            }
+            if (!highSamplingRateGranted()) {
+                append(
+                    "HIGH_SAMPLING_RATE_SENSORS not granted: the IMU rates above are " +
+                        "clamped to 200 Hz by the OS and may understate the hardware. ",
+                )
             }
         }.trim()
 

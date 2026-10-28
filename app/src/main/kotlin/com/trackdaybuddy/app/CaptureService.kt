@@ -123,33 +123,94 @@ public class CaptureService : Service(), SensorEventListener {
             start()
         }
 
-        registerSensor(Sensor.TYPE_ACCELEROMETER, handler)
-        registerSensor(Sensor.TYPE_GYROSCOPE, handler)
+        // Accelerometer and gyroscope are not optional: without both there is no
+        // attitude solution and therefore no lean angle, and a GNSS-only log would be
+        // a worse version of what the apps we are replacing already do. Magnetometer
+        // and barometer are nice to have, so their absence is logged and survived.
+        val haveAccel = registerSensor(Sensor.TYPE_ACCELEROMETER, handler)
+        val haveGyro = registerSensor(Sensor.TYPE_GYROSCOPE, handler)
         registerSensor(Sensor.TYPE_MAGNETIC_FIELD, handler)
         registerSensor(Sensor.TYPE_PRESSURE, handler)
+
+        if (!haveAccel || !haveGyro) {
+            Log.e(TAG, "aborting: accelerometer=$haveAccel gyroscope=$haveGyro")
+            queue.offer(
+                LogRecord.Marker(
+                    SystemClock.elapsedRealtimeNanos(),
+                    MarkerKind.SESSION_END,
+                    "aborted: required IMU sensors unavailable",
+                ),
+            )
+            stopCapture()
+            return
+        }
 
         registerGnss(worker, handler)
         queue.offer(LogRecord.Marker(startElapsedNanos, MarkerKind.SESSION_START, file.name))
     }
 
-    private fun registerSensor(type: Int, handler: Handler) {
+    /**
+     * Returns false if the sensor could not be registered at all.
+     *
+     * Two things learned the hard way on the Note 10:
+     *
+     *  - **Never pass SENSOR_DELAY_FASTEST (0).** Android 12 treats 0 as a request for
+     *    more than 200 Hz and throws SecurityException without
+     *    HIGH_SAMPLING_RATE_SENSORS. We declare that permission, but we also ask for
+     *    the sensor's own `minDelay`, which is both explicit and exactly what the
+     *    capability probe reports — no magic constant standing in for "as fast as
+     *    possible".
+     *  - **Registration must not throw out of here.** This ran on the main thread
+     *    inside onStartCommand, so a SecurityException killed the whole process after
+     *    the writer thread had already opened the log. The result was eight session
+     *    files, six of them zero bytes. A sensor we cannot register is a logged
+     *    capture error, like every other kind of data loss.
+     */
+    private fun registerSensor(type: Int, handler: Handler): Boolean {
         val sensor = sensorManager.getDefaultSensor(type)
         if (sensor == null) {
-            queue.offer(
-                LogRecord.CaptureError(
-                    SystemClock.elapsedRealtimeNanos(),
-                    CaptureErrorKind.SENSOR_UNAVAILABLE,
-                    "sensor type $type not present",
-                ),
-            )
-            return
+            recordError(CaptureErrorKind.SENSOR_UNAVAILABLE, "sensor type $type not present")
+            return false
         }
-        // SENSOR_DELAY_FASTEST plus batching. SensorDirectChannel would have lower
-        // jitter where supported; that is a phase 6 hardening item once the probe has
-        // told us which of the two target phones can actually do it.
-        sensorManager.registerListener(
-            this, sensor, SensorManager.SENSOR_DELAY_FASTEST, BATCH_LATENCY_US, handler,
-        )
+
+        // minDelay is microseconds between samples at the sensor's maximum rate.
+        // Zero means event-driven rather than streaming, in which case the slowest
+        // normal delay is the honest request.
+        val periodUs = if (sensor.minDelay > 0) sensor.minDelay else SensorManager.SENSOR_DELAY_GAME
+
+        // Batching only does anything where the sensor has a hardware FIFO. The Note
+        // 10's gyro reports fifoMaxEventCount = 0, so its samples arrive one at a time
+        // with no buffer to absorb a scheduling stall - which is why the writer thread
+        // must never block.
+        val batchUs = if (sensor.fifoMaxEventCount > 0) BATCH_LATENCY_US else 0
+
+        return try {
+            val ok = sensorManager.registerListener(this, sensor, periodUs, batchUs, handler)
+            if (!ok) {
+                recordError(
+                    CaptureErrorKind.SENSOR_UNAVAILABLE,
+                    "${sensor.stringType} refused registration at ${periodUs}us",
+                )
+            }
+            ok
+        } catch (e: SecurityException) {
+            recordError(
+                CaptureErrorKind.SENSOR_UNAVAILABLE,
+                "${sensor.stringType} denied at ${periodUs}us: ${e.message}",
+            )
+            false
+        } catch (e: Exception) {
+            recordError(
+                CaptureErrorKind.SENSOR_UNAVAILABLE,
+                "${sensor.stringType} failed to register: ${e.message}",
+            )
+            false
+        }
+    }
+
+    private fun recordError(kind: CaptureErrorKind, detail: String) {
+        Log.e(TAG, "$kind: $detail")
+        queue.offer(LogRecord.CaptureError(SystemClock.elapsedRealtimeNanos(), kind, detail))
     }
 
     @SuppressLint("MissingPermission")
@@ -159,13 +220,7 @@ public class CaptureService : Service(), SensorEventListener {
                 LocationManager.GPS_PROVIDER, 0L, 0f, locationListener, worker.looper,
             )
         } catch (e: SecurityException) {
-            queue.offer(
-                LogRecord.CaptureError(
-                    SystemClock.elapsedRealtimeNanos(),
-                    CaptureErrorKind.GNSS_UNAVAILABLE,
-                    "location permission: ${e.message}",
-                ),
-            )
+            recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "location permission: ${e.message}")
         }
 
         // See CapabilityProbe.registerMeasurements for why these three branches
@@ -198,13 +253,7 @@ public class CaptureService : Service(), SensorEventListener {
                 }
             }
         } catch (e: Exception) {
-            queue.offer(
-                LogRecord.CaptureError(
-                    SystemClock.elapsedRealtimeNanos(),
-                    CaptureErrorKind.GNSS_UNAVAILABLE,
-                    "raw measurements unavailable: ${e.message}",
-                ),
-            )
+            recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "raw measurements unavailable: ${e.message}")
         }
     }
 

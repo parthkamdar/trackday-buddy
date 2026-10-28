@@ -45,6 +45,13 @@ public data class ChannelStats(
      * separately rather than hidden inside an average.
      */
     val jitterRatio: Double,
+    /**
+     * Longest gap between consecutive samples. Reported next to [jitterRatio] because
+     * the two say different things: real capture on a Note 10 shows an interquartile
+     * range of 0.1 us (jitter reads 0.0%) while still producing occasional intervals
+     * of 2.4x the median. A filter cares about that tail; a median does not show it.
+     */
+    val maxIntervalSeconds: Double,
     /** Intervals longer than [GAP_FACTOR] times the median — dropped samples or a stall. */
     val gaps: List<Gap>,
 ) {

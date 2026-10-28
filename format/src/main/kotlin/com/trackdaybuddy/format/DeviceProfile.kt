@@ -20,6 +20,15 @@ public data class DeviceProfile(
     val capturedAtEpochMs: Long,
     val device: DeviceIdentity,
     val sensors: List<SensorCapability>,
+    /**
+     * Whether HIGH_SAMPLING_RATE_SENSORS was held when [sensors] was measured.
+     *
+     * This is not a detail. Without it Android 12+ clamps the `minDelay` it reports to
+     * 5000 us, so a probe run without the permission under-reports a 500 Hz IMU as a
+     * 200 Hz one — and the error is silent. A profile with this false has understated
+     * rates and must be re-measured before anything is concluded from it.
+     */
+    val highSamplingRateSensorsGranted: Boolean = false,
     val gnss: GnssCapability,
     val thermal: ThermalSnapshot?,
     /**

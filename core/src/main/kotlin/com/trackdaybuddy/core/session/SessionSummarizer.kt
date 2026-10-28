@@ -178,6 +178,7 @@ private class ChannelAccumulator {
     var first = Long.MAX_VALUE
     var last = Long.MIN_VALUE
     var outOfOrder = 0L
+    var maxIntervalNanos = 0L
 
     private var previous = Long.MIN_VALUE
     private val intervals = BoundedSamples()
@@ -199,6 +200,7 @@ private class ChannelAccumulator {
                 else -> {
                     epochs++
                     intervals.add(delta.toDouble())
+                    if (delta > maxIntervalNanos) maxIntervalNanos = delta
                     if (delta > GAP_CANDIDATE_NANOS && gapCandidates.size < MAX_GAP_CANDIDATES) {
                         gapCandidates += previous to delta
                     }
@@ -231,6 +233,7 @@ private class ChannelAccumulator {
             lastTNanos = if (count == 0L) 0L else last,
             medianRateHz = rate,
             jitterRatio = jitter,
+            maxIntervalSeconds = maxIntervalNanos / 1e9,
             gaps = gaps,
         )
     }

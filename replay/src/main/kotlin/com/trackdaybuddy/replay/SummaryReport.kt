@@ -79,8 +79,8 @@ internal object SummaryReport {
         appendLine()
         appendLine("CHANNELS")
         appendLine(
-            "  %-10s %10s %9s %10s %9s %8s %s".format(
-                "channel", "records", "epochs", "rate Hz", "jitter", "span s", "gaps",
+            "  %-10s %10s %9s %10s %8s %10s %8s %s".format(
+                "channel", "records", "epochs", "rate Hz", "jitter", "worst gap", "span s", "gaps",
             ),
         )
         for (c in summary.channels) {
@@ -89,12 +89,13 @@ internal object SummaryReport {
                 else -> "${c.gaps.size} (worst ${fmt(c.gaps.maxOf { it.durationSeconds }, 2)}s)"
             }
             appendLine(
-                "  %-10s %10d %9s %10s %8s%% %8s %s".format(
+                "  %-10s %10d %9s %10s %7s%% %9s %8s %s".format(
                     c.channel,
                     c.count,
                     if (c.epochCount == c.count) "-" else c.epochCount.toString(),
                     fmt(c.medianRateHz, 1),
                     fmt(c.jitterRatio * 100, 1),
+                    "${fmt(c.maxIntervalSeconds * 1000, 1)}ms",
                     fmt(c.durationSeconds, 1),
                     gaps,
                 ),

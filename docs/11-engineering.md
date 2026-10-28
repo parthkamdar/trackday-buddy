@@ -96,9 +96,22 @@ Two target devices, and the pipeline must be explicit about which it is reading.
 | | Galaxy Note 10 (primary) | Pixel 10 (fallback) |
 |---|---|---|
 | Role | the spare phone that actually gets strapped to the bike | backup, and the better-case reference |
-| Android | 12 (final) — `GnssMeasurementRequest` (API 31) available | current |
-| GNSS | expected dual-band L1+L5 and raw measurements — **to be confirmed by the probe** | expected best-case: raw measurements with carrier phase (ADR), dual-band |
-| Known risks | 2019 hardware: degraded battery, weaker thermal headroom in 40 °C sun, older sensor stack | none significant |
+| Android | 12, API 31 — `setFullTracking` yes, `setIntervalMillis` **no** (that is API 33) | current |
+| GNSS | **measured:** raw measurements yes, full tracking accepted, 1.0 Hz; dual-band L1 (1575.42) + L5 (1176.45); **carrier phase (ADR) available**; GPS/GLONASS/Galileo/BeiDou/QZSS; 44 sats, max C/N0 45 dB-Hz; Broadcom BCM4775 | not yet probed |
+| IMU | **measured:** accel and gyro **500 Hz** (2000 µs); mag 100 Hz; baro 10 Hz | not yet probed |
+| Caveats | gyro has **no FIFO** (`fifoMaxEventCount = 0`) so there is no hardware buffer to absorb a scheduling stall; **no `SensorDirectChannel`** on any sensor, so that phase-6 idea is off the table here | — |
+| Known risks | 2019 hardware: degraded battery, weaker thermal headroom in 40 °C sun | none significant |
+
+Measured on 2026-10-28. Two notes that matter more than the numbers:
+
+- **The IMU rate depends on a permission.** Android 12+ clamps the `minDelay` it reports
+  to 5000 µs unless the app holds `HIGH_SAMPLING_RATE_SENSORS`. The first probe ran
+  without it and reported 200 Hz for a 500 Hz IMU — silently, with no error. The profile
+  now records whether the permission was held, and a profile without it is not to be
+  trusted.
+- **GNSS stays at 1 Hz even with full tracking accepted.** There is no free high-rate
+  mode to find here, which is exactly the case the ESKF exists for: the IMU fills in
+  everything between fixes.
 
 Nothing above is assumed in code. **A device capability probe is the first thing built**
 and it is a shipped diagnostic, not a one-off script: raw GNSS measurement availability

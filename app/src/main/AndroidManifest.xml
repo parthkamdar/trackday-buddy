@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Android 12 (API 31) refuses sensor sampling above 200 Hz without this, and
+         throws SecurityException rather than degrading. It is a normal permission:
+         granted at install, no runtime request. Needed on any phone whose IMU can
+         exceed 200 Hz; harmless on one that cannot. -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+
     <!-- Capture needs real GNSS and a gyro. A device without them cannot run a session. -->
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="true" />
