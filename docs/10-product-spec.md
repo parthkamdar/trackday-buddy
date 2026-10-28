@@ -153,7 +153,11 @@ if it does not. We report scatter, never a prescribed line (P5).
 
 ### 2.1 Session capture
 
-- One screen, one button. Track is auto-detected by GPS proximity; bike is remembered.
+- One screen, one button. **The rider starts and stops the session; nothing records
+  without being asked**, there is no background location, no arrival detection and no
+  route history ([P3](00-principles.md) — circuit riding only, and the ride *to* the
+  track is not this app's business). Which track you are at is matched by proximity when
+  you press start, from the bundled track files; the bike is remembered.
 - A **pre-flight check** before arming: GNSS fix quality, satellite count, raw
   measurement availability, IMU rate, storage free, battery %, thermal headroom. Green
   or it tells you exactly what's wrong in one line.

@@ -3,6 +3,15 @@
 Real recorded rides. Never synthetic — synthetic data lives in `tdb synth` and may not
 back an accuracy claim ([00-principles.md](../../../docs/00-principles.md) P4).
 
+**These are plumbing fixtures, not a use case.** Two of them were recorded on public
+roads because that was the only real multi-channel data available before the first track
+session, and they prove the capture chain end to end: 500 Hz inertial, 1 Hz GNSS, no
+dropped records, a write path that had never run. **Road riding is out of scope and
+always has been** — [P3](../../../docs/00-principles.md) is "circuit riding on tarmac,
+no street mode, no navigation". The app has one Start button and one Stop button, records
+only between them, and has no concept of a route, a journey or an arrival. Nothing here
+should be read as the beginning of one.
+
 Stored via Git LFS. You need `git-lfs` installed, or these files check out as text
 pointers and every test over them fails in a confusing way. See
 [dev-setup.md](../../../docs/dev-setup.md).
