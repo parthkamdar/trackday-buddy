@@ -162,7 +162,7 @@ metadata this dataset is missing.
   push, which needs `fetch-depth: 0` because it diffs against the base branch.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
-- 77 tests + lint, green from a cold build with caches disabled
+- 85 tests + lint, green from a cold build with caches disabled
 
 ## What the ride data showed
 
@@ -425,7 +425,7 @@ now reports worst-gap alongside jitter for exactly this reason.
 - The gyro's missing FIFO means a scheduling stall loses samples outright. The writer
   thread must never block, and this is a thing to watch in the phase-6 thermal work.
 
-## Phase 2 is blocked on a capture change, and it blocks Aruani too
+## Phase 2's capture blocker — RESOLVED 2026-10-29 by log format v2
 
 Found 2026-10-29 while scoping Phase 2. **We log carrier phase but not the two things
 needed to use it.**
@@ -450,56 +450,64 @@ permanently unusable for TDCP: the information is not in the file and cannot be
 recovered. So if the Aruani session is captured on the current build, it will time laps
 and draw maps and be useless for Phase 2 — and Aruani is a two-hour round trip.
 
-So this is a **log format v2** before the next capture, adding a `GNSS_STATUS` record and
-the clock fields. Thermal headroom should ride along, since the only argument for
-deferring it was not opening the format for one field.
+**Fixed.** Format v2 adds `GNSS_STATUS` (per-satellite azimuth, elevation, C/N0, flags)
+and `GNSS_CLOCK` (time, biases, drift, leap second, and the hardware discontinuity
+count that says when phase continuity broke). Thermal headroom rode along. The reader
+branches on the file's own version, so the two committed v1 fixtures keep reading.
 
-Until then, Phase 2 can be *written* against synthetic observables but cannot be
-*validated* against anything, which is the opposite of how every other part of this
-project has been built.
+`tdb inspect` now prints a **RAW GNSS PROCESSING** block saying whether a session can
+support carrier-phase work, and says loudly when it cannot — a property of the recording,
+not of the code.
+
+**Capture the Aruani session on this build or later.** A v1 recording is permanently
+limited to the chipset's own position solution.
 
 ## Next
 
-**Everything that can be built without track data has been built.** Phase 1 is written
-and tested; Phase 2 (TDCP carrier-phase velocity and the backward smoother) is also
-desktop work and could start now. But the thing actually gating the project is a
-recording of a circuit, and one trip produces it.
+**The app is ready for a trackday.** Built 2026-10-29 overnight, all of it verified by
+compiler, tests and lint — and **none of it verified on the phone**, which is the gap
+that matters. See *Blocked* below.
 
-At Aruani, in this order:
+Done tonight, in order:
 
-1. **Run RaceChrono alongside, on the same session.** The competitive baseline in
-   [11 §5](11-engineering.md) and the only external check on lap timing there is.
-   Without a simultaneous recording there is nothing to validate against and the trip
-   cannot be repeated cheaply. **Check its lap list looks sane before trusting it** — on
-   2026-10-17 at this same track it reported 3 laps of an 11-lap session with a standing
-   still "best lap", so it is a baseline only when it worked.
-2. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
-   `tdb laps` it against `tracks/aruani-grid.tdbtrack`, commit it.
-3. **Re-run the probe** at some point with the fix-window correction, to confirm 1.00 Hz
-   and a true TTFF. Two minutes, any open sky, no bike needed.
+1. **Log format v2** — satellite geometry, receiver clock, thermal headroom. The thing
+   that would otherwise have made the Aruani fixture useless for Phase 2.
+2. **Pre-flight check** — location permission and whether GPS is actually on, free
+   storage, battery, thermal, device profile. Warns rather than blocks: tapping Start
+   again within ten seconds records anyway. Runs automatically on arming.
+3. **Check last session** — the `:core` summariser, on the phone, against the most
+   recent file. Answers "did that just record properly" without a laptop.
+4. **Lap times on the phone** — the `:core` detector against tracks bundled as app
+   assets, with the track chosen by proximity and the distance reported so a session is
+   never quietly timed against a circuit in another city.
 
-That closes the Phase 1 gate — lap times within ±0.1 s of RaceChrono on the same ride —
-and gives Phase 2 something real to improve on.
+**First thing in the morning, in this order:**
 
-Then, in rough order:
+1. **Install the new build and run the capability probe.** It rewrites the device
+   profile, and pre-flight refuses to arm without one.
+2. **Record two minutes in the garden.** Then *Check last session* and *Lap times*.
+   What this proves: that `GNSS_STATUS` and `GNSS_CLOCK` actually arrive on the Note 10
+   — the code is written against Android's documented behaviour and has never run on
+   hardware. `tdb inspect` should say **READY** where every previous session says NOT
+   READY.
+3. **Only then go to Aruani.**
 
-- **Phase 2**: TDCP + forward filter + RTS smoother. Load-bearing: with no IMU attitude,
-  carrier phase is the only thing bridging one 1 Hz fix to the next, and every Group A
-  and B target depends on it.
-- **`tdb import-osm`**, so a track has a centreline before it has been ridden, and the
-  map has a reference outline to draw the trajectory against.
-- **A replayable probe fixture.** Three of the probe's bugs so far were silent, and it
-  is the only part of the system with no regression test.
+At the track:
 
-**Thermal headroom logging is deprioritised.** A track session is 20–30 minutes, after
-which the suit comes open and the phone comes out and can charge in the gap. The
-21.7-minute road session held status 0 throughout, which is a session length. The
-exposure is a hot daytime session inside leather rather than a cool night ride, and the
-mitigation is that `tdb inspect` reports the thermal histogram, so throttling shows up in
-the data afterwards. Worth doing when the log format is opened for another reason.
+- **Run RaceChrono alongside**, and glance at its lap list before trusting it as a
+  baseline — on 2026-10-17 at this same track it reported 3 laps of an 11-lap session.
+- **Capture fixture #2** and commit it.
+
+Then **Phase 2** — TDCP and the backward smoother — which finally has data that can
+support it.
 
 ## Blocked / needs a real ride
 
+- **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 85 tests
+  pass and lint is clean, but the new GNSS callbacks have never run on a phone. Every
+  serious bug this project has had — the API-31 crash, the `HIGH_SAMPLING_RATE`
+  `SecurityException`, the probe's clamped IMU rates — compiled and passed tests first.
+  Two minutes in the garden settles it.
 - Every accuracy gate in [11 §5](11-engineering.md).
 - Thermal and battery viability of the Note 10 — a bench probe cannot answer this, only
   a real session at ambient temperature in direct sun.

@@ -6,12 +6,14 @@ for **beginner and intermediate riders**.
 No external hardware. No subscription. No cloud. A few metrics done properly instead of
 forty done loosely.
 
-**Current state: Phase 1 built, unproven on a track.** Capture works on real hardware —
+**Current state: ready for a trackday, unverified on the phone.** Capture works on real hardware —
 1.86 million records across two road sessions, no losses. Ingest, the session frame,
 GNSS fix classification and lap detection are written and tested: a synthetic six-lap
-session times to a 2 ms spread. What is missing is a real circuit, since neither road
-fixture contains a lap. The next thing that moves this forward is a session at Aruani
-Grid with RaceChrono recording alongside. See [docs/STATUS.md](docs/STATUS.md).
+session times to a 2 ms spread. The app records, checks itself and shows lap times
+without a laptop. What is missing is hardware: the newest capture code compiles and
+passes tests but has never run on a phone, and every serious bug this project has had
+did the same. Two minutes in a garden settles it.
+See [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 ./gradlew check          # :core, :format, :replay - no Android SDK needed
