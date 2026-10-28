@@ -1,0 +1,314 @@
+package com.trackdaybuddy.core.lap
+
+import com.trackdaybuddy.core.geo.EnuFrame
+import com.trackdaybuddy.core.geo.Vec3
+import com.trackdaybuddy.core.map.LineGeometry
+import com.trackdaybuddy.core.map.TrackMap
+import com.trackdaybuddy.core.session.FixSample
+import com.trackdaybuddy.core.session.Session
+import com.trackdaybuddy.format.track.TrackLine
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * Finds where the rider crossed the start/finish line, and turns that into laps.
+ *
+ * This is the whole product resting on one geometric test, so it is worth saying what
+ * goes wrong when it is done casually. A real RaceChrono session at Aruani Grid on
+ * 2026-10-17 rode about 11.4 laps of an 812 m circuit and reported **three**, with a
+ * "best lap" of 32.07 s covering five metres of travel — the bike standing still beside
+ * a 50 m wide bidirectional trap, tripping it over and over. Every headline number on
+ * that session was wrong, and nothing in the app said so.
+ *
+ * Three things here exist because of that failure:
+ *
+ *  - **Direction.** A one-way gate only counts a crossing travelled the right way.
+ *  - **Distance, not time, debounces.** A rider stopped on the line covers no ground, so
+ *    a distance rule rejects what a time rule would wave through. The threshold is
+ *    derived from the crossings themselves, so it holds on a 1 km kart track and a
+ *    5.5 km circuit without being told which it is (docs/10-product-spec.md §2.5.1).
+ *  - **Crossings are solved, not snapped.** At 1 Hz and 100 km/h, fixes are 28 m apart,
+ *    so rounding to the nearest fix would cost up to half a second. The crossing time is
+ *    interpolated inside the interval using the speed at both ends.
+ */
+public object LapDetector {
+
+    /**
+     * A candidate crossing closer than this fraction of the typical lap distance is a
+     * re-trigger, not a lap.
+     *
+     * Half is deliberately generous. A genuine short lap — a cut track, a missed corner —
+     * should still appear and be flagged, because hiding it would be the same failure in
+     * the other direction.
+     */
+    public const val MIN_LAP_DISTANCE_FRACTION: Double = 0.5
+
+    /**
+     * Two detections closer than this along the path are one crossing.
+     *
+     * Not a track-scale parameter, so it does not need deriving: it is the statement
+     * that a lap is longer than a metre, which is true of every circuit there is.
+     */
+    public const val SAME_CROSSING_M: Double = 1.0
+
+    /** Rounding slack on the dimensionless intersection parameters. 1e-9 of a 20 m segment is 20 nm. */
+    private const val PARAMETER_EPSILON: Double = 1e-9
+
+    /**
+     * A crossing only counts if the bike was demonstrably moving: speed must exceed this
+     * many standard deviations of the receiver's own speed accuracy.
+     *
+     * This is the rule that kills the failure we found in RaceChrono's Aruani session —
+     * a bike parked beside the gate, position noise walking it back and forth across the
+     * line, producing a 32-second "best lap" over five metres. Three sigma says the
+     * movement is real and not the receiver guessing.
+     */
+    public const val MOVING_SIGMAS: Double = 3.0
+
+    /**
+     * Fallback when the receiver reports no speed accuracy: walking pace.
+     *
+     * Not a track-scale parameter, so it needs no deriving. It is the claim that nobody
+     * completes a lap slower than a stroll.
+     */
+    public const val MIN_CROSSING_SPEED_MPS: Double = 0.5
+
+    /**
+     * How far the distance implied by the speeds may differ from the distance actually
+     * covered before the speed model is discarded.
+     *
+     * Wide on purpose. Normal riding at 1 Hz sits around 0.99 — the straight chord is a
+     * shade shorter than the ridden arc — and even hard braking stays well inside. What
+     * this catches is the gross disagreement that means something is broken.
+     */
+    public val SPEED_GEOMETRY_AGREEMENT: ClosedFloatingPointRange<Double> = 0.5..2.0
+
+    public fun detect(session: Session, startFinish: TrackLine): LapSet {
+        val gate = TrackMap.lineGeometry(startFinish, session.frame)
+        val fixes = session.usableFixes
+        if (fixes.size < 2) {
+            return LapSet(emptyList(), emptyList(), 0.0, "fewer than two usable fixes")
+        }
+
+        val candidates = mutableListOf<Crossing>()
+        var travelled = 0.0
+        for (i in 0 until fixes.size - 1) {
+            val a = fixes[i]
+            val b = fixes[i + 1]
+            val segment = (b.enu - a.enu).horizontalNorm
+            val hit = intersect(a.enu, b.enu, gate, startFinish.uniDirectional)
+            if (hit != null && isMoving(a, b, hit)) {
+                candidates += Crossing(
+                    tNanos = interpolateTime(a, b, hit),
+                    distanceM = travelled + segment * hit,
+                    fixIndex = i,
+                )
+            }
+            travelled += segment
+        }
+
+        // A fix that lands on the gate is found twice — once closing the segment before
+        // it and once opening the segment after. That is one crossing seen from both
+        // sides, not two, and left in it would poison the median below with zero-length
+        // spans. Collapsing it here also covers a path that wobbles across the line
+        // within a metre, which is well inside the position noise.
+        val merged = mutableListOf<Crossing>()
+        for (c in candidates) {
+            val last = merged.lastOrNull()
+            if (last == null || c.distanceM - last.distanceM > SAME_CROSSING_M) merged += c
+        }
+
+        if (merged.size < 2) {
+            return LapSet(emptyList(), merged, travelled, "only ${merged.size} crossing(s) found")
+        }
+        val candidatesDeduped = merged.toList()
+
+        // Derive the lap distance from the crossings themselves, then use it to reject
+        // re-triggers. Median, not mean: one spurious crossing should not move it.
+        val spans = candidatesDeduped.zipWithNext { x, y -> y.distanceM - x.distanceM }.sorted()
+        val typicalLapM = spans[spans.size / 2]
+        val minLapM = typicalLapM * MIN_LAP_DISTANCE_FRACTION
+
+        val kept = mutableListOf(candidatesDeduped.first())
+        for (c in candidatesDeduped.drop(1)) {
+            if (c.distanceM - kept.last().distanceM >= minLapM) kept += c
+        }
+
+        val gaps = session.ingest.gaps
+        val laps = kept.zipWithNext { start, end ->
+            val distance = end.distanceM - start.distanceM
+            Lap(
+                index = 0,
+                startTNanos = start.tNanos,
+                endTNanos = end.tNanos,
+                distanceM = distance,
+                validity = validity(distance, typicalLapM),
+                spansGap = gaps.any { it.afterTNanos in start.tNanos until end.tNanos },
+            )
+        }.mapIndexed { i, lap -> lap.copy(index = i + 1) }
+
+        return LapSet(
+            laps = laps,
+            crossings = kept,
+            sessionDistanceM = travelled,
+            note = if (candidatesDeduped.size > kept.size) {
+                "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below ${minLapM.toInt()} m"
+            } else {
+                ""
+            },
+        )
+    }
+
+    /**
+     * Was the motorcycle actually moving through the gate?
+     *
+     * Speed is interpolated to the crossing and compared against the receiver's own
+     * reported accuracy, so the test is "this is not noise" rather than a guess at what
+     * counts as slow. A stationary bike has a speed indistinguishable from zero, and
+     * every crossing it appears to make is the position wandering.
+     */
+    private fun isMoving(a: FixSample, b: FixSample, fraction: Double): Boolean {
+        val speed = a.speedMps + (b.speedMps - a.speedMps) * fraction
+        val accuracy = listOf(a.speedAccuracyMps, b.speedAccuracyMps)
+            .filter { it.isFinite() && it > 0.0 }
+            .maxOrNull()
+        val floor = if (accuracy != null) accuracy * MOVING_SIGMAS else MIN_CROSSING_SPEED_MPS
+        return speed > floor
+    }
+
+    /**
+     * Where, as a fraction along a→b, the path crosses the gate. Null if it does not.
+     *
+     * Standard segment intersection. The direction test uses the *path's* heading rather
+     * than the receiver's reported bearing, which is only accurate to about 10 degrees
+     * while moving and worse when slow.
+     */
+    private fun intersect(a: Vec3, b: Vec3, gate: LineGeometry, uniDirectional: Boolean): Double? {
+        val rx = b.x - a.x
+        val ry = b.y - a.y
+        val sx = gate.b.x - gate.a.x
+        val sy = gate.b.y - gate.a.y
+        val denominator = rx * sy - ry * sx
+        if (abs(denominator) < 1e-12) return null // parallel, or no movement at all
+
+        val qpx = gate.a.x - a.x
+        val qpy = gate.a.y - a.y
+        val t = (qpx * sy - qpy * sx) / denominator
+        val u = (qpx * ry - qpy * rx) / denominator
+        // Inclusive of the endpoints, with room for rounding. A fix that lands exactly on
+        // the gate is a crossing, and whether the arithmetic puts it at +1e-18 or -1e-18
+        // must not decide whether a lap exists.
+        if (t < -PARAMETER_EPSILON || t > 1.0 + PARAMETER_EPSILON) return null
+        if (u < -PARAMETER_EPSILON || u > 1.0 + PARAMETER_EPSILON) return null
+
+        if (uniDirectional) {
+            val along = rx * gate.travelEast + ry * gate.travelNorth
+            if (along <= 0.0) return null
+        }
+        return t
+    }
+
+    /**
+     * The crossing's timestamp, solved inside the interval.
+     *
+     * Speed is known at both ends and is the channel we trust, so the distance covered
+     * is integrated under a linear speed ramp rather than assumed constant. Over a 1 s
+     * interval while braking hard from 160 km/h, constant-speed interpolation is out by
+     * several metres; this is out by centimetres.
+     */
+    private fun interpolateTime(a: FixSample, b: FixSample, fraction: Double): Long {
+        val dtSeconds = (b.tNanos - a.tNanos) / 1e9
+        if (dtSeconds <= 0.0) return a.tNanos
+        val segment = (b.enu - a.enu).horizontalNorm
+        val distance = segment * fraction
+        val v0 = a.speedMps
+        val v1 = b.speedMps
+
+        // Only trust the speed model where it agrees with the ground the bike covered.
+        // A GNSS glitch that jumps the position, or a gap stitched across, leaves the two
+        // describing different journeys — and the solve below would then place the
+        // crossing confidently in the wrong place. When they disagree, fall back to
+        // spreading the interval evenly, which is wrong by at most the interval itself
+        // rather than wrong by an unbounded amount.
+        val predicted = (v0 + v1) / 2.0 * dtSeconds
+        val consistent = predicted > 1e-6 && segment > 1e-6 &&
+            segment / predicted in SPEED_GEOMETRY_AGREEMENT
+        if (!consistent) return a.tNanos + (dtSeconds * fraction * 1e9).toLong()
+
+        val acceleration = (v1 - v0) / dtSeconds
+
+        // Solve v0*t + a*t^2/2 = distance for t in [0, dt]; fall back to the geometric
+        // fraction when the speeds cannot explain the distance (a gap, or a bad fix).
+        val t = if (abs(acceleration) < 1e-6) {
+            if (v0 > 1e-6) distance / v0 else dtSeconds * fraction
+        } else {
+            val discriminant = v0 * v0 + 2.0 * acceleration * distance
+            if (discriminant < 0.0) {
+                dtSeconds * fraction
+            } else {
+                val root = (-v0 + sqrt(discriminant)) / acceleration
+                if (root.isFinite() && root >= 0.0) root else dtSeconds * fraction
+            }
+        }
+        val clamped = t.coerceIn(0.0, dtSeconds)
+        return a.tNanos + (clamped * 1e9).toLong()
+    }
+
+    private fun validity(distanceM: Double, typicalLapM: Double): LapValidity = when {
+        typicalLapM <= 0.0 -> LapValidity.UNKNOWN
+        distanceM < typicalLapM * 0.9 -> LapValidity.SHORT
+        distanceM > typicalLapM * 1.1 -> LapValidity.LONG
+        else -> LapValidity.CLEAN
+    }
+}
+
+public data class Crossing(
+    val tNanos: Long,
+    /** Distance along the ridden path at the crossing, from the session's first usable fix. */
+    val distanceM: Double,
+    /** Index into the usable fixes of the sample before the crossing. */
+    val fixIndex: Int,
+)
+
+public data class Lap(
+    val index: Int,
+    val startTNanos: Long,
+    val endTNanos: Long,
+    val distanceM: Double,
+    val validity: LapValidity,
+    /**
+     * True when a GNSS dropout falls inside this lap.
+     *
+     * The lap time can still be right — the crossings either side may both be clean —
+     * but part of the lap was not observed, so anything derived from *within* it is
+     * missing a piece. Shown rather than used to discard: the rider decides.
+     */
+    val spansGap: Boolean = false,
+) {
+    public val durationSeconds: Double get() = (endTNanos - startTNanos) / 1e9
+}
+
+/**
+ * Whether a lap is comparable with the others.
+ *
+ * A lap that is not clean is still shown, with its reason. Hiding an odd lap is how a
+ * session summary ends up confidently describing something that did not happen.
+ */
+public enum class LapValidity(public val riderFacing: String) {
+    CLEAN("clean"),
+    SHORT("shorter than your other laps — cut the track, or a missed crossing"),
+    LONG("longer than your other laps — went off, or a missed crossing"),
+    UNKNOWN("not enough laps to judge"),
+}
+
+public data class LapSet(
+    val laps: List<Lap>,
+    val crossings: List<Crossing>,
+    val sessionDistanceM: Double,
+    val note: String,
+) {
+    /** Comparable laps: the right length, and fully observed. */
+    public val cleanLaps: List<Lap>
+        get() = laps.filter { it.validity == LapValidity.CLEAN && !it.spansGap }
+    public val best: Lap? get() = cleanLaps.minByOrNull { it.durationSeconds }
+}

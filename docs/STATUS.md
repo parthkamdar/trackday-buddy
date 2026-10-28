@@ -45,6 +45,13 @@ imagery is ~10 m per pixel, one pixel wider than a kart track), but a live tile 
 a different question and that one is now answered. A rider may also point a track at
 their own georeferenced image; we neither supply nor share one.
 
+**Phase 1 is built and tested, except against a real track.** Ingest, timestamp
+ordering, the ENU session frame, GNSS fix classification and lap detection against a
+hand-placed line all exist in `:core`, with `tdb laps` driving them. On a synthetic
+six-lap session it times five laps at 54.998–55.001 s, sigma **2 ms**. What it has not
+seen is a real circuit, because neither road fixture contains a lap — that is fixture #2
+at Aruani, and it is the only thing between here and the Phase 1 gate.
+
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
 Two road sessions on 2026-10-28 evening, Note 10, hotspot on throughout:
@@ -93,6 +100,25 @@ metadata this dataset is missing.
   unfiltered, so a number that looks wrong in `inspect` can be chased to its source.
   `tdb inspect` now reports a thermal-status histogram and warns when a session was
   recorded while throttling.
+- **Phase 1: ingest and lap detection.** `:core` gains `SessionIngest` (stages 1–2),
+  `FixClassifier`, and `LapDetector`; `:replay` gains `tdb laps`. Three decisions in the
+  detector come straight from the RaceChrono failure above: a one-way gate rejects
+  wrong-way crossings; **distance, not time, debounces**, because a rider stopped on the
+  line covers no ground; and a crossing only counts if the bike was *measurably* moving,
+  which is speed against the receiver's own reported accuracy rather than a guessed
+  threshold. Crossing times are solved inside the 1 Hz interval under a linear speed
+  ramp — and the solve is discarded when the speeds disagree with the ground covered,
+  which is what a GNSS glitch looks like.
+  **Two real bugs surfaced while testing.** `TrackMap.lineGeometry` projected timing
+  lines at sea level while the session frame sat at 900 m; the vertical lever arm shifted
+  the gate sideways by 1.4e-10 m, which is nothing until a fix lands exactly on the line
+  and falls the wrong side of it — a lost lap, silently. And the speed-based
+  interpolation placed a crossing 0.75 s early when the position jumped, because it
+  trusted a speed profile that did not match the distance covered.
+  **On real data:** the 21.7-minute road fixture ingests with 1282 of 1294 fixes usable,
+  12 rejected past 32 m, two dropouts found, and **the frame anchored at fix 18** — the
+  first eighteen were too poor to build a session on, exactly the cold-start rubbish the
+  origin rule exists for. No laps, correctly: the rider was 15 km from the Aruani line.
 - **`tdb map --satellite`** puts a Mapbox satellite image behind it, verified end to
   end on 2026-10-29: the 21.7-minute road session renders at zoom 17 with the trajectory
   landing on the actual streets ridden, which is the check that the Web Mercator overlay

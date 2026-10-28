@@ -186,6 +186,17 @@ the backdrop is a presentation layer and nothing may depend on it
 rendered SVG embeds the image bytes rather than the request URL, so a map you send to
 someone does not carry your token.
 
+Time the laps in a session against a track's start/finish line:
+
+```bash
+./tdb laps <name>.tdblog --track tracks/aruani-grid.tdbtrack
+```
+
+It prints the ingest report first — usable fixes, where the session frame was anchored,
+anything rejected, any dropout — because a lap list over bad input looks exactly like a
+lap list over good input. It exits non-zero when no laps were found, so it can gate a
+script.
+
 To look at a rendered map without opening a browser — useful for checking alignment:
 
 ```bash

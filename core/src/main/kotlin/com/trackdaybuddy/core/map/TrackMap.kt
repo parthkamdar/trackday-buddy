@@ -35,7 +35,14 @@ public object TrackMap {
      * that differently rather than implying a direction the file never carried.
      */
     public fun lineGeometry(line: TrackLine, frame: EnuFrame): LineGeometry {
-        val centre = frame.toEnu(GeoPoint(line.centerLatDeg, line.centerLonDeg))
+        // At the frame's own altitude, not at sea level. A `.tdbtrack` carries no
+        // altitude for a timing line, and defaulting to zero puts the gate 900 m below
+        // Bangalore — which tilts the ENU conversion just enough to shift the line
+        // sideways by ~1.4e-10 m. That is nothing, until a fix lands exactly on the gate
+        // and ends up on the wrong side of it, losing a real crossing.
+        val centre = frame.toEnu(
+            GeoPoint(line.centerLatDeg, line.centerLonDeg, frame.origin.altM),
+        )
         val bearingKnown = line.bearingDeg != null
         val travelRad = Math.toRadians(line.bearingDeg ?: 0.0)
         // Bearing is clockwise from north; ENU x is east and y is north. The gate runs

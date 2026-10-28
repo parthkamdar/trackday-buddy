@@ -18,6 +18,7 @@ usage:
   tdb inspect <session.tdblog>    summarise a raw session log
   tdb fixes   <session.tdblog>    dump the GNSS fixes as CSV, for diagnosis
   tdb imu     <session.tdblog>    dump accel and gyro as CSV   [--every N]
+  tdb laps    <session.tdblog>    ingest and time laps   --track <t.tdbtrack>
   tdb map     <session.tdblog>    draw the ridden trajectory as SVG
                                   [--track <t.tdbtrack>] [--out <map.svg>]
                                   [--satellite]  Mapbox backdrop; needs MAPBOX_TOKEN
@@ -39,6 +40,7 @@ public fun main(args: Array<String>) {
         "inspect" -> exitProcess(inspect(args.drop(1)))
         "fixes" -> exitProcess(Fixes.run(args.drop(1)))
         "imu" -> exitProcess(Imu.run(args.drop(1)))
+        "laps" -> exitProcess(Laps.run(args.drop(1)))
         "map" -> exitProcess(MapSvg.run(args.drop(1)))
         "synth" -> exitProcess(synth(args.drop(1)))
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
