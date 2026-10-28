@@ -1,0 +1,51 @@
+# Paths the executor may never change. One glob per line; blank lines and # ignored.
+# Checked by scripts/guard-packet.sh against the diff of a packet branch.
+#
+# Matching note: these are `case` globs, so `*` crosses `/`. A pattern needs both the
+# bare and the nested form to catch a directory at any depth — `test/*` alone misses
+# `src/test/x`, and `*/test/*` alone misses a root-level `test/x`. The pairs below are
+# deliberate; keep them paired when you add a language.
+#
+# Trim the languages this project does not use, and add the ones it does.
+
+# --- Tests are the specification, and are not the executor's to change. -------------
+test/*
+tests/*
+*/test/*
+*/tests/*
+androidTest/*
+*/androidTest/*
+
+# Suffix conventions. This project is Kotlin; the rest are removed rather than left
+# as dead patterns that nobody will maintain.
+*Test.kt
+*Tests.kt
+
+# Golden / fixture data: changing expected output is changing the specification.
+*/fixtures/*
+fixtures/*
+*/testdata/*
+testdata/*
+*.golden
+
+# --- Binding project decisions. ------------------------------------------------------
+docs/00-principles.md
+docs/decisions/*
+
+# --- The contract itself. ------------------------------------------------------------
+AGENTS.md
+CLAUDE.md
+.handoff/README.md
+.handoff/protected-paths
+.handoff/PACKET_TEMPLATE/*
+scripts/guard-packet.sh
+
+# --- CI, which runs the gates. -------------------------------------------------------
+.github/*
+
+# --- This project. -------------------------------------------------------------------
+# The track files are reference data: a start/finish line is a human decision and
+# changing one silently re-times every session measured against it.
+tracks/*
+# The replay CLI wrapper is how CI runs the harness; it is not packet material.
+tdb

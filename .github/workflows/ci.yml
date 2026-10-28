@@ -22,6 +22,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
+          # The guard below diffs against the base branch, which a shallow clone lacks.
+          fetch-depth: 0
+
+      # Delegated work arrives on a packet/* branch. The whole saving from delegation is
+      # trusting a green gate instead of reading the implementation, which is worth
+      # nothing if the gate could be edited by whoever is being graded. Runs
+      # unconditionally and skips branches that are not packets.
+      - name: Packet guard
+        run: ./scripts/guard-packet.sh
 
       - uses: actions/setup-java@v4
         with:

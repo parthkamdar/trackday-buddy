@@ -152,6 +152,14 @@ metadata this dataset is missing.
   Installed to `~/.local/bin` without sudo, the same way as the JDK; see
   [dev-setup.md](dev-setup.md). The fixture tests now skip with an explanatory message
   when they find a pointer instead of a session, rather than failing as a decoder bug.
+- **Executor delegation is set up.** `AGENTS.md` is the standing contract for the
+  executor (Antigravity), `.handoff/` holds packet briefs, and
+  `scripts/guard-packet.sh` fails any `packet/*` branch that touches a test, a track
+  file, the principles or the ADRs. **The guard was verified by breaking it on purpose**
+  — edited a test, edited a track file, and went outside an allowlist, all three
+  rejected; a legitimate in-allowlist change passed; a non-packet branch is skipped. A
+  guard that has never fired may be broken rather than satisfied. It runs in CI on every
+  push, which needs `fetch-depth: 0` because it diffs against the base branch.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
 - 77 tests + lint, green from a cold build with caches disabled
