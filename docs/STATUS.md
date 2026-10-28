@@ -22,6 +22,12 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
 - `:format` — tdblog container, writer, reader, device profile, session manifest
 - `:core` — WGS84/ENU geodesy, `Metric` (Known | Suppressed), session summariser
 - `:replay` — `tdb inspect` and `tdb synth`
+- `:format` — `.tdbtrack` model and a RaceChrono `.rcz` importer. Coordinates in an
+  `.rcz` are **decimal minutes × 100,000** (Racelogic's VBOX serial convention, which
+  fits given how much RaceChrono interoperates with VBO); bearings are millidegrees,
+  widths millimetres, and a bearing of 0 means unset. Two other readings also yield
+  valid coordinates and one lands 50 km away, so a test pins the encoding.
+- `:replay` — `tdb import-track`
 - `:app` — capability probe, capture service, throwaway capture activity; **builds**,
   debug APK 3.7 MB, lint clean
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
@@ -30,7 +36,21 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
 
 ## In flight
 
-Nothing half-written. One thing **unverified**, which matters:
+**`tracks/aruani-grid.tdbtrack` has no start/finish assigned**, so it cannot time a lap
+yet. The `.rcz` holds two traps and RaceChrono's trap-type enum is not documented
+anywhere we can rely on, so neither is a safe guess — picking wrong gives plausible lap
+times measured from the wrong place, and nothing downstream could detect it. Parth
+needs to say which:
+
+| name | type | position | width | bearing |
+|---|---|---|---|---|
+| New trap | 4 | 12.877388, 77.743318 | 15 m | 271° |
+| New trap (1) | 3 | 12.876226, 77.743437 | 50 m | not set |
+
+They sit ~130 m apart. Resolve with
+`tdb import-track <in.rcz> <out.tdbtrack> --start-finish "<name>"`.
+
+One thing **unverified**, which matters:
 
 - **The GNSS write path has never been exercised.** The only successful capture so far
   was a bench test indoors, so it contains zero `GnssFix` and zero `GnssMeasurement`
