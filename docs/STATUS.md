@@ -29,30 +29,21 @@ and ODbL so it can be bundled. The hardest case, an Indian kart track nobody wou
 expect to be mapped, already is. The rider's own averaged laps remain the better and
 primary source once they exist (P6).
 
-**Map data from OSM; the backdrop is reopened**
-([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md), amended same day). Timing,
-geometry and sectors stay on OSM plus the rider's own laps — offline, keyless, free, and
-**never dependent on a tile provider**. The *backdrop* is a separate optional layer, and
-seeing a real RaceChrono session changed the weighting: what a rider values there is the
-trajectory sitting on visible asphalt. Two of my three original arguments were weak —
-offline barely applies to a post-session map looked at on home wifi, and "satellite
-matters less" was simply wrong. The billing-account objection stands. Next cheapest step
-is a **track-width ribbon** from the geometry we already have, judged against a real
-Aruani session rather than argued about.
-The Google mobile SDK was checked properly and **is** free and unlimited — that part of
-the pitch is true, and cost was never why it was declined. What survives of the original
-objection is the billing account: a card on file for a service that is free today, an
-API key shipped in an APK, against derived rule 4.
-
-Third-party imagery is not *bundleable* regardless — Esri, Bing and Mapbox all restrict
-offline copies and derivative use, and open imagery (Sentinel-2, Landsat) is ~10 m per
-pixel, where one pixel is wider than a kart track — but a live tile layer is a different
-question from shipping images, and that one is open. A rider may also point a track at
-their own georeferenced image; we neither supply nor share one. If a slippy background
-is wanted without an account, osmdroid (Apache 2.0) or MapLibre Native (BSD-2) with
-OpenFreeMap tiles (no key, no view limit, self-hostable) keep the no-account property —
-though OpenFreeMap serves vector map data, not imagery, so it answers the *context*
-question and not the *asphalt* one.
+**Map: satellite backdrop over an OSM data layer**
+([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md), which
+partly supersedes 0005). Geometry, timing, sectors and every metric stay on OSM plus the
+rider's own laps, and **no value a rider is shown may be computed from or blocked by a
+tile**. On top of that, a Google Maps satellite backdrop: $0 and unlimited for the
+mobile SDK, and the only way to get a rider's line onto *visible asphalt*, which is what
+they actually want from a map. The map degrades to a **track-width ribbon** drawn from
+geometry when a tile is unavailable, which is also all the desktop harness ever draws.
+The dependency is `:app` only; `:core` and `:format` keep their zero-Android rule.
+The remaining cost is a billing account and a restricted API key — one-time setup, and
+the only part of the original objection that survived. **Bundling** imagery stays off
+the table regardless (Esri, Bing and Mapbox all restrict offline copies, and open
+imagery is ~10 m per pixel, one pixel wider than a kart track), but a live tile layer is
+a different question and that one is now answered. A rider may also point a track at
+their own georeferenced image; we neither supply nor share one.
 
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
@@ -87,7 +78,8 @@ metadata this dataset is missing.
   [0002](decisions/0002-raw-log-format.md),
   [0003](decisions/0003-live-lap-board.md) *(superseded)*,
   [0004](decisions/0004-no-live-ui-body-carried-phone.md),
-  [0005](decisions/0005-osm-geometry-over-google-maps.md)
+  [0005](decisions/0005-osm-geometry-over-google-maps.md) *(partly superseded)*,
+  [0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)
 - Repo skeleton: Gradle 9.8.2 wrapper (sha256-pinned), version catalog, four modules
 - `:format` — tdblog container, writer, reader, device profile, session manifest
 - `:core` — WGS84/ENU geodesy, `Metric` (Known | Suppressed), session summariser
@@ -424,7 +416,15 @@ before a format is otherwise settled.
 
 ## Open questions
 
-- Note 10 vs Pixel 10 as primary. The probe plus fixture #2 decide it on evidence.
+- **Note 10 vs Pixel 10 as primary, and it now leans Pixel.** The Note 10 was chosen as
+  a spare that could be risked on a bike. Nothing is clamped to a bike any more
+  ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md)), so the argument for a
+  sacrificial handset is gone, and a daily phone brings a SIM, a newer GNSS chipset and
+  an IMU worth probing. **Every number in "What the Note 10 actually is" below is a Note
+  10 number**, and the accuracy targets rest on them — so switching primary device is
+  not free, it means re-running the probe and re-deriving those targets. The probe plus
+  fixture #2 still decide it on evidence; the point is that the evidence should now
+  include the Pixel.
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?
 - Whether to recover existing RaceChrono sessions from app storage. Parth's data, his
@@ -437,12 +437,18 @@ before a format is otherwise settled.
 
 ## Field notes
 
-- **The Note 10 has no SIM.** This does not affect accuracy — GNSS is receive-only and
-  a fix is a fix. What a network buys is A-GNSS: cached ephemeris that cuts time to
-  first fix from 30–60 s to a few seconds. The phone has Wi-Fi at home, and that cached
-  assistance stays useful for a few hours, so going online before leaving makes
-  acquisition at the track quick. We read `GPS_PROVIDER` directly and never the fused
-  or network provider, so no Wi-Fi or cell positioning enters the data.
+- **The Note 10 has no SIM — that is this device's property, not the product's.**
+  Most riders will use their daily phone with a SIM, and since the phone rides in a
+  pocket rather than clamped to the bike, there is no reason to keep a sacrificial
+  handset for it. **Nothing may assume airplane mode**
+  ([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md) —
+  an earlier version of this note got generalised into a product constraint and drove a
+  map decision the wrong way).
+  No SIM does not affect accuracy — GNSS is receive-only and a fix is a fix. What a
+  network buys is A-GNSS: cached ephemeris that cuts time to first fix from 30–60 s to a
+  few seconds, measured at **7.8 s** here over Wi-Fi. On a phone with a SIM it is simply
+  always quick. We read `GPS_PROVIDER` directly and never the fused or network provider,
+  so no Wi-Fi or cell positioning enters the data either way.
   **Confirmed on 2026-10-28:** with a hotspot connected, first fix came in **7.8 s**.
 - **Night makes no difference.** GNSS is radio, not optical. Ionospheric delay is
   slightly lower at night and the phone runs cooler. Sky view is what matters.

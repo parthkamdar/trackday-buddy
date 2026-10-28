@@ -1,8 +1,13 @@
 # 0005 — OpenStreetMap geometry over the Google Maps SDK
 
-Date: 2026-10-29 · Status: accepted, **amended the same day** — see *Amendment: the
-backdrop is reopened* at the end. The decision below stands for the **data**; the
-**backdrop** no longer does.
+Date: 2026-10-29 · Status: **partly superseded** by
+[0006](0006-satellite-backdrop-with-an-offline-data-layer.md).
+
+The **data** decision below stands and is still binding: geometry, timing and sectors
+come from OSM and the rider's own laps, and never from a tile provider. The **backdrop**
+decision does not — 0006 reverses it, because this ADR's first argument rested on a
+premise that was never checked. Kept in full rather than rewritten, since how the
+reasoning failed is the useful part.
 
 ## Context
 

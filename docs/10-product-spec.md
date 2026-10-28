@@ -330,25 +330,26 @@ leaving a rider free to do as they like with their own files.
 
 #### Tiles and map libraries
 
-Not needed for v1: the outline is geometry, and drawing geometry needs no tile engine.
+**Google Maps SDK for Android, for the backdrop only**
+([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)). The
+mobile SDK is free and unlimited — the 10,000-loads-a-month free tier that replaced
+Google's old $200 credit applies to the web JavaScript API, not to the mobile SDK — and
+our own polylines over it cost nothing, because the trajectory is our own data. We need
+no Geocoding, Places or Directions API, which is where the money is. The cost is a
+billing account and a restricted API key: one-time setup, documented rather than
+discovered.
 
-**The Google Maps SDK was evaluated and declined — not on cost.** The mobile SDK is
-genuinely free and unlimited, and our own polylines over it would cost nothing.
-It was declined because Google's terms forbid offline and cached map content while the
-capture phone has no SIM and the track is 40 km away; because a billing account and an
-API key are required even at zero cost, against [derived rule 4](00-principles.md); and
-because what it would really add is satellite imagery, which matters less now that OSM
-turns out to have the geometry. Full reasoning, including what we give up, in
-[ADR 0005](decisions/0005-osm-geometry-over-google-maps.md).
+**The dependency is `:app` only.** `:core` and `:format` keep their zero-Android rule,
+the desktop harness draws the same geometry with no backdrop at all, and the map
+degrades to the width ribbon whenever a tile is unavailable.
 
-If a slippy background is ever wanted for context — the roads and buildings *around* a
-circuit — the free options are **osmdroid** (Apache 2.0, raster, simplest) or
-**MapLibre Native** (BSD-2, vector, better), with **OpenFreeMap** tiles, which require no
-key, set no view limit, allow commercial use and can be self-hosted. That is a
-convenience, not a dependency, and it stays out until something actually needs it.
+If a non-satellite background is ever wanted for context — roads and buildings *around*
+a circuit — **osmdroid** (Apache 2.0, raster) or **MapLibre Native** (BSD-2, vector) with
+**OpenFreeMap** tiles need no key at all. OpenFreeMap serves vector map data rather than
+imagery, so it answers the context question and not the asphalt one.
 
-The upshot is that the map works in a paddock with no signal, keeps §2.7 true, and a
-go-kart track renders exactly as well as MMRT.
+The upshot is that the map still works in a paddock with no signal, keeps §2.7 true, and
+a go-kart track renders exactly as well as MMRT.
 
 **The track must be drawn at its width, not as a hairline.** A centreline tells a rider
 nothing about whether they used the track; a surface with their line inside it does.
@@ -356,11 +357,16 @@ Width comes from an OSM `width` tag where there is one, else a per-track value, 
 **envelope of the rider's own laps** — measured rather than assumed, and arguably the
 more useful number, since it shows how much of the track they actually use.
 
-**The backdrop is a separate, optional layer and the map must work without it.** Timing
-never depends on a tile provider ([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md)).
-In increasing cost: the width ribbon above (free, offline), a user-supplied
-georeferenced image, or a satellite tile layer if the first two prove insufficient
-against a real session.
+**The map gets a satellite backdrop, and the data layer never depends on it**
+([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)). A rider
+wants their line on visible asphalt — edges, kerbs, somewhere to recognise — and a drawn
+ribbon gives edges without recognition. Google Maps SDK for Android supplies it at $0
+and unlimited, which no other satellite source matches.
+
+**No value a rider is shown may be computed from, or blocked by, a tile.** The map must
+render and stay useful with the backdrop off, failed or unreachable — rural Indian
+circuits have poor signal even with a SIM — degrading to the width ribbon, which is also
+what the desktop harness draws.
 
 **Honesty rules for drawing a trajectory.** Doc 13 puts the racing line in *low
 confidence*, and the map must not quietly promote it:
