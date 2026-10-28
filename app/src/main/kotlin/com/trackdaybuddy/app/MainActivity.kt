@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.lap.LapValidity
+import com.trackdaybuddy.core.lap.MicroSectors
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionSummarizer
 import com.trackdaybuddy.format.DeviceProfile
@@ -353,6 +354,25 @@ public class MainActivity : Activity() {
             val best = result.best
             appendLine("  ${result.cleanLaps.size} clean of ${result.laps.size}")
             best?.let { appendLine("  best %.3f s".format(it.durationSeconds)) }
+
+            // Where the time went, not just how much. This is the thing a rider can act
+            // on in the next session, and it is why the app exists rather than another
+            // lap timer.
+            MicroSectors.analyse(session, result)?.let { a ->
+                appendLine()
+                appendLine("  vs your lap ${a.referenceLapIndex}:")
+                for (split in a.splits.sortedBy { it.lapIndex }) {
+                    if (split.lapIndex == a.referenceLapIndex) continue
+                    val losses = a.worstLosses(split.lapIndex, limit = 1)
+                    val where = losses.firstOrNull()
+                        ?.let { "%+.2f s at %s".format(it.secondsLost, it.description) }
+                        ?: "nothing stands out"
+                    appendLine("   %2d  %+6.2f s  %s".format(
+                        split.lapIndex, split.totalSeconds - a.reference.totalSeconds, where,
+                    ))
+                }
+                appendLine("  theoretical best %.3f s".format(a.theoreticalBestSeconds))
+            }
         }
     }
 

@@ -91,6 +91,11 @@ public object LapDetector {
         }
 
         val candidates = mutableListOf<Crossing>()
+        // Distance along the ridden path at each usable fix. Kept rather than discarded
+        // because everything downstream that asks "where in the lap" — sectors, brake
+        // points, corner phases — must measure it the same way the crossings did, or the
+        // two quietly disagree about where the lap starts.
+        val cumulative = DoubleArray(fixes.size)
         var travelled = 0.0
         for (i in 0 until fixes.size - 1) {
             val a = fixes[i]
@@ -105,6 +110,7 @@ public object LapDetector {
                 )
             }
             travelled += segment
+            cumulative[i + 1] = travelled
         }
 
         // A fix that lands on the gate is found twice — once closing the segment before
@@ -119,7 +125,8 @@ public object LapDetector {
         }
 
         if (merged.size < 2) {
-            return LapSet(emptyList(), merged, travelled, "only ${merged.size} crossing(s) found")
+            return LapSet(emptyList(), merged, travelled, "only ${merged.size} crossing(s) found",
+                cumulativeDistanceM = cumulative.toList())
         }
         val candidatesDeduped = merged.toList()
 
@@ -156,6 +163,7 @@ public object LapDetector {
             } else {
                 ""
             },
+            cumulativeDistanceM = cumulative.toList(),
         )
     }
 
@@ -306,6 +314,8 @@ public data class LapSet(
     val crossings: List<Crossing>,
     val sessionDistanceM: Double,
     val note: String,
+    /** Distance along the path at each usable fix, same indexing as `session.usableFixes`. */
+    val cumulativeDistanceM: List<Double> = emptyList(),
 ) {
     /** Comparable laps: the right length, and fully observed. */
     public val cleanLaps: List<Lap>

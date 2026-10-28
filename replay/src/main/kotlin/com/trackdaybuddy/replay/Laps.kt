@@ -1,6 +1,8 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.lap.LapDetector
+import com.trackdaybuddy.core.lap.MicroSectors
+import com.trackdaybuddy.core.lap.SectorAnalysis
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
@@ -60,6 +62,7 @@ internal object Laps {
 
         val result = LapDetector.detect(session, startFinish)
         print(renderLaps(result, track))
+        MicroSectors.analyse(session, result)?.let { print(renderSectors(it)) }
         return if (result.laps.isEmpty()) 1 else 0
     }
 
@@ -134,6 +137,47 @@ internal object Laps {
                 appendLine("  spread     not enough clean laps yet")
             }
         }
+
+    /**
+     * Where the time went, not just how much.
+     *
+     * The lap table above already says a lap was 1.4 s off. This says which 80 metres of
+     * track those seconds were spent in, which is the only version a rider can act on.
+     */
+    private fun renderSectors(a: SectorAnalysis): String = buildString {
+        appendLine()
+        appendLine("WHERE THE TIME WENT")
+        appendLine(
+            "  %d slices of %.0f m over a %.0f m lap, against your own lap %d".format(
+                a.sliceCount, a.sliceLengthM, a.lapLengthM, a.referenceLapIndex,
+            ),
+        )
+        appendLine()
+        for (split in a.splits.sortedBy { it.lapIndex }) {
+            if (split.lapIndex == a.referenceLapIndex) {
+                appendLine("  lap %2d   %9s   reference".format(split.lapIndex, clock(split.totalSeconds)))
+                continue
+            }
+            val losses = a.worstLosses(split.lapIndex, limit = 2)
+            val where = if (losses.isEmpty()) {
+                "nothing stands out — the difference is spread thin, or inside the noise"
+            } else {
+                losses.joinToString("; ") { "%+.2f s at %s".format(it.secondsLost, it.description) }
+            }
+            appendLine(
+                "  lap %2d   %9s   %+6.3f   %s".format(
+                    split.lapIndex, clock(split.totalSeconds),
+                    split.totalSeconds - a.reference.totalSeconds, where,
+                ),
+            )
+        }
+        appendLine()
+        appendLine("  theoretical best   ${clock(a.theoreticalBestSeconds)}")
+        appendLine(
+            "  = your own best in every slice, put together. Not a lap anyone rode, and",
+        )
+        appendLine("    not someone else's target — it is what you have already each done once.")
+    }
 
     private fun clock(seconds: Double): String {
         val minutes = (seconds / 60).toInt()
