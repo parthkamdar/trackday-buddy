@@ -30,12 +30,12 @@ That is one decision in two halves, and the second half is the load-bearing one.
 
 **The backdrop.** A satellite tile layer, because the thing a rider values is their line
 on *visible asphalt* — track edges, kerbs, the pit entry, somewhere to recognise.
-A drawn ribbon gives edges; it does not give recognition. **Google Maps SDK for
-Android** is the provider: $0, unlimited, which no other satellite source matches.
-Satellite imagery with no provider account essentially does not exist — Esri, Bing and
-Mapbox all restrict it, and the genuinely open imagery is ~10 m per pixel, one pixel
-wider than a kart track. If you want asphalt, you take an account, and Google's costs
-nothing.
+A drawn ribbon gives edges; it does not give recognition. The provider is chosen in
+*Which provider* below: **Esri ArcGIS Location Platform** if its free tier really needs
+no payment method, else **Google Maps SDK for Android**, which is $0 and unlimited.
+Truly open imagery is ~10 m per pixel, one pixel wider than a kart track, so asphalt
+means somebody's account either way — the only question is whose, and whether it wants a
+card.
 
 **The data layer.** Track geometry, start/finish, sectors, lap timing, every metric and
 every export stay on OSM geometry and the rider's own laps. **No value a rider is shown
@@ -47,6 +47,37 @@ a map that still works.
 This split is why the answer changed without the architecture changing. Everything built
 so far — `core/map/TrackMap.kt`, `tdb map`, the `.tdbtrack` model — is the data layer and
 stands. The backdrop is a presentation choice layered on top, made once, at Phase 8.
+
+## Which provider
+
+Checked 2026-10-29. **Resolution is the binding constraint, not price.** A kart track is
+about 7 m wide, so the imagery has to be sub-metre to show an edge at all. Several free
+tiers advertise "satellite" and serve Sentinel-2-derived imagery at ~10 m per pixel,
+where one pixel is wider than the track — free, and useless for this.
+
+| Provider | Card to start | Satellite on free | Usable at 7 m? | Commercial use | Android |
+|---|---|---|---|---|---|
+| **Google Maps SDK** | **yes** | yes | **sub-metre** | allowed | native, best-in-class |
+| **Esri ArcGIS Location Platform** | **no** — a payment method is only needed to go *beyond* the free tier | yes, World Imagery basemap | **sub-metre** | check terms | ArcGIS Maps SDK for Kotlin |
+| Mapbox | card-free sign-up exists but with trial caps; the full 25k-MAU free tier wants a card | yes | sub-metre | allowed | native |
+| MapTiler | no | only "Satellite mediumres 2017" | **no**, ~10 m and nine years stale | **non-commercial only**, logo required | via MapLibre |
+| Stadia Maps | no | **none** — satellite starts at the Standard plan | — | **non-commercial only** | via MapLibre |
+| OpenFreeMap | no | **none** — vector map data only | — | allowed | via MapLibre |
+
+So the no-card options divide cleanly: the ones with genuinely free satellite do not have
+usable resolution, and the ones with usable resolution want a card. With one exception.
+
+**Try Esri ArcGIS Location Platform first.** It is the only candidate that plausibly
+gives sub-metre imagery with no payment method — Esri's own docs say a payment method is
+required to enable pay-as-you-go *beyond* the free tier, which implies the free tier
+itself needs none — and it has a first-party Kotlin SDK. Confirm at sign-up, since no
+source states it outright, and read the terms on what counts as commercial use.
+
+**Google is the fallback, and the card risk is smaller than it looks.** The Maps SDK SKU
+is $0 with an unlimited cap — there is no paid band to overrun. Runaway Google Maps bills
+come from Places, Geocoding and Directions, none of which this app ever calls. Restrict
+the key to *Maps SDK for Android* plus the package name and signing certificate, and
+there is nothing billable it can reach.
 
 ## Consequences
 

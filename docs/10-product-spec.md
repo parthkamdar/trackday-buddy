@@ -360,8 +360,10 @@ more useful number, since it shows how much of the track they actually use.
 **The map gets a satellite backdrop, and the data layer never depends on it**
 ([ADR 0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)). A rider
 wants their line on visible asphalt — edges, kerbs, somewhere to recognise — and a drawn
-ribbon gives edges without recognition. Google Maps SDK for Android supplies it at $0
-and unlimited, which no other satellite source matches.
+ribbon gives edges without recognition. The imagery must be **sub-metre**: a kart track
+is ~7 m wide, and several free tiers serve ~10 m-per-pixel imagery where one pixel is
+wider than the track. Esri ArcGIS Location Platform first if its free tier needs no
+payment method, else Google Maps SDK for Android at $0 and unlimited.
 
 **No value a rider is shown may be computed from, or blocked by, a tile.** The map must
 render and stay useful with the backdrop off, failed or unreachable — rural Indian
