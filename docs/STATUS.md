@@ -417,6 +417,39 @@ now reports worst-gap alongside jitter for exactly this reason.
 - The gyro's missing FIFO means a scheduling stall loses samples outright. The writer
   thread must never block, and this is a thing to watch in the phase-6 thermal work.
 
+## Phase 2 is blocked on a capture change, and it blocks Aruani too
+
+Found 2026-10-29 while scoping Phase 2. **We log carrier phase but not the two things
+needed to use it.**
+
+TDCP recovers velocity by differencing each satellite's carrier phase between epochs.
+The change in range to satellite *i* is `-e_i · Δr + cΔdt`, so solving for the motion
+`Δr` needs the **line-of-sight unit vector `e_i`** to every satellite, and a consistent
+**receiver clock**. We log `accumulatedDeltaRangeM` and `adrState` — the hard-won part —
+and neither of the two things that turn them into a velocity:
+
+| needed | Android source | logged? |
+|---|---|---|
+| satellite azimuth / elevation → LOS vectors | `GnssStatus` | **no** |
+| receiver clock (`timeNanos`, `fullBiasNanos`, `biasNanos`, drift) | `GnssClock` | **no** |
+
+Satellite geometry could alternatively come from broadcast ephemeris, which means
+decoding `GnssNavigationMessage` or downloading IGS products — both far more work than
+logging the azimuth and elevation the receiver already computes.
+
+**The consequence is about timing, not difficulty.** A session recorded without these is
+permanently unusable for TDCP: the information is not in the file and cannot be
+recovered. So if the Aruani session is captured on the current build, it will time laps
+and draw maps and be useless for Phase 2 — and Aruani is a two-hour round trip.
+
+So this is a **log format v2** before the next capture, adding a `GNSS_STATUS` record and
+the clock fields. Thermal headroom should ride along, since the only argument for
+deferring it was not opening the format for one field.
+
+Until then, Phase 2 can be *written* against synthetic observables but cannot be
+*validated* against anything, which is the opposite of how every other part of this
+project has been built.
+
 ## Next
 
 **Everything that can be built without track data has been built.** Phase 1 is written
