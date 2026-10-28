@@ -30,7 +30,13 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
 
 ## In flight
 
-Nothing. The tree is clean and everything committed builds.
+Nothing half-written. One thing **unverified**, which matters:
+
+- **The GNSS write path has never been exercised.** The only successful capture so far
+  was a bench test indoors, so it contains zero `GnssFix` and zero `GnssMeasurement`
+  records. The IMU path is proven at 500 Hz; the GNSS path is only proven as far as the
+  probe, which reads the same APIs but writes nothing to a log. A few minutes of static
+  capture outdoors closes this, and it needs no bike and no track.
 
 ### What the first `:app` build turned up
 
@@ -120,17 +126,20 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ## Next
 
-1. **Re-run the probe outdoors on the Note 10** with the current build. The stored
+1. **Outdoors with the Note 10, in one trip:** re-run the probe, then start a 2–3
+   minute capture standing still and stop it. The first fixes the profile; the second
+   proves GNSS records actually reach the log. Neither needs daylight.
+2. **Re-run the probe outdoors on the Note 10** with the current build. The stored
    profile was captured before `HIGH_SAMPLING_RATE_SENSORS` was declared, so its sensor
    table says 200 Hz when the truth is 500 Hz. The GNSS half is sound; the IMU half is
    not. Then run it on the Pixel 10 for a best-case reference. on the Note 10 and the Pixel 10, 30 s outdoors.
    *This is what makes the accuracy targets in [10](10-product-spec.md) real; they are
    provisional until it runs.* The answers that change plans: raw-measurement rate,
    L1+L5, valid carrier phase, gyro max rate, `SensorDirectChannel`.
-2. **Capture fixture #1 at Aruani Grid**, with RaceChrono running alongside. Pull it,
+3. **Capture fixture #1 at Aruani Grid**, with RaceChrono running alongside. Pull it,
    `tdb inspect` it, commit it under `tests/fixtures/` via LFS with expected results.
    This closes the Phase 0 gate.
-3. Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against
+4. Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against
    a hand-placed line — target ±0.1 s vs RaceChrono on the same ride.
 
 ## Blocked / needs a real ride
@@ -152,6 +161,17 @@ now reports worst-gap alongside jitter for exactly this reason.
 - compileSdk/targetSdk 36 while 37 exists; lint warns about both. Deliberate for now —
   a targetSdk bump changes runtime behaviour and deserves its own tested step, not a
   drive-by. The warnings are left visible rather than suppressed so they do not rot.
+
+## Field notes
+
+- **The Note 10 has no SIM.** This does not affect accuracy — GNSS is receive-only and
+  a fix is a fix. What a network buys is A-GNSS: cached ephemeris that cuts time to
+  first fix from 30–60 s to a few seconds. The phone has Wi-Fi at home, and that cached
+  assistance stays useful for a few hours, so going online before leaving makes
+  acquisition at the track quick. We read `GPS_PROVIDER` directly and never the fused
+  or network provider, so no Wi-Fi or cell positioning enters the data.
+- **Night makes no difference.** GNSS is radio, not optical. Ionospheric delay is
+  slightly lower at night and the phone runs cooler. Sky view is what matters.
 
 ## Toolchain on this machine (ubuntu)
 
