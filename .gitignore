@@ -22,3 +22,6 @@ data/
 notebooks/.ipynb_checkpoints/
 __pycache__/
 .venv/
+
+# Generated map renders. Reproducible from the session, so never committed.
+/maps/
