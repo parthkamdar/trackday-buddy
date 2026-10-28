@@ -29,14 +29,23 @@ and ODbL so it can be bundled. The hardest case, an Indian kart track nobody wou
 expect to be mapped, already is. The rider's own averaged laps remain the better and
 primary source once they exist (P6).
 
-**No satellite imagery.** It is the obvious thing to want and the one piece that is not
-free to ship: Esri, Bing and Mapbox all restrict offline copies and derivative use, and
-genuinely open imagery (Sentinel-2, Landsat) is ~10 m per pixel, where one pixel is
-wider than a kart track. A rider may point a track at their own georeferenced background
-image; we neither supply nor share one. **No tile library is needed for v1** either —
-an outline is geometry, and drawing geometry needs no tile engine. If a slippy
-background is ever wanted for context, osmdroid (Apache 2.0) or MapLibre Native (BSD-2)
-with OpenFreeMap tiles (no key, no view limit, self-hostable) are the free options.
+**No satellite imagery, and no Google Maps SDK** ([ADR 0005](decisions/0005-osm-geometry-over-google-maps.md)).
+The Google mobile SDK was checked properly and **is** free and unlimited — that part of
+the pitch is true, and cost is not why it was declined. It was declined because Google
+forbids offline and cached map content while the capture phone has no SIM and Aruani is
+40 km away; because billing must be enabled and an API key shipped even at zero cost,
+against derived rule 4; and because what it really adds is satellite imagery, which
+matters less now that OSM has the geometry. The honest cost of that choice is that a
+photograph is better than an outline for placing a line at a venue you have never
+ridden — a once-per-venue task, and one your own trajectory solves after a single
+session. Third-party imagery is not shippable regardless: Esri, Bing and Mapbox all
+restrict offline copies and derivative use, and open imagery (Sentinel-2, Landsat) is
+~10 m per pixel, where one pixel is wider than a kart track. A rider may point a track
+at their own georeferenced image; we neither supply nor share one.
+**No tile library is needed for v1** either — an outline is geometry. If a slippy
+background is ever wanted, osmdroid (Apache 2.0) or MapLibre Native (BSD-2) with
+OpenFreeMap tiles (no key, no view limit, self-hostable) keep the no-account property
+that the Google SDK cannot.
 
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
@@ -69,7 +78,9 @@ metadata this dataset is missing.
 - Background research — [01](01-how-they-work.md)–[05](05-rea-playbook.md)
 - ADRs [0001](decisions/0001-kotlin-core-over-python-analyser.md),
   [0002](decisions/0002-raw-log-format.md),
-  [0003](decisions/0003-live-lap-board.md)
+  [0003](decisions/0003-live-lap-board.md) *(superseded)*,
+  [0004](decisions/0004-no-live-ui-body-carried-phone.md),
+  [0005](decisions/0005-osm-geometry-over-google-maps.md)
 - Repo skeleton: Gradle 9.8.2 wrapper (sha256-pinned), version catalog, four modules
 - `:format` — tdblog container, writer, reader, device profile, session manifest
 - `:core` — WGS84/ENU geodesy, `Metric` (Known | Suppressed), session summariser

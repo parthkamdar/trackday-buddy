@@ -1,0 +1,87 @@
+# 0005 — OpenStreetMap geometry over the Google Maps SDK
+
+Date: 2026-10-29 · Status: accepted
+
+## Context
+
+[10 §2.6](../10-product-spec.md) makes a map view a v1 requirement: see the track, see
+your own trajectory on it, place the start/finish and sector markers by hand. The
+question was which map to build it on.
+
+**The Google Maps SDK for Android really is free, and unlimited.** This was checked
+rather than assumed, because it sounds too good and because Google restructured its
+pricing in March 2025. The `Maps SDK` SKU sits in the Essentials tier with an
+**unlimited** free cap and no price in any band. The 10,000-calls-per-month free tier
+that replaced the old $200 credit applies to *Dynamic Maps* — the web JavaScript API —
+not to the mobile SDK. Drawing our own polylines over it costs nothing either, because
+our trajectory is our own data. We need no Geocoding, Places or Directions API, which is
+where the money actually is.
+
+So cost is not the reason to decline, and any argument that leans on cost is wrong.
+
+## Decision
+
+**Track outlines come from OpenStreetMap geometry and the rider's own laps. No Google
+Maps SDK, and no tile library at all in v1.**
+
+Three reasons, in the order they matter.
+
+**1. The phone has no SIM, and the track is 40 km away.** Google's terms prohibit
+prefetching, caching or storing map content except for narrow temporary
+performance-caching, and the Map Tiles policy lists offline use as a non-permitted use.
+So a Google-backed map is blank exactly where it is needed: in the paddock at Aruani,
+deciding whether a start/finish line sits where it should. OSM geometry is a few hundred
+coordinates in a `.tdbtrack` file — it works with no network, forever, and it does not
+expire.
+
+**2. A billing account is required even at zero cost.** Google's own FAQ and the Maps
+SDK billing page both say billing must be enabled on the project and every request must
+carry an API key. That means a card on file against usage-based billing for a service
+that is free *today*, plus a key to manage, restrict and ship inside an APK, plus the
+same setup repeated by anyone else who ever builds this. It also sits badly against
+[derived rule 4](../00-principles.md) — no cloud, no account.
+
+**3. What Google would actually add is satellite imagery, and we need it less than
+expected.** Vector geometry is the part we need, and OSM has it: checked on 2026-10-29,
+Aruani Grid is `highway=raceway, sport=karting`, an 812 m closed loop of 65 nodes at 9 m
+median spacing. The hardest case we could have picked — an Indian kart track nobody
+would expect to be mapped — already is. For venues OSM lacks, the primary path is
+learn-from-a-ride anyway (P6), and a rider's own averaged laps describe the racing
+surface better than an overhead photograph does.
+
+## What we give up, honestly
+
+**Satellite imagery is genuinely better for a first visit.** An outline is an abstract
+line; a photograph shows kerbs, the pit entry, the painted start/finish, and a rider can
+point at it and say "there". Placing a line on a venue you have never ridden is the one
+task where Google would plainly win, and pretending otherwise would be dishonest.
+
+Two things reduce that to a small loss. The task happens once per venue. And after a
+single session the rider's own trajectory is drawn on the map, which shows exactly where
+they rode — better context than a photograph, because it is the actual racing line and
+not a satellite pass from three years ago.
+
+Where a rider wants a photographic backdrop anyway, §2.6 already allows a **local,
+user-supplied georeferenced image**. We render it; we never bundle or share it. That
+covers the gap without a billing account, an API key or a network dependency.
+
+## Revisit when
+
+- A venue we actually ride turns out to be missing from OSM **and** placing a
+  start/finish line from the rider's own trace proves hard in practice. Both conditions,
+  not either.
+- A slippy background for context is genuinely wanted. The free options are then
+  **osmdroid** (Apache 2.0, raster) or **MapLibre Native** (BSD-2, vector) with
+  **OpenFreeMap** tiles — no key, no view limit, self-hostable — which keeps the no-account
+  property that the Google SDK cannot.
+
+## Consequences
+
+- `:core` draws geometry. There is no map SDK dependency, on either side of the
+  `:core`/`:app` line, and `:app` keeps `:core` as its only dependency for longer.
+- A `.tdbtrack` stays self-contained and shareable over WhatsApp with no key, no
+  attribution burden beyond OSM's ODbL, and no expiry.
+- The map works in airplane mode, which is how the phone will often be at a trackday.
+- An `import-osm` path is worth building: pull a venue's `highway=raceway` way and write
+  a `.tdbtrack` with its centreline filled in, so a track has an outline before it has
+  ever been ridden.

@@ -322,6 +322,16 @@ leaving a rider free to do as they like with their own files.
 #### Tiles and map libraries
 
 Not needed for v1: the outline is geometry, and drawing geometry needs no tile engine.
+
+**The Google Maps SDK was evaluated and declined — not on cost.** The mobile SDK is
+genuinely free and unlimited, and our own polylines over it would cost nothing.
+It was declined because Google's terms forbid offline and cached map content while the
+capture phone has no SIM and the track is 40 km away; because a billing account and an
+API key are required even at zero cost, against [derived rule 4](00-principles.md); and
+because what it would really add is satellite imagery, which matters less now that OSM
+turns out to have the geometry. Full reasoning, including what we give up, in
+[ADR 0005](decisions/0005-osm-geometry-over-google-maps.md).
+
 If a slippy background is ever wanted for context — the roads and buildings *around* a
 circuit — the free options are **osmdroid** (Apache 2.0, raster, simplest) or
 **MapLibre Native** (BSD-2, vector, better), with **OpenFreeMap** tiles, which require no
