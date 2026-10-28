@@ -17,6 +17,14 @@ left/right asymmetry, Group C loses peak deceleration, Group D is a stretch goal
 lap board and live mode are gone, and Phase 2 builds TDCP and the smoother where it
 used to build an ESKF.
 
+**A map view is a v1 requirement** ([10 §2.6](10-product-spec.md)), added 2026-10-29.
+Riders need to see the track, see their own trajectory on it, and place the start/finish
+and sector markers by hand — we refuse to infer a start/finish, so it has to be a human
+action, and until now there was nowhere to perform it. The map is drawn from the rider's
+own GNSS trace rather than map tiles: no provider, no API key, no network, no cost, and
+a kart track that appears in nobody's map data renders as well as MMRT. `tdb map` is the
+first version of it.
+
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
 Two road sessions on 2026-10-28 evening, Note 10, hotspot on throughout:
@@ -62,6 +70,13 @@ metadata this dataset is missing.
   unfiltered, so a number that looks wrong in `inspect` can be chased to its source.
   `tdb inspect` now reports a thermal-status histogram and warns when a session was
   recorded while throttling.
+- **`tdb map`** draws a session as SVG: trajectory coloured by speed, every fix shown as
+  a dot so the 1 Hz sampling is visible, and a track file's timing lines laid over it.
+  The geometry is in `:core` (`core/map/TrackMap.kt`) so the phone's map view and the
+  harness's SVG will agree — a map that disagrees with the timing is worse than no map,
+  because it looks authoritative. Tested: a gate runs across the direction of travel and
+  not along it, both axes draw at one scale, north is up, and a missing bearing is
+  reported rather than invented.
 - `:replay` — `tdb import-track`; `./tdb` wrapper that finds a JDK and rebuilds the
   CLI on demand, so neither a clean build nor an unconfigured shell breaks the
   documented commands
@@ -302,9 +317,11 @@ now reports worst-gap alongside jitter for exactly this reason.
 Before the weekend, in order of what breaks the trackday if skipped:
 
 1. **Confirm Aruani's start/finish line is where you think it is.** Still open, still
-   thirty seconds, and still the one error that produces plausible lap times measured
-   from the wrong place with nothing downstream to catch it.
-   `12.877388, 77.743318`.
+   the one error that produces plausible lap times measured from the wrong place with
+   nothing downstream to catch it. `12.877388, 77.743318`.
+   After the first Aruani session this stops being a question anyone has to remember to
+   ask: `./tdb map <session> --track tracks/aruani-grid.tdbtrack` draws the line over
+   the laps actually ridden, and a line in the wrong place becomes obvious at a glance.
 2. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
    TTFF. Two minutes, any open sky.
 

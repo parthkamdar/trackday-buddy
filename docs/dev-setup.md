@@ -150,6 +150,19 @@ Both dumps are raw: no smoothing, no filtering, no unit conversion.
 ./tdb imu   <name>.tdblog --every 10 > imu.csv # every 10th accel and gyro sample
 ```
 
+To *look* at a session rather than read it, draw it:
+
+```bash
+./tdb map <name>.tdblog --track tracks/aruani-grid.tdbtrack --out map.svg
+```
+
+The trajectory is coloured by speed, relative to that session, and every GNSS fix is
+drawn as a dot so the 1 Hz sampling is visible rather than hidden behind interpolation.
+A track file's timing lines are laid over it — red for the start/finish, amber for
+sectors and unclassified lines, dashed when the file carried no bearing. This is how you
+check that a start/finish line is where you think it is, which is not a question any
+table of numbers can answer.
+
 `imu` emits a magnitude column, which is the cheapest standing sanity check available:
 over a settled stretch the accelerometer magnitude must sit on local gravity (9.78 m/s²
 in Bangalore). If it does not, the units or the write path are wrong, and no filter

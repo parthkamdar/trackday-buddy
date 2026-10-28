@@ -222,8 +222,9 @@ Per P6, three paths, in priority order:
    centreline, start/finish, sectors, name, author, version. Shareable over WhatsApp,
    which is how this will actually spread in India. No backend required. RaceChrono
    `.rcz` shares import too — already built.
-3. **Map editor (tertiary).** Drop a finish line on a satellite map. For the case where
-   someone wants a track before they get there.
+3. **Map editor (tertiary).** Place a finish line by hand. For the case where someone
+   wants a track before they get there. See §2.6 — the map view this needs is a
+   first-class requirement in its own right, not an accessory to this third path.
 
 Bundled at launch: **MMRT (Chennai), Kari Motor Speedway (Coimbatore), CoASTT
 (Coimbatore)** from OpenStreetMap refined with real laps, plus **Aruani Grid** and
@@ -273,7 +274,58 @@ a 20-minute fixture gives us far more test signal per trip.
 absent.** Learn-from-a-ride is therefore not the convenient fallback — it is the primary
 path and must be excellent before anything is bundled.
 
-### 2.6 Data ownership
+### 2.6 The map view
+
+**Required, not optional.** Every mistake this project has made so far was invisible in
+a table of numbers and would have been obvious in a picture. A start/finish line in the
+wrong place produces entirely plausible lap times measured from the wrong spot, and
+nothing downstream can detect it — only a human looking at a map can. Confirming
+Aruani's imported line took three rounds of asking precisely because there was nothing
+to look at.
+
+The map must let a rider:
+
+- **See the track**, as an outline they recognise.
+- **See their own trajectory on it**, lap by lap, coloured by speed.
+- **Place and move the start/finish line**, by hand, because we refuse to infer it
+  (§2.5, and `TrackDefinition.startFinish` is null until a human says otherwise).
+- **Place sector markers.** Until curvature-based segmentation lands, sectors are
+  **equal splits of the learned lap length** — `lapLength / n` — which is honest,
+  predictable, and adjustable by dragging.
+
+**The map is drawn from the rider's own GNSS trace, not from map tiles.** No tile
+provider, no API key, no network, no account, no cost, and it works in a paddock with no
+signal. A lap's path *is* the track outline. This matters beyond convenience: it keeps
+§2.6 true, and it means a go-kart track that appears in no map provider's data renders
+exactly as well as MMRT.
+
+**Honesty rules for drawing a trajectory.** Doc 13 puts the racing line in *low
+confidence*, and the map must not quietly promote it:
+
+- **Every fix is drawn as a point.** At 1 Hz and 100 km/h, consecutive fixes are ~28 m
+  apart. The line between them is interpolation, and the dots make the real sampling
+  rate visible instead of implying a smooth path we never observed.
+- **Speed colour is relative to the session**, never an absolute scale, so a slow
+  session does not render as a failure.
+- A single lap's line is not trustworthy to better than several metres and must never be
+  presented as if it were. **Lap-to-lap *scatter* is the honest view**, and it is what
+  Group D reports.
+
+The *map* can still be good while a *single lap* is not: averaging 25 laps cancels the
+correlated part of the error, which is why the learned centreline converges within one
+kart-track session even though no individual lap would.
+
+Already built, in the replay harness, which is where it is cheapest to get right:
+
+```bash
+./tdb map <session>.tdblog --track tracks/aruani-grid.tdbtrack --out map.svg
+```
+
+The geometry lives in `:core` (`core/map/TrackMap.kt`) so the phone's map view and the
+desktop SVG agree about where things are. A map that disagrees with the timing is worse
+than no map, because it looks authoritative.
+
+### 2.7 Data ownership
 
 On-device only. No account, no cloud, no telemetry-about-telemetry. Export a session as
 CSV and VBO so the rider can open it in Racelogic Circuit Tools or anything else — the
@@ -292,9 +344,15 @@ phone in pocket      screen off            tap stop                progress
 tap START            nothing to see        "3 things to work       across
 (preflight green)    nothing to hear       on next session"        trackdays
                                            → session card
+                                           → map: your laps
                                            → corner detail
    ~15 s             20 min                 whenever               occasional
 ```
+
+**First visit to a new venue** inserts one step, once: ride a few laps, open the map,
+drag the start/finish line onto the real one, confirm. Everything afterwards — including
+every past session recorded at that venue — re-times against it, because the raw log is
+kept and all derived values are reproducible from it (derived rule 1).
 
 ### 3.2 Design rules
 
@@ -330,9 +388,12 @@ reading between sessions; they are not, and a slower, better analysis is the rig
 2. Lap and sector times meeting their accuracy targets, validated against RaceChrono on
    the same session.
 3. Groups A–C shipping with uncertainty and suppression. Group D if it validates.
-4. Debrief Layers 1–3 (Layer 4 may slip to v1.1).
-5. Progress view for best lap and consistency.
-6. CSV + VBO export.
-7. All non-functional requirements met and measured on a real trackday.
+4. **The map view (§2.6)**: track outline from the rider's own laps, trajectory drawn
+   on it with every fix visible, start/finish placed and moved by hand, sector markers
+   placed and dragged.
+5. Debrief Layers 1–3 (Layer 4 may slip to v1.1).
+6. Progress view for best lap and consistency.
+7. CSV + VBO export.
+8. All non-functional requirements met and measured on a real trackday.
 
 Nothing else. If something is not on this list, it is v1.1.

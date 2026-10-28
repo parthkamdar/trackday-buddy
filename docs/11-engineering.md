@@ -51,7 +51,7 @@ with a test before it counts.
 
 | Module | Type | Contains |
 |---|---|---|
-| `:core` | Kotlin/JVM library, no Android deps | ENU geodesy, TDCP velocity, trajectory filter + RTS smoother, track model and map building, lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking |
+| `:core` | Kotlin/JVM library, no Android deps | ENU geodesy, TDCP velocity, trajectory filter + RTS smoother, track model and map building, map-view geometry (projection and timing-line placement, shared by the phone's canvas and the harness's SVG), lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking |
 | `:format` | Kotlin/JVM | the raw log schema (protobuf), reader/writer, `.tdbtrack` JSON, CSV and VBO export |
 | `:replay` | Kotlin/JVM CLI | runs `:core` over a recorded session, prints metrics, writes plots, used by tests and by us |
 | `:app` | Android | sensor capture service, UI (Compose), Room catalogue, calls `:core` for the debrief |
@@ -244,7 +244,7 @@ Each phase ends with something testable and a committed fixture.
 | **5** | Debrief ranking → Layer 1 and 2 | findings are stable across re-runs and across adjacent sessions |
 | **6** | Capture service hardened: thermal, battery, integrity, crash safety | non-functional requirements measured over a full four-hour trackday |
 | **7** | Track management: learn-from-a-ride, `.tdbtrack` import/export, five bundled tracks | a kart loop we have never seen is learned in 3 laps, with a sane auto-derived trap width and sectors |
-| **8** | UI: debrief Layers 1–3, progress view, CSV + VBO export | v1 definition of done |
+| **8** | UI: debrief Layers 1–3, **the map view ([10 §2.6](10-product-spec.md))**, progress view, CSV + VBO export | v1 definition of done; a start/finish line can be dragged onto a learned outline and every past session at that venue re-times against it |
 | **9** | Group D line scatter, if it validates at all | corner line scatter reproducible across sessions, else dropped to v1.1 |
 
 Phases 1–5 are desktop work against recorded data. The phone is only needed to capture
