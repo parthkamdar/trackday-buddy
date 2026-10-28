@@ -17,7 +17,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.trackdaybuddy.core.session.SessionSummarizer
 import com.trackdaybuddy.format.DeviceProfile
+import com.trackdaybuddy.format.LogReader
 import java.io.File
 
 /**
@@ -32,6 +34,7 @@ public class MainActivity : Activity() {
 
     private lateinit var output: TextView
     private lateinit var mountField: EditText
+    private var lastPreflightWarningMs = 0L
     private lateinit var probeButton: Button
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
@@ -85,7 +88,9 @@ public class MainActivity : Activity() {
         root.addView(probeButton)
         root.addView(startButton)
         root.addView(stopButton)
+        root.addView(button("Pre-flight check") { preflight() })
         root.addView(button("List recorded sessions") { listSessions() })
+        root.addView(button("Check last session") { checkLastSession() })
 
         output = TextView(this).apply {
             setTextColor(Color.GREEN)
@@ -194,6 +199,17 @@ public class MainActivity : Activity() {
             return
         }
 
+        val report = preflight()
+        if (!report.isGo) {
+            // Not a refusal: a rider who wants the session anyway gets it, with the
+            // warning on record. But they are told before, not after.
+            log("Pre-flight found problems. Tap Start again within 10 s to record anyway.")
+            if (System.currentTimeMillis() - lastPreflightWarningMs > PREFLIGHT_OVERRIDE_MS) {
+                lastPreflightWarningMs = System.currentTimeMillis()
+                return
+            }
+        }
+
         val mount = mountField.text.toString().trim()
         if (mount.isEmpty()) {
             log("Say how the phone is mounted first — without it the session cannot be compared with any other.")
@@ -221,6 +237,74 @@ public class MainActivity : Activity() {
         stopButton.isEnabled = false
         log("\nStopped.")
         listSessions()
+    }
+
+    private fun sessionsDir() = File(getExternalFilesDir(null), "sessions")
+
+    /**
+     * What would stop this session recording, said before it matters.
+     *
+     * Run from the button, and again automatically when arming. The twenty minutes you
+     * lose to a full disk or a flat battery are not recoverable, and nothing about the
+     * phone's outside tells you either is coming.
+     */
+    private fun preflight(): PreflightCheck.Report {
+        val report = PreflightCheck.run(this, sessionsDir(), hasLocationPermission())
+        log("\nPRE-FLIGHT")
+        log(report.render())
+        return report
+    }
+
+    /**
+     * Summarise the most recent session on the phone.
+     *
+     * The question in the paddock is "did that just record properly", and the answer has
+     * to arrive without a laptop. Runs the same `:core` summariser the desktop harness
+     * runs, so the two cannot disagree.
+     */
+    private fun checkLastSession() {
+        val latest = sessionsDir().listFiles()
+            ?.filter { it.isFile && it.length() > 0 }
+            ?.maxByOrNull { it.lastModified() }
+        if (latest == null) {
+            log("\nNo sessions recorded yet.")
+            return
+        }
+        log("\nChecking ${latest.name} (${latest.length() / 1_048_576} MB)...")
+        Thread {
+            val text = runCatching { summarise(latest) }
+                .getOrElse { "could not read it: ${it.message}" }
+            runOnUiThread { log(text) }
+        }.start()
+    }
+
+    private fun summarise(file: File): String {
+        val summary = LogReader.open(file).use { reader ->
+            val s = SessionSummarizer()
+            reader.records().forEach(s::accept)
+            s.summarize(reader.truncated)
+        }
+        return buildString {
+            val i = summary.integrity
+            appendLine(if (i.isClean) "  CLEAN — ${i.totalRecords} records" else "  NOT CLEAN")
+            if (i.truncated) appendLine("  truncated: capture was interrupted")
+            if (i.captureErrors.isNotEmpty()) {
+                for (e in i.captureErrors) appendLine("  ERROR ${e.kind}: ${e.count}")
+            }
+            appendLine("  %.1f minutes".format(summary.durationSeconds / 60))
+            for (c in summary.channels) {
+                appendLine("  %-12s %7d  %6.1f Hz".format(c.channel, c.count, c.medianRateHz))
+            }
+            val g = summary.gnss
+            appendLine("  fixes ${g.fixCount}, raw ${g.measurementCount}, max sats ${g.maxSatellitesUsed}")
+            val r = summary.rawProcessing
+            appendLine(if (r.isReady) "  raw GNSS: READY for later processing" else "  raw GNSS: missing ${r.missing.joinToString(", ")}")
+            summary.minThermalHeadroom?.let {
+                appendLine("  thermal headroom fell to %.2f".format(it))
+            }
+            val worstThermal = summary.thermalStatusCounts.keys.maxOrNull() ?: 0
+            if (worstThermal >= 2) appendLine("  THROTTLED during this session — rates above are not the hardware's best")
+        }
     }
 
     private fun listSessions() {
@@ -285,6 +369,9 @@ public class MainActivity : Activity() {
 
         /** A cold GNSS start outdoors can take a minute. Give it two. */
         const val PROBE_FIX_TIMEOUT_SECONDS = 120
+
+        /** How long a pre-flight warning stays overridable by tapping Start again. */
+        const val PREFLIGHT_OVERRIDE_MS = 10_000L
 
         const val PREFS = "trackday-buddy"
         const val PREF_MOUNT = "mountNote"
