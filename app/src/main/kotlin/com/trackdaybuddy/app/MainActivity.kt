@@ -17,9 +17,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.trackdaybuddy.core.lap.LapDetector
+import com.trackdaybuddy.core.lap.LapValidity
+import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionSummarizer
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogReader
+import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
 
 /**
@@ -91,6 +95,7 @@ public class MainActivity : Activity() {
         root.addView(button("Pre-flight check") { preflight() })
         root.addView(button("List recorded sessions") { listSessions() })
         root.addView(button("Check last session") { checkLastSession() })
+        root.addView(button("Lap times for last session") { lapsForLastSession() })
 
         output = TextView(this).apply {
             setTextColor(Color.GREEN)
@@ -278,6 +283,90 @@ public class MainActivity : Activity() {
         }.start()
     }
 
+    /**
+     * Lap times for the most recent session, computed on the phone.
+     *
+     * The same `:core` detector the harness runs, against the track files bundled with
+     * the app. Which track is chosen by proximity to the session's own first fix — not
+     * by asking, because between runs a rider has gloves on and better things to do.
+     */
+    private fun lapsForLastSession() {
+        val latest = sessionsDir().listFiles()
+            ?.filter { it.isFile && it.length() > 0 }
+            ?.maxByOrNull { it.lastModified() }
+        if (latest == null) {
+            log("\nNo sessions recorded yet.")
+            return
+        }
+        log("\nTiming ${latest.name}...")
+        Thread {
+            val text = runCatching { timeLaps(latest) }
+                .getOrElse { "could not time it: ${it.message}" }
+            runOnUiThread { log(text) }
+        }.start()
+    }
+
+    private fun timeLaps(file: File): String {
+        val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
+        val first = session.usableFixes.firstOrNull()
+            ?: return "  no usable GNSS fixes — nothing to time"
+
+        val track = bundledTracks()
+            .filter { it.startFinish != null }
+            .minByOrNull { t ->
+                val sf = t.startFinish!!
+                val dLat = (sf.centerLatDeg - first.geo.latDeg) * 111_320
+                val dLon = (sf.centerLonDeg - first.geo.lonDeg) * 111_320 *
+                    kotlin.math.cos(Math.toRadians(first.geo.latDeg))
+                dLat * dLat + dLon * dLon
+            }
+            ?: return "  no bundled track has a start/finish line"
+
+        // Proximity picks the nearest, which is wrong if you are nowhere near any of
+        // them — so say which was chosen and how far away it was, rather than quietly
+        // timing a session against a circuit in another city.
+        val sf = track.startFinish!!
+        val dLat = (sf.centerLatDeg - first.geo.latDeg) * 111_320
+        val dLon = (sf.centerLonDeg - first.geo.lonDeg) * 111_320 *
+            kotlin.math.cos(Math.toRadians(first.geo.latDeg))
+        val distanceKm = kotlin.math.sqrt(dLat * dLat + dLon * dLon) / 1000
+
+        return buildString {
+            appendLine("  track: ${track.name} (%.1f km from your first fix)".format(distanceKm))
+            if (distanceKm > NEAREST_TRACK_WARN_KM) {
+                appendLine("  That is a long way off — this session is probably not at that track.")
+            }
+            val result = LapDetector.detect(session, sf)
+            if (result.laps.isEmpty()) {
+                appendLine("  no laps: ${result.note.ifBlank { "never crossed the line" }}")
+                appendLine("  %.2f km ridden".format(result.sessionDistanceM / 1000))
+                return@buildString
+            }
+            for (lap in result.laps) {
+                val flag = when {
+                    lap.validity != LapValidity.CLEAN -> "  <- ${lap.validity.riderFacing}"
+                    lap.spansGap -> "  <- GPS dropped out"
+                    else -> ""
+                }
+                appendLine("  %2d  %8.3f s%s".format(lap.index, lap.durationSeconds, flag))
+            }
+            val best = result.best
+            appendLine("  ${result.cleanLaps.size} clean of ${result.laps.size}")
+            best?.let { appendLine("  best %.3f s".format(it.durationSeconds)) }
+        }
+    }
+
+    private fun bundledTracks(): List<TrackDefinition> =
+        runCatching {
+            assets.list("tracks").orEmpty().mapNotNull { name ->
+                runCatching {
+                    TrackDefinition.fromJson(
+                        assets.open("tracks/$name").bufferedReader().use { it.readText() },
+                    )
+                }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+
     private fun summarise(file: File): String {
         val summary = LogReader.open(file).use { reader ->
             val s = SessionSummarizer()
@@ -369,6 +458,9 @@ public class MainActivity : Activity() {
 
         /** A cold GNSS start outdoors can take a minute. Give it two. */
         const val PROBE_FIX_TIMEOUT_SECONDS = 120
+
+        /** Beyond this, the nearest bundled track is probably not where you rode. */
+        const val NEAREST_TRACK_WARN_KM = 5.0
 
         /** How long a pre-flight warning stays overridable by tapping Start again. */
         const val PREFLIGHT_OVERRIDE_MS = 10_000L
