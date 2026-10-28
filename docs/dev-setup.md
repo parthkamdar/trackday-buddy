@@ -93,7 +93,25 @@ git lfs install && git lfs pull
 ```
 
 Part of the start-of-session ritual. Forgetting it produces confusing test failures,
-because fixtures come down as pointer files rather than session logs.
+because fixtures come down as pointer files rather than session logs. The fixture tests
+detect that case and skip with an explanatory message rather than failing obscurely, but
+a skipped accuracy test is still a test that is not protecting anything.
+
+**`git-lfs` is a separate binary from `git` and is not installed by default.** On this
+Ubuntu machine it was installed without sudo, the same way as the JDK — download the
+release tarball, check it against the project's signed `sha256sums.asc`, and drop the
+binary into `~/.local/bin`, which is already on `PATH`:
+
+```bash
+curl -sSL -O https://github.com/git-lfs/git-lfs/releases/download/v3.7.0/git-lfs-linux-amd64-v3.7.0.tar.gz
+tar -xzf git-lfs-linux-amd64-v3.7.0.tar.gz
+install -m 755 git-lfs-3.7.0/git-lfs ~/.local/bin/git-lfs
+git lfs install
+```
+
+On macOS, `brew install git-lfs`. Either way, run `git lfs install` inside the clone
+afterwards — without it, `.gitattributes` promises LFS storage that nothing is there to
+provide, and large sessions get committed into git history as plain blobs.
 
 ---
 

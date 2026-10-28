@@ -67,6 +67,17 @@ metadata this dataset is missing.
   documented commands
 - `:app` — capability probe, capture service, throwaway capture activity; **builds**,
   debug APK 3.7 MB, lint clean
+- **Fixtures.** Both road sessions and the device profile are committed under
+  `tests/fixtures/sessions/` via LFS, with a test that pins the summariser against the
+  21.7-minute one — record counts, channel rates, fix and epoch counts, dual-frequency,
+  ADR, and the thermal histogram. Until now every test ran on synthetic records, which
+  can only ever prove the plumbing, because we wrote them.
+  **`git-lfs` was not installed on this machine**, while `.gitattributes` has promised
+  LFS storage for `tests/fixtures/**/*.tdblog` since Phase 0 — so the first fixture
+  commit would have gone into git history as a 34 MB blob, silently and permanently.
+  Installed to `~/.local/bin` without sudo, the same way as the JDK; see
+  [dev-setup.md](dev-setup.md). The fixture tests now skip with an explanatory message
+  when they find a pointer instead of a session, rather than failing as a decoder bug.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
 - 34 tests + lint, green from a cold build with caches disabled
@@ -290,32 +301,35 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 Before the weekend, in order of what breaks the trackday if skipped:
 
-1. **Log thermal headroom, not just status** (log format v2). Four hours in the sun is
-   the one failure mode we have no data on and cannot recover after the fact. Status 0
-   tells us nothing until it is already too late.
-2. **Commit a fixture.** The 21.7-minute road session is the first real multi-channel
-   recording this project has. It belongs under `tests/fixtures/` via LFS with its
-   expected `tdb inspect` output, so every later change is checked against real data
-   instead of synthetic.
-3. **One short ride with the phone in the suit's breast pocket**, which is where it will
-   actually be. Twenty minutes is plenty, and it closes the last unknown about carriage:
-   a chest pocket inside leathers should be steadier than the thigh bag's 1.09°/s, but
-   nothing has measured it. It does not change any high-confidence metric — those are
-   all GNSS — so this is useful, not blocking.
-4. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
+1. **Confirm Aruani's start/finish line is where you think it is.** Still open, still
+   thirty seconds, and still the one error that produces plausible lap times measured
+   from the wrong place with nothing downstream to catch it.
+   `12.877388, 77.743318`.
+2. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
    TTFF. Two minutes, any open sky.
 
-Then, at the track:
+At the track, two things that cost nothing and decide a lot:
 
-5. **Capture fixture #2 at Aruani Grid**, with RaceChrono running alongside, and the
-   track ridden start to finish. Pull it, `tdb inspect` it, commit it. This is what
-   makes the accuracy gates in [11 §5](11-engineering.md) real.
-6. **Run the probe on the Pixel 10** for a best-case reference, now that the probe's
-   numbers can be trusted to compare.
+3. **Run RaceChrono alongside, on the same session.** It is the competitive baseline in
+   [11 §5](11-engineering.md) and the only external check on lap timing we have. Without
+   a simultaneous recording there is nothing to validate against, and the trip cannot be
+   repeated cheaply.
+4. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
+   commit it. This is what makes the accuracy gates real.
 
-Then Phase 1: ingest, timestamp alignment, ENU session frame, lap detection against a
-hand-placed line — target ±0.1 s vs RaceChrono on the same ride. Phase 1 should also
-give the probe a replayable fixture, since three of its bugs so far were silent.
+Then Phase 1 — ingest, timestamp alignment, ENU session frame, GNSS quality selection —
+which is desktop work against the road sessions and needs no track data. Lap detection
+is written in Phase 1 but cannot be *validated* until Aruani, because a road ride has no
+laps. Phase 1 should also give the probe a replayable fixture, since three of its bugs
+so far were silent.
+
+**Thermal headroom logging is deprioritised** (was item 1). A track session is 20–30
+minutes, after which the suit comes open and the phone comes out and can charge in the
+gap. The 21.7-minute road session held status 0 throughout, which is a session length.
+The exposure is a hot daytime session inside leather rather than a cool night ride, and
+the mitigation is that `tdb inspect` now reports the thermal histogram, so if it does
+throttle we find out from the data afterwards. Worth doing eventually; not worth doing
+before a format is otherwise settled.
 
 ## Blocked / needs a real ride
 
