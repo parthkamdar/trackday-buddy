@@ -1,6 +1,6 @@
 # trackday-buddy
 
-An Android app that turns a phone strapped to a motorcycle into honest trackday
+An Android app that turns a phone in your pocket into honest trackday
 coaching for beginner and intermediate riders.
 
 **Read [docs/STATUS.md](docs/STATUS.md) first.** It says where the work is right now.
@@ -41,12 +41,12 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md
 ## Architecture
 
 ```
-:core    pure Kotlin/JVM, ZERO Android deps — geo, ESKF+smoother, track, laps,
+:core    pure Kotlin/JVM, ZERO Android deps — geo, TDCP+smoother, track, laps,
          corners, metrics, debrief.  One implementation of the maths.
 :format  raw log schema (protobuf), .tdbtrack JSON, CSV/VBO export
 :replay  JVM CLI — runs :core over recorded sessions. Phases 1-5 are developed here,
          not on a phone.
-:app     Android — capture service, Compose UI, TTS. Calls :core.
+:app     Android — capture service, Compose UI, debrief. Calls :core.
 ```
 
 `:core` and `:format` must never gain an Android dependency; CI enforces it.

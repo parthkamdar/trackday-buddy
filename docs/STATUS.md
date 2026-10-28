@@ -11,7 +11,11 @@ the rider looks afterwards. The IMU therefore measures the rider's torso, never 
 motorcycle, which kills lean angle and everything else needing bike attitude. What we can
 and cannot measure is now settled in [13](13-metrics-feasibility.md), measured rather than
 assumed. In exchange, processing offline means we can run the session backwards as well as
-forwards, which no live app can do.
+forwards, which no live app can do. [10](10-product-spec.md), [11](11-engineering.md) and
+[00](00-principles.md) are revised to match: Group B is now corner speed and its
+left/right asymmetry, Group C loses peak deceleration, Group D is a stretch goal, the
+lap board and live mode are gone, and Phase 2 builds TDCP and the smoother where it
+used to build an ESKF.
 
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
@@ -109,8 +113,9 @@ for exactly this.
 
 Sample 0 of the 22:20 session reads **17.96 rad/s** — 1,029 °/s, and *above the
 sensor's own ±17.45 rad/s range*. A registration transient, not a reading. Everything
-after it is sane. **The ESKF must discard leading IMU samples**, or initial attitude
-starts with a 1,000 °/s kick.
+after it is sane. **Any consumer of the IMU must discard leading samples.** Less
+consequential than it was now that no attitude filter runs on this data, but it is a
+property of the capture and it will bite whatever reads it next.
 
 ### 4. Vibration sits at 5–20 Hz, with almost nothing above 50 Hz
 
@@ -269,13 +274,15 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ### What this means for the accuracy targets
 
-- **Lean angle ±1.5° looks achievable.** 500 Hz gyro is at the top of what doc 03
-  assumed, not the bottom. This was the most at-risk target.
-- **TDCP velocity is worth building**, since ADR is actually available — doc 03 §2
-  treated that as unlikely on a phone.
+- **TDCP velocity is now the whole ballgame**, not a nice-to-have. ADR is available,
+  which doc 03 §2 treated as unlikely on a phone. With no IMU attitude, carrier-phase
+  velocity plus a backward smoother is the only thing standing between one 1 Hz fix and
+  the next, and every Group A and B target depends on it.
 - **L5 matters at Aruani Grid**, where fences and buildings are close.
-- **GNSS at 1 Hz confirms the thesis**: all the dynamics between fixes come from the
-  IMU, which is the whole reason for the ESKF.
+- **The 500 Hz IMU is now largely surplus.** It was the case for the ESKF; with the
+  phone in a pocket it cannot be used for attitude or position. Keep logging it — it is
+  cheap, it is raw, and braking-onset detection still uses it — but nothing load-bearing
+  rests on it any more.
 - The gyro's missing FIFO means a scheduling stall loses samples outright. The writer
   thread must never block, and this is a thing to watch in the phase-6 thermal work.
 
@@ -319,10 +326,6 @@ give the probe a replayable fixture, since three of its bugs so far were silent.
 
 ## Open questions
 
-- **[10-product-spec.md](10-product-spec.md) is now partly wrong** and should be revised
-  against [13](13-metrics-feasibility.md): its metric group B is lean angle to ±1.5°, and
-  §2.2 is a live lap board. Both are gone. Not urgent, but it is the spec, so it should
-  not be left stating things that are no longer true.
 - Note 10 vs Pixel 10 as primary. The probe plus fixture #2 decide it on evidence.
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?

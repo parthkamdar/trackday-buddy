@@ -1,103 +1,151 @@
 # 10 — Product spec (v1)
 
 Subordinate to [00-principles.md](00-principles.md).
+Metric feasibility is settled in [13-metrics-feasibility.md](13-metrics-feasibility.md)
+against measured data; where this document and doc 13 disagree, doc 13 wins.
+
+Revised 2026-10-28 after [ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md).
 
 ---
 
 ## What this is
 
-A rider on their 5th trackday at MMRT straps their phone to the bike, taps one button,
-rides a 20-minute session, comes into the paddock, and 10 seconds later reads three
-sentences that tell them what to do differently next session.
+A rider on their 5th trackday puts their phone in the inside breast pocket of their
+suit, taps one button, rides a 20-minute session, comes in, and taps stop. Later — in
+the paddock, that evening, whenever they choose — they read three sentences that tell
+them what to do differently next time.
 
 That is the product. Everything below serves it.
+
+**The phone is never mounted on the motorcycle.** Mounts are not allowed at most Indian
+trackdays. This is a constraint, not a preference, and it decides most of what follows:
+the IMU measures the rider's torso, its orientation relative to the bike is unknown and
+changing, and therefore **nothing that requires motorcycle attitude can be computed at
+all**. There is no live UI either — nothing to look at, nothing to hear.
+
+What we get in return is that the session is processed **offline, in both directions**.
+A live app can only filter forwards. We run a smoother over the whole recording, so
+every point benefits from what came after it. That is the accuracy advantage, and it
+exists precisely because we gave up being live.
 
 ## The one-line test for any feature
 
 > Does this change what the rider does in the next session?
 
 If no, it doesn't ship in v1. Lap times pass. A g-g diagram, for this audience, does
-not — yet.
+not — and now cannot anyway.
 
 ---
 
 ## 1. The metric set
 
-Ruthlessly narrow, per P4. Four groups. Each metric below has an accuracy target and a
-suppression rule; the tests that enforce them live in
-[11-engineering.md](11-engineering.md).
+Ruthlessly narrow, per P4, and narrower than it used to be. Everything here is
+GNSS-derived, because GNSS is the only channel that does not care how the phone is
+carried.
+
+**All targets below are provisional** until validated against RaceChrono on the same
+session at Aruani Grid. The only accuracy data we have is from an urban night ride,
+which is close to the worst case for multipath; a kart track with open sky should be
+better. Targets marked **(TDCP)** depend on carrier-phase velocity working on the Note
+10 — the hardware supports it ([STATUS](STATUS.md)), the processing is not written yet.
+Without TDCP, read the fallback figure instead.
 
 ### Group A — Timing (the foundation)
 
 | Metric | Definition | Target | Suppressed when |
 |---|---|---|---|
-| Lap time | crossing-to-crossing of the start/finish line, solved on the fused continuous state | ±0.03 s absolute, ±0.015 s lap-to-lap | fix quality poor through the line |
+| Lap time | crossing-to-crossing of the start/finish line, interpolated by integrating velocity between the 1 Hz fixes either side | ±0.05 s absolute, ±0.02 s lap-to-lap | fix quality poor through the line |
 | Lap validity | `clean` / `out-lap` / `in-lap` / `traffic` / `off-track` / `incomplete` | — | never — always shown, with reason |
-| Sector times | 3–6 auto-generated sectors from track curvature | ±0.02 s | per-sector, on signal quality |
-| Micro-sector delta | 10 m slices, `t_lap(s) − t_best(s)` | ±0.015 s per slice | per-slice |
+| Sector times | 3–6 sectors from track curvature | ±0.05 s | per-sector, on signal quality |
+| Micro-sector delta | 10 m slices, `t_lap(s) − t_best(s)` | ±0.03 s per slice | per-slice |
 | Theoretical best | sum of best micro-sectors | — | if < 3 clean laps |
 | Consistency | σ of lap time; σ of each sector | — | if < 5 clean laps |
 
-**Why consistency sits in the core group:** for a beginner, repeatability *is* the skill.
-A rider who runs 2:18, 2:24, 2:17, 2:29 does not have a 2:17 pace — they have a problem.
-Most apps bury this. We lead with it.
+Absolute position accuracy is poor — the receiver reports its horizontal accuracy as a
+coarse bucket, 8–24 m while moving. Lap timing survives that for two reasons. The error
+is strongly correlated lap to lap, since it is the same satellites and the same
+geometry, so *comparing* laps is far better than any single fix. And the line crossing
+is solved by integrating the velocity between the two fixes that straddle it, where
+velocity is the channel we trust.
 
-### Group B — Lean (the thing riders care about, done honestly)
+**Why consistency sits in the core group:** for a beginner, repeatability *is* the
+skill. A rider who runs 2:18, 2:24, 2:17, 2:29 does not have a 2:17 pace — they have a
+problem. Most apps bury this. We lead with it.
+
+### Group B — Corner speed (the headline, and what replaces lean)
 
 | Metric | Definition | Target | Suppressed when |
 |---|---|---|---|
-| Lean angle trace | roll angle from the fused state, at IMU rate | ±1.5° when converged | filter covariance above threshold, or GNSS gap > 3 s |
-| Max lean per corner | peak roll through the segmented corner | ±1.5° | as above |
-| **Left/right asymmetry** | mean max-lean difference between left and right corners | ±1° | < 3 clean laps |
-| Lean rate | peak °/s at turn-in | ±5 °/s | as above |
+| Minimum corner speed | minimum speed between turn-in and exit | ±0.5 km/h **(TDCP)**, else ±2 km/h | corner not cleanly segmented |
+| **Left/right asymmetry** | mean minimum-speed difference between left and right corners, normalised by corner radius | ±1 km/h | < 3 clean laps |
+| Corner speed consistency | σ of minimum speed per corner across clean laps | — | < 5 clean laps |
+| Exit speed | speed at the point of maximum radius after the apex | ±0.5 km/h **(TDCP)** | as above |
+| Top speed per straight | — | ±0.5 km/h **(TDCP)** | — |
 
-Asymmetry is the headline. Nearly every developing rider is several degrees shyer on one
-side and has no idea. It is measurable, unambiguous, and directly actionable.
+**Asymmetry is still the headline, measured differently.** The original spec got at it
+through lean angle: nearly every developing rider is several degrees shyer on one side
+and has no idea. Lean angle is unmeasurable from a pocket — but a rider who is shy on
+one side *carries less speed through those corners*, and corner speed is the channel we
+measure best. Same insight, same coaching value, from data we actually have.
 
-**What we will not do:** no "max lean of the day" trophy, no leaderboard, no celebration
-of a lean number. Lean is shown as a *symmetry and consistency* diagnostic. Gamifying
-peak lean for beginners is how you hurt people.
+**What we will not do:** no "fastest corner of the day" trophy, no leaderboard. Corner
+speed is shown as a *symmetry and consistency* diagnostic, against the rider's own other
+side and their own previous laps. Never as a target to beat.
 
 ### Group C — Braking (where beginners lose most of their time)
 
-| Metric | Definition | Target | Suppressed when |
-|---|---|---|---|
-| Brake point | distance before the corner's turn-in where sustained decel begins | ±3 m | corner not cleanly segmented |
-| Peak deceleration | min longitudinal g through the zone | ±0.05 g | gradient unknown for that section |
-| Brake duration / distance | from brake point to release | ±3 m | as above |
-| Brake point consistency | σ of brake point across clean laps | — | < 5 clean laps |
-| Corner minimum speed | min fused speed between turn-in and exit | ±0.3 km/h | — |
-| Throttle pickup point | where longitudinal g crosses back to positive | ±5 m | — |
-
-Beginners brake far too early and far too gently. Peak decel against their own best, and
-brake-point scatter, are the two numbers that move lap times fastest and most safely —
-"you can brake 10 m later here, you've already done it twice" is a safe, evidenced
-instruction.
-
-### Group D — Line consistency (not line *coaching*)
+Reduced, and honestly. Braking *force* needed the IMU, and the IMU is on the rider.
 
 | Metric | Definition | Target | Suppressed when |
 |---|---|---|---|
-| Lateral offset `n(s)` | signed distance from the session's own averaged centreline | ±0.3 m relative, within session | map not yet converged (< 5 laps) |
-| Corner line scatter | σ of `n(s)` through each corner, across clean laps | ±0.2 m | as above |
-| Apex position | `s` of minimum radius, relative to the rider's own best lap | ±2 m | as above |
+| Brake point | distance before turn-in where sustained deceleration begins, from the speed trace | ±10 m | corner not cleanly segmented |
+| Brake point consistency | σ of brake point across clean laps | ±5 m relative | < 5 clean laps |
+| Mean deceleration | speed change across the braking zone over its duration | ±0.1 g | zone shorter than 2 s |
+| Brake duration / distance | from brake point to minimum speed | ±10 m | as above |
 
-We report **scatter**, never a prescribed line (P5). "Your line through Turn 5 varies by
-2.4 m lap to lap — you don't have a reference point yet" is honest and safe. "Take the
-late apex" is neither.
+Note the asymmetry between the two brake-point rows: **where you brake is coarse, but
+how much it varies is not.** Scatter is computed from laps that share the same errors,
+so it survives where the absolute number does not — and scatter is the more useful
+coaching number anyway. "Your brake point into Turn 5 varies by 18 m lap to lap, you
+don't have a reference point yet" is both true and actionable.
+
+**Peak deceleration is gone.** It needed longitudinal g from the accelerometer, which
+needs the phone's orientation, which we do not have. Mean deceleration over the zone,
+from the speed trace, is what remains, and it is a second-rate substitute — honest about
+being one.
+
+### Group D — Line consistency
+
+Demoted to a stretch goal for v1. At 1 Hz, fixes are ~28 m apart at 100 km/h and the
+position bucket is 8–24 m. The original ±0.3 m targets were written assuming IMU-aided
+positioning that a pocket cannot provide.
+
+| Metric | Definition | Target | Suppressed when |
+|---|---|---|---|
+| Corner line scatter | σ of lateral offset through each corner, across clean laps | ±2 m relative | map not converged (< 10 laps) |
+
+Only the *scatter* survives, not the offset itself, and only after enough laps for the
+correlated part of the error to cancel. Ships if it validates at Aruani; drops to v1.1
+if it does not. We report scatter, never a prescribed line (P5).
 
 ### Cross-cutting
 
-- **Speed trace** (Doppler-fused) everywhere; top speed per lap.
+- **Speed trace** everywhere, Doppler plus carrier-phase smoothing, forwards and
+  backwards over the whole session.
 - **Every corner, every lap, every phase** is stored as a row in one table. All of the
   above are queries over it. That table is the real asset.
 
 ### Deliberately absent from v1
 
-g-g diagram, trail-brake profile (brake g vs lean), pitch/dive, elevation profile. All
-are cheap once the fused state exists, and all are good **v1.1 "intermediate mode"**
-candidates. They are out of v1 because they do not pass the one-line test for a rider on
-their 5th trackday.
+- **Lean angle, in any form.** Not ±1.5° from the IMU, which is impossible. And not the
+  kinematic `atan(v²/gR)` estimate either, which is possible but coarse, ignores camber
+  and hang-off, and would be read as the real thing no matter how it is labelled. Doc 13
+  keeps it on the list as a v1.1 candidate; it does not pass the one-line test with the
+  uncertainty it would have to carry.
+- g-g diagram, trail-braking profile, pitch/dive, wheelie detection — all need bike
+  attitude. Deleted, not deferred.
+- Elevation profile. The barometer could support a relative one; Indian circuits are
+  flat enough that it changes nothing.
 
 ---
 
@@ -109,69 +157,54 @@ their 5th trackday.
 - A **pre-flight check** before arming: GNSS fix quality, satellite count, raw
   measurement availability, IMU rate, storage free, battery %, thermal headroom. Green
   or it tells you exactly what's wrong in one line.
-- A **mount calibration**: 10 seconds stationary, then one straight-line accelerate and
-  brake on the out-lap. The app solves the phone→bike rotation itself. The rider never
-  has to mount the phone a particular way, only mount it **rigidly**.
-- Capture runs in a foreground service. Screen goes dark. Logging continues through
-  screen-off, notification shade, and an incoming call.
-- Raw-only logging. Zero analysis during capture (P-derived rule 1 and the thermal
+- **How the phone is carried is recorded with the session**, as free text, and capture
+  will not start without it. It is already a required field. A session that does not say
+  where the phone was cannot be compared with any other — this was learned the hard way,
+  see [STATUS](STATUS.md).
+- **No mount calibration, because there is no mount.** Nothing is solved for the
+  phone→bike rotation: it changes continuously and is not recoverable.
+- Capture runs in a foreground service. Screen off the whole time. Logging continues
+  through screen-off, notification shade, and an incoming call.
+- Raw-only logging. Zero analysis during capture (derived rule 1, and the thermal
   budget).
 
-### 2.2 Live feedback — the lap board
+### 2.2 Nothing on track
 
-No helmet intercom is in play, and a phone speaker is inaudible at speed under a
-helmet. So live feedback is **visual, minimal, and line-triggered**:
+There is no live UI. The screen is off from the moment capture starts until the rider
+stops it. No lap board, no TTS, no notification, nothing that could be glanced at —
+there is nothing to glance at, since the phone is inside a zipped suit.
 
-- The screen is **black** for the whole lap.
-- On crossing the line it wakes and shows **one number**: the lap time just completed,
-  in the largest type that fits, with a single colour cue for faster/slower than the
-  session best (and a distinct colour for a personal best).
-- It holds for ~6 seconds, then goes black again.
-- Nothing else. No delta bar, no sector times, no map, no trace, no touch targets.
-  Nothing that rewards a second glance, and nothing that can be interacted with while
-  moving.
+This was [ADR 0003](decisions/0003-live-lap-board.md) and is now
+[ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md). The whole live surface is
+deleted, not deferred.
 
-**This is a compromise and it is worth naming.** Audio would be safer — a number that
-only changes once a lap still competes for attention at exactly the moment you are
-accelerating onto a straight. The mitigations are that it changes once per lap, requires
-no interaction, and is positioned to sit in peripheral vision rather than demand focus.
-The rider can turn the board off entirely and run debrief-only.
+### 2.3 Session debrief — the product
 
-The TTS layer stays in the architecture because it costs nothing to keep, so if a
-headset ever enters the picture, voice becomes the primary channel and the board becomes
-the fallback.
-
-**The debrief, not the board, is where the value is.** The board is a convenience so the
-rider isn't running a second lap-timer app alongside this one. Build order reflects that
-— the board is late (Phase 7), the debrief is the core (Phase 5).
-
-### 2.3 Session debrief — the core of the product
-
-Available within ~10 seconds of ending a session, designed to be read in the paddock.
+No longer latency-critical: the rider is off the bike and may well be looking that
+evening. It still has to be readable in a paddock, because sometimes they will.
 
 **Layer 1 — Three things.** At most three findings, ranked by time cost, each one
 sentence, each naming a corner and a specific change:
 
-> 1. Turn 5 costs you 0.41 s a lap. You brake 14 m earlier than your own best lap here.
-> 2. Your left-hand corners average 7° less lean than your rights. Turns 2 and 9.
-> 3. Your line through Turn 11 varies by 2.4 m lap to lap.
+> 1. Turn 5 costs you 0.41 s a lap. You start braking 18 m earlier than on your own
+>    best lap here.
+> 2. You carry 6 km/h less through your left-handers than your rights. Turns 2 and 9.
+> 3. Your brake point into Turn 11 varies by 22 m lap to lap.
 
 **Layer 2 — Session card.** Best lap, theoretical best, gap, clean lap count,
-consistency (σ), lap-time list with validity reasons, speed and lean summary.
+consistency (σ), lap-time list with validity reasons, speed summary.
 
-**Layer 3 — Corner detail.** Per corner: brake point, peak decel, min speed, max lean,
-apex position, exit speed — this lap vs your best vs the session spread. A small
-multiple per corner, not one giant chart.
+**Layer 3 — Corner detail.** Per corner: brake point, mean decel, minimum speed, exit
+speed — this lap vs your best vs the session spread. A small multiple per corner, not
+one giant chart.
 
-**Layer 4 — Traces.** Speed / lean / longitudinal-g against distance, with a reference
-lap overlaid, and the delta trace. For the rider who wants to dig. Explicitly the last
-layer, not the first.
+**Layer 4 — Traces.** Speed against distance, with a reference lap overlaid, and the
+delta trace. For the rider who wants to dig. Explicitly the last layer.
 
 ### 2.4 Progress over time
 
 - Best lap and consistency per track, across trackdays.
-- Lean asymmetry trend — does it close over months?
-- Peak braking g trend.
+- Corner-speed asymmetry trend — does it close over months?
 - Per-corner history: "your Turn 5 brake point has moved 22 m later since January."
 
 This is the retention feature and it is also the honest one: it shows a beginner that
@@ -187,7 +220,8 @@ Per P6, three paths, in priority order:
    an airstrip the same as on MMRT.
 2. **Import a shared file (secondary).** A track is a small `.tdbtrack` JSON file:
    centreline, start/finish, sectors, name, author, version. Shareable over WhatsApp,
-   which is how this will actually spread in India. No backend required.
+   which is how this will actually spread in India. No backend required. RaceChrono
+   `.rcz` shares import too — already built.
 3. **Map editor (tertiary).** Drop a finish line on a satellite map. For the case where
    someone wants a track before they get there.
 
@@ -223,12 +257,13 @@ Consequences, all of which must be **derived from the track, never hard-coded**:
 - **Minimum lap-time debounce** scales from the learned lap length, not a constant.
 - **Corner segmentation is curvature-driven, never speed-threshold-driven.** A 60 km/h
   kart-track corner and a 160 km/h MMRT corner are the same event to the segmenter.
-- **GNSS course-over-ground is unreliable at kart-track speeds.** Heading must come from
-  the fused yaw state, with GPS bearing used only as a weak low-rate anchor and gated
-  hard at low speed.
-- **Position error is a larger fraction of track width.** 2–5 m of GNSS error on a 7 m
-  track means the IMU and the multi-lap map registration are doing *more* of the work,
-  not less. The ESKF matters more here than at MMRT, not less.
+- **Heading comes from the Doppler velocity vector, not the reported bearing.** Measured
+  bearing accuracy was 10° median while moving, p90 26°, which is too coarse to
+  differentiate into curvature. The velocity vector is better behaved, and both degrade
+  at low speed, so curvature must be gated hard when slow.
+- **Position error is a large fraction of track width.** On a 7 m track, an 8–24 m
+  accuracy bucket means single-lap line analysis is hopeless and **multi-lap
+  registration is doing all of the work.** This is why Group D is a stretch goal.
 
 Two things get easier, and they matter: 25+ laps per session makes the consistency
 statistics genuinely meaningful and the track map converge within a single session, and
@@ -251,13 +286,14 @@ exact thing RaceChrono's free tier refuses to do, and the reason this project st
 ### 3.1 The whole flow
 
 ```
-PADDOCK (pre)        ON TRACK              PADDOCK (post)          LATER
-─────────────        ────────              ──────────────          ─────
-mount phone          screen dark           "3 things to work       progress
-tap START            voice in helmet       on next session"        across
-(preflight green)    nothing to look at    → session card          trackdays
+PADDOCK (pre)        ON TRACK              AFTER                   LATER
+─────────────        ────────              ─────                   ─────
+phone in pocket      screen off            tap stop                progress
+tap START            nothing to see        "3 things to work       across
+(preflight green)    nothing to hear       on next session"        trackdays
+                                           → session card
                                            → corner detail
-   ~15 s             20 min                 2 min read             occasional
+   ~15 s             20 min                 whenever               occasional
 ```
 
 ### 3.2 Design rules
@@ -266,7 +302,7 @@ tap START            voice in helmet       on next session"        across
   gloves on and a helmet in the other hand.
 - **Progressive disclosure.** Layer 1 is three sentences. A rider must be able to get
   full value without ever reaching Layer 4.
-- **Plain language over jargon.** "You brake 14 m earlier here" beats "Δs_brake = −14 m".
+- **Plain language over jargon.** "You brake 18 m earlier here" beats "Δs_brake = −18 m".
   Jargon is available one tap deeper, for the rider who wants it.
 - **Honest absence.** When a metric is suppressed, say which and why in one line. Never
   silently show a degraded number.
@@ -276,12 +312,14 @@ tap START            voice in helmet       on next session"        across
 
 | | Requirement | Why |
 |---|---|---|
-| Thermal | A 25-minute session at 40 °C ambient in direct sun with no throttling-induced sample loss | derived rule 5 — this is the most likely cause of total failure |
-| Battery | ≤ 12 % per 25-minute session on a mid-range phone, screen off | a 6-session trackday must fit one charge |
-| Sample integrity | Zero dropped IMU or GNSS samples during capture; any drop is logged as a hard error and surfaced in the debrief | P4 — a silent gap corrupts the filter and we must know |
-| Debrief latency | < 10 s to Layer 1 for a 25-minute session on a mid-range phone | the paddock window between sessions is short |
-| Storage | < 150 MB per session raw | a full day must fit comfortably |
+| Thermal | Four hours of trackday at 40 °C ambient, phone inside a leather suit, with no throttling-induced sample loss | derived rule 5 — the most likely cause of total failure, and a zipped pocket is worse for heat than open air |
+| Battery | A full trackday — six sessions plus the standing time between them — on one charge, screen off throughout | the phone is inaccessible mid-session; there is no topping up |
+| Sample integrity | Zero dropped IMU or GNSS samples during capture; any drop is logged as a hard error and surfaced in the debrief | P4 — a silent gap corrupts the result and we must know |
+| Storage | < 150 MB per session raw | a full day must fit comfortably. Measured: 34 MB for 21.7 minutes, so ~95 MB for a 25-minute session |
 | Crash safety | A session interrupted by a crash, a dead battery or a force-kill is still fully processable up to the interruption | you will not get that session back |
+
+Debrief latency is no longer a requirement. It was ten seconds because the rider was
+reading between sessions; they are not, and a slower, better analysis is the right trade.
 
 ---
 
@@ -289,13 +327,12 @@ tap START            voice in helmet       on next session"        across
 
 1. Five bundled Indian tracks (3 circuits + 2 kart tracks), with learn-from-a-ride
    proven on a venue we have never seen.
-2. Lap and sector times meeting their accuracy targets, validated against a reference
-   receiver and against RaceChrono on the same session.
-3. Groups A–D metrics shipping with uncertainty and suppression.
-4. The live lap board (line-triggered, single number, black otherwise).
-5. Debrief Layers 1–3 (Layer 4 may slip to v1.1).
-6. Progress view for best lap and consistency.
-7. CSV + VBO export.
-8. All non-functional requirements met and measured on a real trackday.
+2. Lap and sector times meeting their accuracy targets, validated against RaceChrono on
+   the same session.
+3. Groups A–C shipping with uncertainty and suppression. Group D if it validates.
+4. Debrief Layers 1–3 (Layer 4 may slip to v1.1).
+5. Progress view for best lap and consistency.
+6. CSV + VBO export.
+7. All non-functional requirements met and measured on a real trackday.
 
 Nothing else. If something is not on this list, it is v1.1.

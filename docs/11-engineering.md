@@ -27,7 +27,7 @@ The resolution is a **pure-JVM core with a desktop replay harness**:
                          │               │
           ┌──────────────▼──────┐   ┌────▼──────────────────────┐
           │ :app  (Android)     │   │ :replay  (JVM CLI)        │
-          │ capture · UI · TTS  │   │ run core over fixtures,   │
+          │ capture · UI        │   │ run core over fixtures,   │
           │ on-device debrief   │   │ emit metrics + plots, CI  │
           └─────────────────────┘   └───────────────────────────┘
 ```
@@ -51,10 +51,10 @@ with a test before it counts.
 
 | Module | Type | Contains |
 |---|---|---|
-| `:core` | Kotlin/JVM library, no Android deps | ENU geodesy, ESKF + RTS smoother, mounting estimation, track model and map building, lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking |
+| `:core` | Kotlin/JVM library, no Android deps | ENU geodesy, TDCP velocity, trajectory filter + RTS smoother, track model and map building, lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking |
 | `:format` | Kotlin/JVM | the raw log schema (protobuf), reader/writer, `.tdbtrack` JSON, CSV and VBO export |
 | `:replay` | Kotlin/JVM CLI | runs `:core` over a recorded session, prints metrics, writes plots, used by tests and by us |
-| `:app` | Android | sensor capture service, UI (Compose), TTS, Room catalogue, calls `:core` for the debrief |
+| `:app` | Android | sensor capture service, UI (Compose), Room catalogue, calls `:core` for the debrief |
 
 `:core` and `:format` must never gain an Android dependency. A CI check enforces this —
 it is the single most important structural rule in the repo.
@@ -95,7 +95,7 @@ Two target devices, and the pipeline must be explicit about which it is reading.
 
 | | Galaxy Note 10 (primary) | Pixel 10 (fallback) |
 |---|---|---|
-| Role | the spare phone that actually gets strapped to the bike | backup, and the better-case reference |
+| Role | the spare phone that actually rides in the pocket | backup, and the better-case reference |
 | Android | 12, API 31 — `setFullTracking` yes, `setIntervalMillis` **no** (that is API 33) | current |
 | GNSS | **measured:** raw measurements yes, full tracking accepted, 1.0 Hz; dual-band L1 (1575.42) + L5 (1176.45); **carrier phase (ADR) available**; GPS/GLONASS/Galileo/BeiDou/QZSS; 44 sats, max C/N0 45 dB-Hz; Broadcom BCM4775 | not yet probed |
 | IMU | **measured:** accel and gyro **500 Hz** (2000 µs); mag 100 Hz; baro 10 Hz | not yet probed |
@@ -110,8 +110,10 @@ Measured on 2026-10-28. Two notes that matter more than the numbers:
   now records whether the permission was held, and a profile without it is not to be
   trusted.
 - **GNSS stays at 1 Hz even with full tracking accepted.** There is no free high-rate
-  mode to find here, which is exactly the case the ESKF exists for: the IMU fills in
-  everything between fixes.
+  mode to find here. With the phone in the rider's pocket the IMU cannot fill the gaps
+  either — its orientation relative to the bike is unknown ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md)) —
+  so what bridges one fix to the next is carrier-phase velocity and a backward smoother,
+  not inertial propagation.
 
 Nothing above is assumed in code. **A device capability probe is the first thing built**
 and it is a shipped diagnostic, not a one-off script: raw GNSS measurement availability
@@ -146,10 +148,12 @@ so a later stage can be re-run without redoing the earlier ones.
    └─▶ 2. ENU projection                    (one origin per session, metres from here on)
    └─▶ 3. GNSS solution selection           (Doppler velocity primary; raw/TDCP when available;
                                              C/N0 and L5 weighting; multipath rejection)
-   └─▶ 4. mounting estimation               (phone→bike rotation, from straight-line accel
-                                             and the zero-mean-roll-over-a-lap constraint)
-   └─▶ 5. ESKF forward                      (15 states; IMU propagation; GNSS + non-holonomic
-                                             lateral/vertical pseudo-measurements; baro)
+   └─▶ 4. (removed — mounting estimation)   the phone rides in the rider's pocket, so there
+                                             is no phone→bike rotation to solve: it changes
+                                             continuously.  See ADR 0004.
+   └─▶ 5. trajectory filter forward         (position/velocity/clock from GNSS; no IMU
+                                             attitude, so no inertial propagation; baro for
+                                             the vertical channel)
    └─▶ 6. RTS smoother backward             (the offline advantage — halves error, removes lag)
    └─▶ 7. track map build / registration    (average own laps → centreline; per-lap bias removal)
    └─▶ 8. (s, n) projection                 (track-relative frame)
@@ -159,10 +163,11 @@ so a later stage can be re-run without redoing the earlier ones.
    └─▶ 12. debrief ranking                  (time cost × confidence → three sentences)
 ```
 
-**Live mode** runs stages 1–5 and 9 only, incrementally, with the previous session's
-map. **Debrief mode** runs everything. Same code, different entry point — a live lap
-time and a debrief lap time are computed by the same function, which is how we keep them
-consistent.
+**There is no live mode.** Every session runs the whole pipeline, offline, after the
+fact ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md)). That is a
+simplification — one entry point, one code path, no consistency problem between a live
+number and a debrief number — and it is also where the accuracy comes from, since stage
+6 is only possible when the whole session is already recorded.
 
 Every stage output carries covariance or an explicit confidence. Stage 12 will not emit
 a finding whose confidence is below threshold (P4).
@@ -178,9 +183,8 @@ sessions on every commit. A regression here fails the build.
 |---|---|
 | **Determinism** | identical input → bit-identical output, across JVM and Android, across runs |
 | **Lap-time stability** | re-processing a session with the input window shifted by ±N samples changes any lap time by < 10 ms |
-| **Closed-loop drift** | the smoothed trajectory for one lap returns to its start within 2 m |
-| **Lateral-g cross-check** | `v·ψ̇` vs body-frame accelerometer agree within 0.1 g for ≥ 95 % of samples at speed |
-| **Lean zero-mean** | mean roll over a full lap is 0 ± 1° (a circuit has left and right corners; a converged filter must show this) |
+| **Closed-loop drift** | the smoothed trajectory for one lap returns to its start within 5 m |
+| **Speed integration** | distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 % |
 | **Reference agreement** | lap times vs a reference receiver on the same session: consistent offset, σ < 30 ms |
 | **Competitive baseline** | lap times vs RaceChrono on the same session: consistent offset, σ < 50 ms |
 | **Suppression honesty** | on a deliberately degraded fixture (GNSS gaps injected), affected metrics are suppressed rather than reported |
@@ -234,14 +238,14 @@ Each phase ends with something testable and a committed fixture.
 |---|---|---|
 | **0** | Device capability probe; repo skeleton, modules, CI, log schema, `:replay` CLI, and a throwaway capture activity that writes a real raw log | probe run on both phones; a real ride at Aruani Grid recorded and replayed end-to-end |
 | **1** | Ingest, ENU, GNSS selection, lap detection against a hand-placed line | lap times within ±0.1 s of RaceChrono on the same ride |
-| **2** | ESKF + RTS smoother + mounting estimation | closed-loop drift, lateral-g cross-check, lean zero-mean gates pass |
+| **2** | TDCP carrier-phase velocity + forward filter + RTS smoother | closed-loop drift and speed-integration gates pass; smoothed speed beats raw Doppler on the same fixture |
 | **3** | Map building, `(s,n)`, auto sectors, micro-sector delta | lap-time stability gate; delta trace is smooth and reproducible |
-| **4** | Corner segmentation + metrics table (Groups A–D) | golden regression over all fixtures |
+| **4** | Corner segmentation + metrics table (Groups A–C) | golden regression over all fixtures |
 | **5** | Debrief ranking → Layer 1 and 2 | findings are stable across re-runs and across adjacent sessions |
-| **6** | Capture service hardened: thermal, battery, integrity, crash safety | non-functional requirements measured on a real trackday |
-| **7** | Live mode + the lap board | live and debrief lap times agree to < 10 ms |
-| **8** | Track management: learn-from-a-ride, `.tdbtrack` import/export, five bundled tracks | a kart loop we have never seen is learned in 3 laps, with a sane auto-derived trap width and sectors |
-| **9** | UI: debrief Layers 1–3, progress view, CSV + VBO export | v1 definition of done |
+| **6** | Capture service hardened: thermal, battery, integrity, crash safety | non-functional requirements measured over a full four-hour trackday |
+| **7** | Track management: learn-from-a-ride, `.tdbtrack` import/export, five bundled tracks | a kart loop we have never seen is learned in 3 laps, with a sane auto-derived trap width and sectors |
+| **8** | UI: debrief Layers 1–3, progress view, CSV + VBO export | v1 definition of done |
+| **9** | Group D line scatter, if it validates at all | corner line scatter reproducible across sessions, else dropped to v1.1 |
 
 Phases 1–5 are desktop work against recorded data. The phone is only needed to capture
 fixtures. That is the whole point of the replay harness.

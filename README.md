@@ -1,6 +1,6 @@
 # trackday-buddy
 
-An Android app that turns a phone strapped to a motorcycle into honest trackday coaching
+An Android app that turns a phone in your pocket into honest trackday coaching
 for **beginner and intermediate riders**.
 
 No external hardware. No subscription. No cloud. Four metrics done properly instead of
@@ -53,23 +53,33 @@ Full text, including what is explicitly deleted from scope:
 
 ## What v1 measures
 
-Four groups, each with a stated accuracy target and a suppression rule.
+The phone rides in the rider's pocket — mounts are not allowed at most Indian trackdays
+— so the IMU measures the rider, not the motorcycle, and everything below is
+GNSS-derived. There is no live UI: the app records, the rider reads afterwards. What
+that buys is processing the session **backwards as well as forwards**, which no
+real-time app can do.
 
-- **Timing** — lap and sector times (±0.03 s), 10 m micro-sector deltas, theoretical
-  best, and **consistency** (σ per lap and per sector). For a beginner, repeatability
-  *is* the skill, so we lead with it.
-- **Lean** — angle trace, max per corner, lean rate, and the headline:
-  **left/right asymmetry**. Nearly every developing rider is several degrees shyer on
-  one side and has no idea. Shown as a symmetry diagnostic, never gamified.
-- **Braking** — brake point, peak deceleration, brake-point consistency, corner minimum
-  speed, throttle pickup. Where beginners lose most of their time.
-- **Line consistency** — lateral scatter through each corner. We report scatter, never a
-  prescribed line.
+Three groups, each with a stated accuracy target and a suppression rule.
 
-The product is the **session debrief**: within 10 seconds of coming in, three sentences
-naming a corner and a specific change.
+- **Timing** — lap and sector times, 10 m micro-sector deltas, theoretical best, and
+  **consistency** (σ per lap and per sector). For a beginner, repeatability *is* the
+  skill, so we lead with it.
+- **Corner speed** — minimum and exit speed per corner, and the headline: **left/right
+  asymmetry**. Nearly every developing rider is shy on one side and has no idea. Shown
+  as a symmetry diagnostic, never gamified.
+- **Braking** — brake point and, more usefully, brake-point *consistency*. Where
+  beginners lose most of their time.
 
-> Turn 5 costs you 0.41 s a lap — you brake 14 m earlier than your own best lap here.
+What we deliberately do **not** claim: lean angle, braking g, racing line to the metre,
+RPM or gear. All of them need either bike attitude or hardware a phone does not have.
+The honest list, measured rather than assumed, is
+**[docs/13-metrics-feasibility.md](docs/13-metrics-feasibility.md)**.
+
+The product is the **session debrief**: three sentences naming a corner and a specific
+change.
+
+> Turn 5 costs you 0.41 s a lap — you start braking 18 m earlier than on your own best
+> lap here.
 
 Details: **[docs/10-product-spec.md](docs/10-product-spec.md)**
 
@@ -78,12 +88,13 @@ Details: **[docs/10-product-spec.md](docs/10-product-spec.md)**
 ## How it's built
 
 ```
-:core    pure Kotlin/JVM, zero Android deps — geodesy, ESKF + RTS smoother, mounting
-         estimation, track map building, lap detection, corner segmentation, metrics
+:core    pure Kotlin/JVM, zero Android deps — geodesy, TDCP carrier-phase velocity,
+         trajectory filter + RTS smoother, track map building, lap detection, corner
+         segmentation, metrics
 :format  raw log schema (protobuf), .tdbtrack JSON, CSV + VBO export
 :replay  JVM CLI — runs :core over recorded sessions. Most development happens here,
          against real rides, with no phone and no bike
-:app     Android — raw-only capture service, Compose UI, voice feedback
+:app     Android — raw-only capture service, and a debrief to read afterwards
 ```
 
 One implementation of the maths, running unchanged on the phone and on the desktop. Every

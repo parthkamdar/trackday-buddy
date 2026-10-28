@@ -54,8 +54,8 @@ Phase N — <what is being built>
 - <decisions deferred, with the options>
 ```
 
-**"In flight" is the important section.** Being honest that the ESKF is half-written and
-currently fails the lean zero-mean gate saves an hour of rediscovery on the other
+**"In flight" is the important section.** Being honest that the smoother is half-written
+and currently fails the closed-loop drift gate saves an hour of rediscovery on the other
 machine.
 
 ---
