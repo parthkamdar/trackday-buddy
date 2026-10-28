@@ -309,6 +309,15 @@ it exists — a learned centreline is averaged from laps actually ridden on the 
 surface, which no third-party outline can match. It also covers the venue OSM has not
 got.
 
+**What gets bundled is geometry, not maps.** Aruani's OSM outline is 86 coordinate
+pairs, about 8 KB — against a 3.7 MB APK. Five bundled tracks is ~40 KB. There is no
+tile pack, no download step, nothing that expires, and the OSM query happens once per
+track at import time on a desktop, never from the app. OSM data is ODbL, so a track file
+built from it carries its attribution *inside the file* — a `.tdbtrack` sent over
+WhatsApp arrives with none of our documentation attached. `TrackDefinition` requires it
+whenever `source` is `OPENSTREETMAP`, and the obligation disappears once the centreline
+is re-averaged from the rider's own laps.
+
 **Deliberately not: satellite or aerial imagery.** It is the obvious thing to want, and
 it is the one piece that is not free to ship. Esri, Bing and Mapbox imagery all restrict
 offline copies and derivative use, and the genuinely open imagery (Sentinel-2, Landsat)

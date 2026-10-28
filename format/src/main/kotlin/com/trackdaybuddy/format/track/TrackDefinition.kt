@@ -33,14 +33,32 @@ public data class TrackDefinition(
     /** Lines we imported but whose role we have not established. Never silently dropped. */
     val unclassifiedLines: List<TrackLine> = emptyList(),
     val centerline: List<TrackPoint> = emptyList(),
+    /**
+     * Credit that must be shown wherever this track is drawn, or empty when none is owed.
+     *
+     * A licence obligation travels with the data, not with the app, so it has to live in
+     * the file — a `.tdbtrack` sent over WhatsApp arrives without any of our code or
+     * documentation attached. Empty for a track learned from the rider's own laps, which
+     * is their own data and owes nobody anything.
+     */
+    val attribution: String = "",
     val notes: String = "",
 ) {
+    init {
+        require(source != TrackSource.OPENSTREETMAP || attribution.isNotBlank()) {
+            "an OpenStreetMap-derived track must carry its ODbL attribution"
+        }
+    }
+
     public val isUsableForLapTiming: Boolean get() = startFinish != null
 
     public fun toJson(): String = json.encodeToString(serializer(), this)
 
     public companion object {
         public const val SCHEMA_VERSION: Int = 1
+
+        /** What OSM's attribution guidelines ask for, and what an OSM import must store. */
+        public const val OSM_ATTRIBUTION: String = "© OpenStreetMap contributors (ODbL)"
         public const val FILE_EXTENSION: String = "tdbtrack"
 
         public val json: Json = Json {
@@ -57,6 +75,17 @@ public data class TrackDefinition(
 public enum class TrackSource {
     /** Imported from a RaceChrono `.rcz` share. */
     RACECHRONO_RCZ,
+
+    /**
+     * Pulled from OpenStreetMap, typically a `highway=raceway` way.
+     *
+     * **Carries a licence obligation.** OSM data is ODbL: a track file holding
+     * OSM-derived coordinates is a derivative database, so if it is shared it must stay
+     * ODbL and carry attribution. [TrackDefinition.attribution] holds the text, and it
+     * is required for this source — see
+     * docs/decisions/0005-osm-geometry-over-google-maps.md.
+     */
+    OPENSTREETMAP,
 
     /** Built by averaging the rider's own laps — the primary path (P6). */
     LEARNED_FROM_RIDING,

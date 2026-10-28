@@ -65,6 +65,40 @@ Where a rider wants a photographic backdrop anyway, §2.6 already allows a **loc
 user-supplied georeferenced image**. We render it; we never bundle or share it. That
 covers the gap without a billing account, an API key or a network dependency.
 
+## What "offline" actually costs us
+
+Worth stating plainly, because "offline map data" sounds like a tile pack and is not
+one. **We bundle track geometry, not maps.** Aruani's OSM raceway is 86 coordinate
+pairs — about 8 KB as `TrackPoint` JSON, against a 3.7 MB debug APK. Five bundled tracks
+is roughly 40 KB. There is no tile cache, no download step, no storage management and
+nothing that expires.
+
+The OSM query happens **once per track, at import time, on a desktop** — not from the
+app at runtime. So the app has no OSM dependency at all, no network path to OSM, and
+nothing to fail in a paddock. A track is a file; the app ships with a few and gains more
+by riding or by WhatsApp.
+
+## The licence obligation, and where it lives
+
+OSM data is ODbL, and the obligation attaches to the **data**, not to our code.
+
+- The **map view** renders geometry, which makes it a *Produced Work*: it needs
+  attribution, and it does not force any licence on the app.
+- A **`.tdbtrack` holding OSM-derived coordinates** is best treated as a *Derivative
+  Database*: shared publicly, it stays ODbL and carries attribution.
+
+A licence obligation travels with the file, and a `.tdbtrack` sent over WhatsApp arrives
+with none of our code or documentation attached — so the credit has to be *inside it*.
+`TrackDefinition` therefore gains an `attribution` field, required whenever `source` is
+`OPENSTREETMAP`, and enforced in the constructor rather than left to a convention
+someone forgets.
+
+**The obligation fades per track.** OSM geometry is a bootstrap. Once a centreline is
+re-averaged from the rider's own laps — the primary path (P6), and better data, because
+it describes the racing surface rather than an overhead trace of it — the track is no
+longer OSM-derived, `source` becomes `LEARNED_FROM_RIDING`, and the attribution empties.
+The rider's own laps owe nobody anything.
+
 ## Revisit when
 
 - A venue we actually ride turns out to be missing from OSM **and** placing a
