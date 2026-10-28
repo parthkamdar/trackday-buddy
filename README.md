@@ -12,7 +12,7 @@ first fixture at Aruani Grid. See [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 ./gradlew check          # :core, :format, :replay - no Android SDK needed
-./gradlew :replay:installDist && ./replay/build/install/tdb/bin/tdb help
+./tdb help
 ./gradlew :app:assembleDebug :app:lintDebug   # needs an Android SDK
 ```
 

@@ -37,9 +37,10 @@ jobs:
         run: ./gradlew check
 
       - name: End-to-end smoke test
+        # Uses ./tdb rather than the path under replay/build, so the wrapper itself is
+        # exercised on every push instead of quietly rotting.
         run: |
-          ./gradlew :replay:installDist -q
-          TDB=./replay/build/install/tdb/bin/tdb
+          TDB=./tdb
 
           # A clean synthetic session must inspect cleanly and exit 0.
           "$TDB" synth /tmp/clean.tdblog --laps 4

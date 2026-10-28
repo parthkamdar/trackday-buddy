@@ -27,7 +27,9 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
   fits given how much RaceChrono interoperates with VBO); bearings are millidegrees,
   widths millimetres, and a bearing of 0 means unset. Two other readings also yield
   valid coordinates and one lands 50 km away, so a test pins the encoding.
-- `:replay` — `tdb import-track`
+- `:replay` — `tdb import-track`; `./tdb` wrapper that finds a JDK and rebuilds the
+  CLI on demand, so neither a clean build nor an unconfigured shell breaks the
+  documented commands
 - `:app` — capability probe, capture service, throwaway capture activity; **builds**,
   debug APK 3.7 MB, lint clean
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
@@ -36,19 +38,12 @@ baro 10 Hz, SESSION_START/END markers present. 35 tests and lint green.
 
 ## In flight
 
-**`tracks/aruani-grid.tdbtrack` has no start/finish assigned**, so it cannot time a lap
-yet. The `.rcz` holds two traps and RaceChrono's trap-type enum is not documented
-anywhere we can rely on, so neither is a safe guess — picking wrong gives plausible lap
-times measured from the wrong place, and nothing downstream could detect it. Parth
-needs to say which:
-
-| name | type | position | width | bearing |
-|---|---|---|---|---|
-| New trap | 4 | 12.877388, 77.743318 | 15 m | 271° |
-| New trap (1) | 3 | 12.876226, 77.743437 | 50 m | not set |
-
-They sit ~130 m apart. Resolve with
-`tdb import-track <in.rcz> <out.tdbtrack> --start-finish "<name>"`.
+`tracks/aruani-grid.tdbtrack` is imported and has **"New trap"** assigned as the
+start/finish — 12.877388, 77.743318, 15 m wide, bearing 271°, one-way. That was Parth's
+pick, matching the reasoning that a tuned width and a real bearing beat a 50 m default.
+Worth a glance at the map link before the first timed session, since a wrong line gives
+plausible lap times measured from the wrong place. The other trap
+("New trap (1)", type 3, 50 m, no bearing) stays unclassified.
 
 One thing **unverified**, which matters:
 
@@ -199,6 +194,11 @@ now reports worst-gap alongside jitter for exactly this reason.
   slightly lower at night and the phone runs cooler. Sky view is what matters.
 
 ## Toolchain on this machine (ubuntu)
+
+`./gradlew` needs `JAVA_HOME`, and this machine has none set — the JDK was installed to
+`~/.local/opt` without touching any shell profile. `./tdb` works regardless; `./gradlew`
+does not until a profile line is added. See [dev-setup.md](dev-setup.md).
+
 
 JDK 17.0.21 Temurin and Gradle 9.8.2 under `~/.local/opt/` (no sudo, both
 checksum-verified). Android SDK at `~/Android/Sdk` — platform 36, build-tools 36.0.0,

@@ -27,6 +27,14 @@ This builds and tests `:core`, `:format` and `:replay`, and runs the Android-fre
 It works on a machine with nothing but a JDK, which is deliberate: phases 1–5 are
 desktop work and the phone is only needed to capture fixtures.
 
+`./gradlew` needs a JDK on `PATH` or in `JAVA_HOME`; `./tdb` does not. If `./gradlew`
+reports *"JAVA_HOME is not set"*, point your shell at whichever JDK 17 you have, e.g.:
+
+```bash
+echo 'export JAVA_HOME="$HOME/.local/opt/jdk-17.0.21+9"' >> ~/.bashrc
+echo 'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.bashrc
+```
+
 If you have no JDK:
 
 ```bash
@@ -92,8 +100,7 @@ because fixtures come down as pointer files rather than session logs.
 ## The replay harness
 
 ```bash
-./gradlew :replay:installDist
-./replay/build/install/tdb/bin/tdb help
+./tdb help
 ```
 
 Inspect a real session pulled off the phone:
@@ -101,7 +108,7 @@ Inspect a real session pulled off the phone:
 ```bash
 adb shell ls /sdcard/Android/data/com.trackdaybuddy.app/files/sessions
 adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/<name>.tdblog
-./replay/build/install/tdb/bin/tdb inspect <name>.tdblog
+./tdb inspect <name>.tdblog
 ```
 
 Build and lint the app:
@@ -120,8 +127,8 @@ out-of-order timestamps — so it can gate a script.
 Generate a synthetic session when you need to exercise the plumbing without a bike:
 
 ```bash
-./replay/build/install/tdb/bin/tdb synth out.tdblog --laps 6
-./replay/build/install/tdb/bin/tdb synth bad.tdblog --laps 3 --gnss-gap --drop-samples --truncate
+./tdb synth out.tdblog --laps 6
+./tdb synth bad.tdblog --laps 3 --gnss-gap --drop-samples --truncate
 ```
 
 Synthetic data is for plumbing tests only. It is a constant-speed circle with noise, not
@@ -156,6 +163,9 @@ another subproject has put the same artifact on the build classpath.
 **`The 'org.jetbrains.kotlin.android' plugin is no longer required since AGP 9.0`.**
 AGP 9 compiles Kotlin itself. `:app` applies only `com.android.application`, and there
 is no `kotlin { }` block in it. See [kotl.in/gradle/agp-built-in-kotlin](https://kotl.in/gradle/agp-built-in-kotlin).
+
+**`./replay/build/install/tdb/bin/tdb: No such file or directory`.** The CLI was built
+into `replay/build/`, which a clean removes. Use `./tdb`, which rebuilds when needed.
 
 **`checkNoAndroid` fails.** Something in `:core`, `:format` or `:replay` imported
 `android.*`. That is the one structural rule in the repo — move the code to `:app`

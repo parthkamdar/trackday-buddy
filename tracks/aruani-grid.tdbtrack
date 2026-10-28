@@ -4,18 +4,17 @@
     "name": "Aruani",
     "source": "RACECHRONO_RCZ",
     "sourceDetail": "track_aruani_1.rcz",
-    "startFinish": null,
+    "startFinish": {
+        "name": "New trap",
+        "centerLatDeg": 12.8773875,
+        "centerLonDeg": 77.743318,
+        "bearingDeg": 271.0,
+        "widthM": 15.0,
+        "uniDirectional": true,
+        "importedType": 4
+    },
     "sectors": [],
     "unclassifiedLines": [
-        {
-            "name": "New trap",
-            "centerLatDeg": 12.8773875,
-            "centerLonDeg": 77.743318,
-            "bearingDeg": 271.0,
-            "widthM": 15.0,
-            "uniDirectional": true,
-            "importedType": 4
-        },
         {
             "name": "New trap (1)",
             "centerLatDeg": 12.8762255,
@@ -27,5 +26,5 @@
         }
     ],
     "centerline": [],
-    "notes": "Imported from RaceChrono. Start/finish not yet assigned."
+    "notes": "Imported from RaceChrono; start/finish assigned by hand."
 }

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Wrapper for the replay CLI.
+#
+# Exists for two reasons, both of which bit us:
+#   - the CLI lives under replay/build/, which any clean wipes out, so the path in the
+#     docs goes stale without warning;
+#   - this project's JDK may not be on PATH at all. JAVA_HOME is found here rather than
+#     required of your shell, so nothing outside the repo has to be configured.
+#
+# Usage:  ./tdb inspect <session.tdblog>
+#         ./tdb import-track <in.rcz> <out.tdbtrack> --start-finish "<name>"
+#         TDB_NO_BUILD=1 ./tdb ...   skip the freshness check
+set -euo pipefail
+cd "$(dirname "$0")"
+
+find_java_home() {
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    echo "$JAVA_HOME"; return
+  fi
+  # macOS ships a resolver; ask it for 17 specifically.
+  if [ -x /usr/libexec/java_home ]; then
+    if h=$(/usr/libexec/java_home -v 17 2>/dev/null); then echo "$h"; return; fi
+  fi
+  for candidate in \
+      "$HOME"/.sdkman/candidates/java/current \
+      "$HOME"/.local/opt/jdk-17* \
+      /usr/lib/jvm/*17* \
+      /Library/Java/JavaVirtualMachines/*17*/Contents/Home ; do
+    if [ -x "$candidate/bin/java" ]; then echo "$candidate"; return; fi
+  done
+  if command -v java >/dev/null 2>&1; then
+    dirname "$(dirname "$(readlink -f "$(command -v java)")")"; return
+  fi
+  echo ""
+}
+
+JAVA_HOME="$(find_java_home)"
+if [ -z "$JAVA_HOME" ]; then
+  echo "tdb: no JDK 17 found. Set JAVA_HOME or see docs/dev-setup.md." >&2
+  exit 1
+fi
+export JAVA_HOME
+
+BIN=replay/build/install/tdb/bin/tdb
+
+needs_build() {
+  [ -x "$BIN" ] || return 0
+  # Any source or build-config file newer than the installed launcher means stale.
+  local newer
+  newer=$(find core/src format/src replay/src gradle build.gradle.kts settings.gradle.kts \
+            */build.gradle.kts -newer "$BIN" -type f 2>/dev/null | head -n 1)
+  [ -n "$newer" ]
+}
+
+if [ "${TDB_NO_BUILD:-0}" != "1" ] && needs_build; then
+  echo "tdb: building..." >&2
+  ./gradlew :replay:installDist -q
+fi
+
+exec "$BIN" "$@"
