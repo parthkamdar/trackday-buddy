@@ -293,11 +293,43 @@ The map must let a rider:
   **equal splits of the learned lap length** — `lapLength / n` — which is honest,
   predictable, and adjustable by dragging.
 
-**The map is drawn from the rider's own GNSS trace, not from map tiles.** No tile
-provider, no API key, no network, no account, no cost, and it works in a paddock with no
-signal. A lap's path *is* the track outline. This matters beyond convenience: it keeps
-§2.6 true, and it means a go-kart track that appears in no map provider's data renders
-exactly as well as MMRT.
+#### Where the track outline comes from
+
+Two free sources, in this order. Neither needs an API key, an account or a bill.
+
+**1. OpenStreetMap vector data.** Checked 2026-10-29: Aruani Grid is in OSM as
+`highway=raceway, sport=karting`, an **812 m closed loop of 65 nodes at 9 m median
+spacing** — a usable outline for a venue we have never ridden. ODbL, so it is
+redistributable with attribution, and a `.tdbtrack` with a centreline can simply be
+bundled. This was the assumption that most needed checking and it came back better than
+expected: the hardest case, an unlisted-looking Indian kart track, is already mapped.
+
+**2. The rider's own laps.** The primary path regardless (P6), and the better one once
+it exists — a learned centreline is averaged from laps actually ridden on the racing
+surface, which no third-party outline can match. It also covers the venue OSM has not
+got.
+
+**Deliberately not: satellite or aerial imagery.** It is the obvious thing to want, and
+it is the one piece that is not free to ship. Esri, Bing and Mapbox imagery all restrict
+offline copies and derivative use, and the genuinely open imagery (Sentinel-2, Landsat)
+is ~10 m per pixel — one pixel is wider than a kart track. So v1 ships no imagery.
+
+A rider may point a track at a **local background image** of their own, georeferenced by
+its corner coordinates, and we will render it. We do not supply it, bundle it or share
+it when a `.tdbtrack` is sent over WhatsApp. That keeps what we distribute clean while
+leaving a rider free to do as they like with their own files.
+
+#### Tiles and map libraries
+
+Not needed for v1: the outline is geometry, and drawing geometry needs no tile engine.
+If a slippy background is ever wanted for context — the roads and buildings *around* a
+circuit — the free options are **osmdroid** (Apache 2.0, raster, simplest) or
+**MapLibre Native** (BSD-2, vector, better), with **OpenFreeMap** tiles, which require no
+key, set no view limit, allow commercial use and can be self-hosted. That is a
+convenience, not a dependency, and it stays out until something actually needs it.
+
+The upshot is that the map works in a paddock with no signal, keeps §2.7 true, and a
+go-kart track renders exactly as well as MMRT.
 
 **Honesty rules for drawing a trajectory.** Doc 13 puts the racing line in *low
 confidence*, and the map must not quietly promote it:

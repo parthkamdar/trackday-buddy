@@ -20,10 +20,23 @@ used to build an ESKF.
 **A map view is a v1 requirement** ([10 §2.6](10-product-spec.md)), added 2026-10-29.
 Riders need to see the track, see their own trajectory on it, and place the start/finish
 and sector markers by hand — we refuse to infer a start/finish, so it has to be a human
-action, and until now there was nowhere to perform it. The map is drawn from the rider's
-own GNSS trace rather than map tiles: no provider, no API key, no network, no cost, and
-a kart track that appears in nobody's map data renders as well as MMRT. `tdb map` is the
-first version of it.
+action, and until now there was nowhere to perform it. `tdb map` is the first version.
+
+**Track outlines come from OpenStreetMap, and that assumption has now been checked.**
+Aruani Grid is in OSM as `highway=raceway, sport=karting`: an 812 m closed loop, 65
+nodes, 9 m median spacing — a usable outline for a venue never ridden, free, keyless,
+and ODbL so it can be bundled. The hardest case, an Indian kart track nobody would
+expect to be mapped, already is. The rider's own averaged laps remain the better and
+primary source once they exist (P6).
+
+**No satellite imagery.** It is the obvious thing to want and the one piece that is not
+free to ship: Esri, Bing and Mapbox all restrict offline copies and derivative use, and
+genuinely open imagery (Sentinel-2, Landsat) is ~10 m per pixel, where one pixel is
+wider than a kart track. A rider may point a track at their own georeferenced background
+image; we neither supply nor share one. **No tile library is needed for v1** either —
+an outline is geometry, and drawing geometry needs no tile engine. If a slippy
+background is ever wanted for context, osmdroid (Apache 2.0) or MapLibre Native (BSD-2)
+with OpenFreeMap tiles (no key, no view limit, self-hostable) are the free options.
 
 **Phase 0 is complete. Every path in the capture chain has now run on the bike.**
 
@@ -207,11 +220,23 @@ fixture so these stop being found by eye.
 ## In flight
 
 `tracks/aruani-grid.tdbtrack` is imported and has **"New trap"** assigned as the
-start/finish — 12.877388, 77.743318, 15 m wide, bearing 271°, one-way. That was Parth's
-pick, matching the reasoning that a tuned width and a real bearing beat a 50 m default.
-Worth a glance at the map link before the first timed session, since a wrong line gives
-plausible lap times measured from the wrong place. The other trap
-("New trap (1)", type 3, 50 m, no bearing) stays unclassified.
+start/finish — 12.877388, 77.743318, 15 m wide, bearing 271°, one-way.
+
+**Corroborated against OpenStreetMap on 2026-10-29, so this is no longer an open
+question.** Aruani Grid is in OSM as an 812 m closed `highway=raceway` loop. Measured
+against that centreline:
+
+| trap | distance from centreline | bearing | width |
+|---|---|---|---|
+| **"New trap"** (assigned) | **2.8 m** — on the track | 271° | 15 m, tuned |
+| "New trap (1)" | **24.7 m** — off the track | none | 50 m, RaceChrono's default |
+
+2.8 m on a ~7 m kart track puts it on the racing surface; 24.7 m puts the other one in
+the infield. Combined with the assigned trap being the only one carrying a bearing, a
+tuned width and a one-way flag, the assignment is right. Strictly this proves the trap
+is *on the track* rather than specifically at the start/finish — but the other candidate
+is an untouched default sitting off the circuit, so there is nothing left for it to be.
+The first Aruani session settles it visually anyway.
 
 **The thermal channel logs status only, not headroom.** Status is a step function that
 reads 0 right up until the phone is already throttling; headroom is the continuous
@@ -316,22 +341,16 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 Before the weekend, in order of what breaks the trackday if skipped:
 
-1. **Confirm Aruani's start/finish line is where you think it is.** Still open, still
-   the one error that produces plausible lap times measured from the wrong place with
-   nothing downstream to catch it. `12.877388, 77.743318`.
-   After the first Aruani session this stops being a question anyone has to remember to
-   ask: `./tdb map <session> --track tracks/aruani-grid.tdbtrack` draws the line over
-   the laps actually ridden, and a line in the wrong place becomes obvious at a glance.
-2. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
+1. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
    TTFF. Two minutes, any open sky.
 
 At the track, two things that cost nothing and decide a lot:
 
-3. **Run RaceChrono alongside, on the same session.** It is the competitive baseline in
+2. **Run RaceChrono alongside, on the same session.** It is the competitive baseline in
    [11 §5](11-engineering.md) and the only external check on lap timing we have. Without
    a simultaneous recording there is nothing to validate against, and the trip cannot be
    repeated cheaply.
-4. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
+3. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
    commit it. This is what makes the accuracy gates real.
 
 Then Phase 1 — ingest, timestamp alignment, ENU session frame, GNSS quality selection —
