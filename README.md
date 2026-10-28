@@ -3,12 +3,15 @@
 An Android app that turns a phone in your pocket into honest trackday coaching
 for **beginner and intermediate riders**.
 
-No external hardware. No subscription. No cloud. Four metrics done properly instead of
+No external hardware. No subscription. No cloud. A few metrics done properly instead of
 forty done loosely.
 
-**Current state: Phase 0 built.** All four modules compile, the debug APK builds, 34
-tests and lint are green. Next is physical: run the capability probe, then capture the
-first fixture at Aruani Grid. See [docs/STATUS.md](docs/STATUS.md).
+**Current state: Phase 1 built, unproven on a track.** Capture works on real hardware —
+1.86 million records across two road sessions, no losses. Ingest, the session frame,
+GNSS fix classification and lap detection are written and tested: a synthetic six-lap
+session times to a 2 ms spread. What is missing is a real circuit, since neither road
+fixture contains a lap. The next thing that moves this forward is a session at Aruani
+Grid with RaceChrono recording alongside. See [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 ./gradlew check          # :core, :format, :replay - no Android SDK needed
@@ -25,13 +28,21 @@ essentially no sensor fusion, never touch raw GNSS, barely use the IMU, and must
 causally because they display numbers while you ride. RaceChrono's free tier has **no
 data export at all**, so your own sessions are locked inside the app.
 
-A phone has a 200–500 Hz IMU sitting idle next to that GPS, and Android has exposed raw
-GNSS measurements since Android 7. Fusing them properly — and smoothing backwards over
-the session, which a live app structurally cannot do — turns a 1 Hz phone into something
-better than a 25 Hz standalone logger.
+Android has exposed raw GNSS measurements since Android 7, and the Galaxy Note 10 turns
+out to supply them: dual-band L1 + L5, with valid carrier phase. Almost nothing uses
+them. And because this app shows nothing while you ride, it can process a session
+**backwards as well as forwards** — a smoother that has seen the whole recording beats
+any forward-only filter at every point in it, and a live app structurally cannot do that.
 
-That is the whole opportunity: **the signal processing they never attempted**, on data
-you own, on hardware you already have.
+That is the opportunity: **the signal processing they never attempted**, on data you own,
+on hardware you already have.
+
+What it is *not*: the phone rides in the rider's pocket, because trackdays do not allow
+mounts. So the IMU measures a torso rather than a motorcycle, and lean angle — the metric
+everyone wants — is **not available at any price**. What survives is everything GNSS
+gives: lap and sector times, speed, corner speed and consistency. Narrower than the
+original plan, and considerably more defensible. The full accounting is in
+[docs/13-metrics-feasibility.md](docs/13-metrics-feasibility.md).
 
 ---
 

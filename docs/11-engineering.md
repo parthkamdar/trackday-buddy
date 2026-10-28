@@ -21,7 +21,7 @@ The resolution is a **pure-JVM core with a desktop replay harness**:
 ```
             ┌─────────────────────────────────────────┐
             │  :core   pure Kotlin/JVM, zero Android  │
-            │  geo · fusion · track · laps · corners  │
+            │  geo · gnss · track · laps · corners    │
             │  · metrics · debrief                    │
             └────────────┬───────────────┬────────────┘
                          │               │

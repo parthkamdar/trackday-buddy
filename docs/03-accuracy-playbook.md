@@ -1,8 +1,23 @@
-> **Background research.** Written before the project constraints were set, so parts of
-> it describe options that are now out of scope (external hardware, video, audio RPM,
-> cars, a Python desktop analyser). It is kept for the analysis, not as a plan.
-> [00-principles.md](00-principles.md) is binding; [10](10-product-spec.md) and
-> [11](11-engineering.md) are the plan.
+> **Background research, and parts of it are now wrong.** Written before the project
+> constraints were set, and kept for the analysis rather than as a plan.
+>
+> Read this first, because the document below does not know it:
+>
+> - **The phone rides in the rider's pocket and is never mounted to the motorcycle**, so
+>   the IMU measures a torso. **Lean angle, bike roll rate, trail braking and the g-g
+>   diagram are impossible**, not merely hard, and any passage here estimating them from
+>   a mounted IMU describes something we cannot build
+>   ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md),
+>   [13](13-metrics-feasibility.md)).
+> - **There is no ESKF.** With no usable attitude there is nothing to propagate inertially;
+>   stages that rely on one are replaced by carrier-phase velocity and a backward smoother
+>   ([11 §4](11-engineering.md)).
+> - **There is no live UI at all** — no lap board, no voice, nothing on track.
+> - Also out of scope throughout: external hardware, video, audio RPM, cars, and a Python
+>   desktop analyser.
+>
+> [00-principles.md](00-principles.md) is binding. [10](10-product-spec.md),
+> [11](11-engineering.md) and [13](13-metrics-feasibility.md) are the plan.
 
 # 03 — How to beat them on accuracy
 

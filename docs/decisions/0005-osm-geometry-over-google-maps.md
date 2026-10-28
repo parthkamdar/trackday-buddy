@@ -76,7 +76,7 @@ covers the gap without a billing account, an API key or a network dependency.
 
 Worth stating plainly, because "offline map data" sounds like a tile pack and is not
 one. **We bundle track geometry, not maps.** Aruani's OSM raceway is 86 coordinate
-pairs — about 8 KB as `TrackPoint` JSON, against a 3.7 MB debug APK. Five bundled tracks
+pairs — about 8 KB as `TrackPoint` JSON, against a 3.6 MB debug APK. Five bundled tracks
 is roughly 40 KB. There is no tile cache, no download step, no storage management and
 nothing that expires.
 

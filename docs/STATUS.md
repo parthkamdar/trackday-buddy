@@ -140,7 +140,7 @@ metadata this dataset is missing.
   CLI on demand, so neither a clean build nor an unconfigured shell breaks the
   documented commands
 - `:app` — capability probe, capture service, throwaway capture activity; **builds**,
-  debug APK 3.7 MB, lint clean
+  debug APK 3.6 MB, lint clean
 - **Fixtures.** Both road sessions and the device profile are committed under
   `tests/fixtures/sessions/` via LFS, with a test that pins the summariser against the
   21.7-minute one — record counts, channel rates, fix and epoch counts, dual-frequency,
@@ -154,7 +154,7 @@ metadata this dataset is missing.
   when they find a pointer instead of a session, rather than failing as a decoder bug.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
-- 34 tests + lint, green from a cold build with caches disabled
+- 77 tests + lint, green from a cold build with caches disabled
 
 ## What the ride data showed
 
@@ -295,6 +295,9 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
+Nothing is half-built. What follows is standing context: decisions that are settled but
+worth not relitigating, and one known limitation we chose to live with.
+
 `tracks/aruani-grid.tdbtrack` is imported and has **"New trap"** assigned as the
 start/finish — 12.877388, 77.743318, 15 m wide, bearing 271°, one-way.
 
@@ -314,12 +317,13 @@ is *on the track* rather than specifically at the start/finish — but the other
 is an untouched default sitting off the circuit, so there is nothing left for it to be.
 The first Aruani session settles it visually anyway.
 
-**The thermal channel logs status only, not headroom.** Status is a step function that
-reads 0 right up until the phone is already throttling; headroom is the continuous
-0–1 ratio that shows it coming. Both road sessions read status 0 end to end, which tells
-us nothing about hour three in the sun. Logging headroom alongside status needs a
-`Thermal` record field and so a log format v2 — small, and worth doing before four hours
-of track data, not after.
+**The thermal channel logs status only, not headroom** — a step function that reads 0
+right up until the phone is already throttling, where headroom is the continuous 0–1
+ratio that shows it coming. **Deliberately not fixed**: a track session is 20–30 minutes
+and the phone comes out of the suit and charges between runs, the 21.7-minute fixture
+held status 0 throughout, and `tdb inspect` reports the histogram so throttling would
+show up in the data afterwards. Worth doing when the log format is opened for another
+reason; not worth opening it for this. See **Next**.
 
 ### What the first `:app` build turned up
 
@@ -415,33 +419,43 @@ now reports worst-gap alongside jitter for exactly this reason.
 
 ## Next
 
-Before the weekend, in order of what breaks the trackday if skipped:
+**Everything that can be built without track data has been built.** Phase 1 is written
+and tested; Phase 2 (TDCP carrier-phase velocity and the backward smoother) is also
+desktop work and could start now. But the thing actually gating the project is a
+recording of a circuit, and one trip produces it.
 
-1. **Re-run the probe** with the fix-window correction, to confirm 1.00 Hz and a true
-   TTFF. Two minutes, any open sky.
+At Aruani, in this order:
 
-At the track, two things that cost nothing and decide a lot:
+1. **Run RaceChrono alongside, on the same session.** The competitive baseline in
+   [11 §5](11-engineering.md) and the only external check on lap timing there is.
+   Without a simultaneous recording there is nothing to validate against and the trip
+   cannot be repeated cheaply. **Check its lap list looks sane before trusting it** — on
+   2026-10-17 at this same track it reported 3 laps of an 11-lap session with a standing
+   still "best lap", so it is a baseline only when it worked.
+2. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
+   `tdb laps` it against `tracks/aruani-grid.tdbtrack`, commit it.
+3. **Re-run the probe** at some point with the fix-window correction, to confirm 1.00 Hz
+   and a true TTFF. Two minutes, any open sky, no bike needed.
 
-2. **Run RaceChrono alongside, on the same session.** It is the competitive baseline in
-   [11 §5](11-engineering.md) and the only external check on lap timing we have. Without
-   a simultaneous recording there is nothing to validate against, and the trip cannot be
-   repeated cheaply.
-3. **Capture fixture #2**, the track ridden start to finish. Pull it, `tdb inspect` it,
-   commit it. This is what makes the accuracy gates real.
+That closes the Phase 1 gate — lap times within ±0.1 s of RaceChrono on the same ride —
+and gives Phase 2 something real to improve on.
 
-Then Phase 1 — ingest, timestamp alignment, ENU session frame, GNSS quality selection —
-which is desktop work against the road sessions and needs no track data. Lap detection
-is written in Phase 1 but cannot be *validated* until Aruani, because a road ride has no
-laps. Phase 1 should also give the probe a replayable fixture, since three of its bugs
-so far were silent.
+Then, in rough order:
 
-**Thermal headroom logging is deprioritised** (was item 1). A track session is 20–30
-minutes, after which the suit comes open and the phone comes out and can charge in the
-gap. The 21.7-minute road session held status 0 throughout, which is a session length.
-The exposure is a hot daytime session inside leather rather than a cool night ride, and
-the mitigation is that `tdb inspect` now reports the thermal histogram, so if it does
-throttle we find out from the data afterwards. Worth doing eventually; not worth doing
-before a format is otherwise settled.
+- **Phase 2**: TDCP + forward filter + RTS smoother. Load-bearing: with no IMU attitude,
+  carrier phase is the only thing bridging one 1 Hz fix to the next, and every Group A
+  and B target depends on it.
+- **`tdb import-osm`**, so a track has a centreline before it has been ridden, and the
+  map has a reference outline to draw the trajectory against.
+- **A replayable probe fixture.** Three of the probe's bugs so far were silent, and it
+  is the only part of the system with no regression test.
+
+**Thermal headroom logging is deprioritised.** A track session is 20–30 minutes, after
+which the suit comes open and the phone comes out and can charge in the gap. The
+21.7-minute road session held status 0 throughout, which is a session length. The
+exposure is a hot daytime session inside leather rather than a cool night ride, and the
+mitigation is that `tdb inspect` reports the thermal histogram, so throttling shows up in
+the data afterwards. Worth doing when the log format is opened for another reason.
 
 ## Blocked / needs a real ride
 
