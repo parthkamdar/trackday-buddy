@@ -13,6 +13,13 @@ public data class TracePoint(
     /** Metres to the left of the centreline. */
     val nM: Double,
     val speedMps: Double,
+    /**
+     * The receiver's own one-sigma on [speedMps].
+     *
+     * Carried through because every threshold downstream that asks "did the speed
+     * really change" has to ask it against this, not against a number someone picked.
+     */
+    val speedAccuracyMps: Double,
 )
 
 /** One lap, in track coordinates. */
@@ -134,6 +141,7 @@ public object TrackTraceBuilder {
                     sM = s,
                     nM = at.nM,
                     speedMps = fix.speedMps,
+                    speedAccuracyMps = fix.speedAccuracyMps,
                 )
             }
 

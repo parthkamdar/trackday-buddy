@@ -56,6 +56,16 @@ public enum class SuppressionReason(public val riderFacing: String) {
     MAP_NOT_CONVERGED("still learning the track layout"),
     SENSOR_UNAVAILABLE("this phone does not have the sensor for it"),
     CORNER_NOT_SEGMENTED("could not identify the corner phases on this lap"),
+
+    /**
+     * Computed, but never checked against a reference at a track.
+     *
+     * The default for every metric until a fixture validates it
+     * (docs/decisions/0008-build-and-validation-are-separate-tracks.md). A number
+     * whose accuracy nobody has measured is not a number this project shows a rider,
+     * and the honest way to say that is to suppress it rather than to caveat it.
+     */
+    NOT_VALIDATED("not checked against a reference at a track yet"),
     NOT_YET_IMPLEMENTED("not built yet"),
 }
 
