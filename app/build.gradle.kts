@@ -74,4 +74,14 @@ dependencies {
     // views, so there is no androidx surface to keep in sync yet. The real UI arrives in
     // phase 9 (docs/11-engineering.md §7) and brings Compose with it.
     implementation(project(":core"))
+
+    // Plain JVM unit tests, no emulator and no Robolectric. What they cover is the
+    // screen's logic held apart from its views — step states, elapsed time, what the
+    // session list says — which is the part worth pinning and the part a screenshot
+    // cannot check. Anything needing a real Android framework class does not belong
+    // here; it belongs behind a type that does not.
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+tasks.withType<Test>().configureEach { useJUnitPlatform() }
