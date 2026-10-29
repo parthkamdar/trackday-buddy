@@ -25,6 +25,22 @@ Then, before you finish:
 ./scripts/guard-packet.sh
 ```
 
+The guard takes no arguments: it reads this packet's `BASE` and `allowlist` itself.
+
+## Base
+
+This branch already carries the contract as its first commit. It is tagged
+`{{packet-NNNN-base}}`, which is what `BASE` names and what the guard diffs against.
+Branch from here, not from the main branch.
+
+## How this is accepted
+
+- the acceptance command is green
+- `guard-packet.sh` is clean
+- the diff stays inside the allowlist
+- {{and, when a human has to look at it: `REVIEW.md` is walked through on the real
+  device by the user. Delete this line when the tests settle it entirely.}}
+
 ## You may create or modify
 
 - `{{path/to/file}}`

@@ -335,6 +335,31 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 packet model working as intended (the tests are the specification and they are committed
 before the implementation). Brief: `.handoff/packets/0001-testing-ui-tabs/BRIEF.md`.
 
+**The handoff model changed on 2026-10-29, and 0001 is grandfathered.** From packet
+0002 the contract — stubs, failing tests, brief, allowlist — is the **packet branch's
+own first commit**, tagged, with the tag name in a `BASE` file the guard reads. `main`
+never goes red. Putting failing tests on `main` means it cannot tell you the difference
+between "a packet is open" and "something broke", which is the only thing a green main
+is for. 0001 keeps its contract on `main` because the executor was already working when
+the rule changed; its guard still diffs against `main` and it has no `BASE`. To verify
+it, copy the current `scripts/guard-packet.sh` and the packet's `allowlist` into the
+branch checkout **without committing** — the guard diffs commits, so uncommitted files
+do not disturb it.
+
+**A green gate is no longer the whole of acceptance.** Packets whose result a person
+has to look at carry a `REVIEW.md`: a numbered checklist walked on the real device by
+Parth, not by Claude. 0001's has 30 rows and names the two things most likely to be
+wrong — the timer surviving a rotation, and whether a failed step is distinguishable
+from a passed one in sunlight.
+
+**Three bugs in the guard were found while making this change**, all by tests written
+for the new behaviour: a `BASE` naming a commit the repository did not have passed
+silently because `rev-parse --verify` accepts anything shaped like a SHA and the failed
+`git diff` then read as "no changes"; a failing diff was indistinguishable from a clean
+one for the same reason; and **the executor could edit its own allowlist**, because
+`AGENTS.md` had always said `.handoff/` was off limits and `protected-paths` never
+enforced it. The guard suite is 20 cases, up from 12.
+
 What is already on main is the contract, not the screen: `SessionCatalog` in `:core`
 (a session list from the filename and last-modified, never by opening a 34 MB file),
 `StepState` in `:app` (idle / running / done / failed, with success and failure as

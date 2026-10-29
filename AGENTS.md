@@ -48,7 +48,9 @@ question is a good outcome; a plausible-looking workaround is the expensive one.
 ## How to work a packet
 
 1. Read `.handoff/packets/NNNN-<slug>/BRIEF.md`.
-2. Check out the branch it names, from the current main branch.
+2. Check out the branch it names. **It already exists** and already carries the
+   contract — the types, the failing tests and the brief are its first commit. Do not
+   create it from the main branch; the main branch does not have them.
 3. Run the acceptance command first and watch it **fail**. If it already passes, stop —
    something is wrong with the packet.
 4. Implement, inside the allowlist only.
@@ -58,7 +60,9 @@ question is a good outcome; a plausible-looking workaround is the expensive one.
    ./scripts/guard-packet.sh
    ```
 6. Commit on your branch. Small, coherent commits are better than one large one.
-7. Write `.handoff/packets/NNNN-<slug>/RESULT.md`.
+7. Write `.handoff/packets/NNNN-<slug>/RESULT.md`. That file is the only thing in
+   `.handoff/` you may write — the brief, the allowlist and `BASE` are the terms you
+   are judged against, and the guard rejects a change to any of them.
 
 ## RESULT.md — what to write
 

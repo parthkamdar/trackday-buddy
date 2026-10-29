@@ -1,0 +1,7 @@
+# Packet 0001. Prose version is in BRIEF.md; this is what the guard enforces.
+core/src/main/kotlin/com/trackdaybuddy/core/session/SessionCatalog.kt
+app/src/main/kotlin/com/trackdaybuddy/app/MainActivity.kt
+app/src/main/kotlin/com/trackdaybuddy/app/ui/*
+# Only to expose when the current capture started, so the timer survives the activity
+# being recreated. Nothing else in this file.
+app/src/main/kotlin/com/trackdaybuddy/app/CaptureService.kt

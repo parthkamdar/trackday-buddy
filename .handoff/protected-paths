@@ -38,6 +38,9 @@ CLAUDE.md
 .handoff/README.md
 .handoff/protected-paths
 .handoff/PACKET_TEMPLATE/*
+# A packet's own brief, allowlist and BASE are the terms it is judged against. The
+# executor writes RESULT.md and nothing else here; the script exempts that one path.
+.handoff/packets/*
 scripts/guard-packet.sh
 
 # --- CI, which runs the gates. -------------------------------------------------------

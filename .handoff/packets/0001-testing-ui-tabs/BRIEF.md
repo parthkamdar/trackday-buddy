@@ -19,6 +19,20 @@ listed and openable instead of only the most recent one.
 This is a **testing** screen and stays one. The rider-facing UI is phase 9. Crude is
 correct here; confusing is not.
 
+## Base — note for this packet only
+
+**0001 is the last packet whose contract sits on `main`.** From 0002 the contract is
+the packet branch's own first commit and `main` never goes red; see
+`.handoff/README.md`. This one is left as it is because the executor was already
+working when the rule changed, and moving a branch out from under a running agent costs
+more than a few days of red `main`.
+
+So this packet's guard still diffs against `main`, with no `BASE` file:
+
+```
+./scripts/guard-packet.sh
+```
+
 ## Acceptance
 
 ```
@@ -37,6 +51,16 @@ Then, before you finish:
 
 Lint has `abortOnError` and it is not advisory — it has already caught a crash that
 appears only on the Galaxy Note 10, which is the device this is tested on.
+
+## How this is accepted
+
+- the acceptance command is green
+- `guard-packet.sh` is clean
+- the diff stays inside the allowlist
+- **`REVIEW.md` is walked through on the Note 10 by Parth.** Thirty rows, about fifteen
+  minutes. No test in this packet can tell you the screen is legible in sunlight or
+  that the timer survives a rotation, and those are the two things most likely to be
+  wrong.
 
 ## You may create or modify
 

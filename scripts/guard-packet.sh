@@ -8,11 +8,18 @@
 #
 # usage: scripts/guard-packet.sh [--base <ref>] [--allowlist <file>] [--branch <name>]
 #
-#   --base       ref to diff against (default: origin/main, then main, then HEAD~1)
+#   --base       ref to diff against. Default: the packet's own BASE file, else
+#                origin/main, then main, then HEAD~1.
 #   --allowlist  file of globs the diff must stay inside; one per line, # for comments.
-#                Usually .handoff/packets/NNNN-slug/allowlist.
+#                Default: the packet's own allowlist file, if it has one.
 #   --branch     branch name to judge (default: current). Non-packet branches are
 #                skipped, so this can sit unconditionally in CI.
+#
+# Both defaults come from .handoff/packets/<slug>/, named by the branch. BASE holds the
+# contract commit the packet was cut from - the commit carrying the types and the
+# failing tests. Diffing against that, rather than against the main branch, is what lets
+# the contract live on the packet branch instead of being committed to a main branch
+# that then sits red until the packet lands.
 #
 # Exit 0 clean, 1 violation, 2 misconfigured.
 
@@ -52,10 +59,37 @@ esac
     exit 2
 }
 
+# The packet's own directory, named by the branch: packet/0004-vbo-export lives in
+# .handoff/packets/0004-vbo-export/. Both defaults below come from it, so the command in
+# a brief stays `./scripts/guard-packet.sh` with no arguments to get wrong.
+PACKET_DIR=".handoff/packets/${BRANCH#packet/}"
+
+first_line() {
+    # First meaningful line of a one-value file. Comments and blanks ignored.
+    sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$1" | grep -v '^$' | head -n 1
+}
+
+if [ -z "$BASE" ] && [ -f "$PACKET_DIR/BASE" ]; then
+    BASE="$(first_line "$PACKET_DIR/BASE")"
+    [ -n "$BASE" ] || {
+        echo "guard-packet: $PACKET_DIR/BASE is empty - refusing to guess." >&2
+        exit 2
+    }
+    git rev-parse --verify --quiet "$BASE" >/dev/null || {
+        echo "guard-packet: $PACKET_DIR/BASE names '$BASE', which this repository does not have." >&2
+        echo "  The contract commit is the packet's base. Fetch it, or fix the file." >&2
+        exit 2
+    }
+fi
+
 if [ -z "$BASE" ]; then
     for candidate in origin/main main origin/master master; do
         if git rev-parse --verify --quiet "$candidate" >/dev/null; then BASE="$candidate"; break; fi
     done
+fi
+
+if [ -z "$ALLOWLIST" ] && [ -f "$PACKET_DIR/allowlist" ]; then
+    ALLOWLIST="$PACKET_DIR/allowlist"
 fi
 [ -n "$BASE" ] || BASE="HEAD~1"
 git rev-parse --verify --quiet "$BASE" >/dev/null || {
