@@ -1,8 +1,23 @@
 # Status
 
-Updated: 2026-10-28 · Machine: ubuntu · Branch: main
+Updated: 2026-10-29 · Machine: ubuntu · Branch: packet/0001-testing-ui-tabs
 
 ## Now
+
+**A session was lost on 2026-10-29 and the capture chain is fixed for it
+([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md)).** A drive to the
+office recorded nothing: the service held a wake lock and a "Recording" notification
+for sixty-eight minutes over a thirty-two byte file. The writer's frame limit was 8 KiB
+while the reader's was 1 MiB, the Note 10's manifest is 8191 bytes, and the mount note
+the rider typed that day was 26 characters longer than the one before it. The writer
+thread threw on the session's first record and died; nothing noticed, and nothing could
+stop it. All three faults are fixed: one frame limit shared by writer and reader, a
+dead writer ends the capture and raises a failure notification, and there is always a
+reachable Stop control — in the notification and as an enabled button in the app.
+Verified on the Note 10 with the exact mount note that broke it: 34 s, 37,639 records,
+integrity clean, both stop paths end the service. The real device profile is now a
+committed fixture (`format/src/test/resources/note10-device-profile.json`) so the size
+is under CI.
 
 **Scope settled on 2026-10-28 ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md)):
 no live UI, and the phone is never mounted** — it rides in the inside breast pocket of the

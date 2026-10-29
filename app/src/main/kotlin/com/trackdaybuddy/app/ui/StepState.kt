@@ -38,7 +38,14 @@ public sealed interface StepState {
 
     public val isRunning: Boolean get() = this is Running
 
-    /** Whether the button may be pressed. A step that is working may not be re-entered. */
+    /**
+     * Whether the step may be started. A step that is working may not be re-entered.
+     *
+     * Note this is about *starting*, not about whether the button is live. Capture is
+     * stopped by its own button, so while it runs the button is enabled and does the
+     * opposite thing — see `MainActivity.applyRecordState`. Reading this as "the button
+     * is disabled" is what left a running capture with no way to stop it.
+     */
     public val isActionable: Boolean get() = !isRunning
 }
 
@@ -51,4 +58,12 @@ public sealed interface StepState {
  * `SystemClock.elapsedRealtimeNanos`, which cannot go backwards, but a caller that
  * subtracts in the wrong order should produce a wrong time rather than a broken one.
  */
-public fun elapsedLabel(millis: Long): String = TODO("packet 0001")
+public fun elapsedLabel(millis: Long): String {
+    // Negative means the caller subtracted in the wrong order; clamp rather than crash.
+    val clamped = maxOf(0L, millis)
+    val totalSeconds = clamped / 1_000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return "%02d:%02d:%02d".format(hours, minutes, seconds)
+}

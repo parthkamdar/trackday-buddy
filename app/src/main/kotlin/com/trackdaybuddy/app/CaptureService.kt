@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Records a session. Raw only — no analysis, no smoothing, no timestamp correction.
@@ -52,6 +54,8 @@ public class CaptureService : Service(), SensorEventListener {
 
     private val queue = RecordQueue()
     private val running = AtomicBoolean(false)
+
+    private val writerFailure = AtomicReference<String?>(null)
 
     private var sensorThread: HandlerThread? = null
     private var writerThread: Thread? = null
@@ -82,6 +86,10 @@ public class CaptureService : Service(), SensorEventListener {
     private fun startCapture(intent: Intent?) {
         if (!running.compareAndSet(false, true)) return
 
+        writerFailure.set(null)
+        lastWriterFailure = null
+        getSystemService(NotificationManager::class.java).cancel(FAILURE_NOTIFICATION_ID)
+
         startForeground(
             NOTIFICATION_ID,
             buildNotification("Recording"),
@@ -97,6 +105,7 @@ public class CaptureService : Service(), SensorEventListener {
         val file = File(dir, "$stamp.tdblog")
         sessionFile = file
         startElapsedNanos = SystemClock.elapsedRealtimeNanos()
+        captureStartElapsedNanos = startElapsedNanos
 
         val profileJson = intent?.getStringExtra(EXTRA_DEVICE_PROFILE)
         val manifest = buildManifest(stamp, profileJson, intent)
@@ -421,7 +430,45 @@ public class CaptureService : Service(), SensorEventListener {
                 writer.writeMarker(SystemClock.elapsedRealtimeNanos(), MarkerKind.SESSION_END, "")
             }
         } catch (e: Exception) {
+            // A dead writer is the end of the session, not an event inside it. On
+            // 2026-10-29 this caught an 8 KiB frame limit, logged, and returned — and
+            // the service went on for sixty-eight minutes holding a wake lock and a
+            // notification that said "Recording" over a file nothing was writing to.
+            // Logging a fault nobody is reading is the same as hiding it.
             Log.e(TAG, "writer failed", e)
+            val why = "${e.javaClass.simpleName}: ${e.message ?: "no detail"}"
+            writerFailure.set(why)
+            lastWriterFailure = why
+            stopBecauseWriterDied()
+        }
+    }
+
+    /**
+     * Ends the capture from the writer thread, which is where the failure is noticed.
+     *
+     * [stopCapture] joins this very thread, so it cannot run here. The service's own
+     * main thread does it, through the same stop path a rider's tap takes.
+     */
+    private fun stopBecauseWriterDied() {
+        Handler(mainLooper).post {
+            stopCapture()
+            // A separate, dismissible notification rather than an edit of the ongoing
+            // one, which stopCapture has just removed. The phone is in a pocket and
+            // the rider is on track: this is the only way they find out today's
+            // session is not being recorded before they get back and look.
+            getSystemService(NotificationManager::class.java).notify(
+                FAILURE_NOTIFICATION_ID,
+                Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("Capture stopped — nothing is being recorded")
+                    .setContentText(writerFailure.get() ?: "the writer stopped")
+                    .setStyle(
+                        Notification.BigTextStyle()
+                            .bigText(writerFailure.get() ?: "the writer stopped"),
+                    )
+                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setAutoCancel(true)
+                    .build(),
+            )
         }
     }
 
@@ -477,6 +524,7 @@ public class CaptureService : Service(), SensorEventListener {
 
     private fun stopCapture() {
         if (!running.compareAndSet(true, false)) return
+        captureStartElapsedNanos = 0L
         sensorManager.unregisterListener(this)
         runCatching { locationManager.removeUpdates(locationListener) }
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
@@ -534,24 +582,69 @@ public class CaptureService : Service(), SensorEventListener {
         )
     }
 
-    private fun buildNotification(text: String): Notification =
-        Notification.Builder(this, CHANNEL_ID)
+    /**
+     * The notification, which carries the only stop control that is always reachable.
+     *
+     * The service is not exported, the activity can be swiped away, and a foreground
+     * service survives both — so without an action here a capture that has lost its
+     * screen can only be ended by force-stopping the app from Settings. A rider who
+     * has just come off track should not have to know that.
+     */
+    private fun buildNotification(text: String): Notification {
+        val stop = PendingIntent.getService(
+            this,
+            0,
+            Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("trackday-buddy")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(null, "Stop capture", stop).build(),
+            )
             .build()
+    }
+
 
     public companion object {
         private const val TAG = "CaptureService"
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 1
 
+        /** Separate from [NOTIFICATION_ID] so stopping the service does not clear it. */
+        private const val FAILURE_NOTIFICATION_ID = 2
+
         public const val ACTION_STOP: String = "com.trackdaybuddy.app.STOP"
         public const val EXTRA_DEVICE_PROFILE: String = "deviceProfile"
         public const val EXTRA_TRACK_NAME: String = "trackName"
         public const val EXTRA_VEHICLE_ID: String = "vehicleId"
         public const val EXTRA_MOUNT_NOTE: String = "mountNote"
+
+        /**
+         * When the current capture started, as `SystemClock.elapsedRealtimeNanos()`.
+         *
+         * Zero when no capture is running. Written here rather than in an Intent extra
+         * because an Activity can be destroyed and recreated (rotation, memory reclaim)
+         * while a capture is in progress, and a timer that restarts at zero while the
+         * session is still recording is worse than no timer. A static field on the
+         * Service survives the Activity lifecycle; it does not survive the process being
+         * killed, but neither does the Service itself.
+         */
+        @Volatile public var captureStartElapsedNanos: Long = 0L
+            private set
+
+        /**
+         * Why the last capture ended by itself, or null if none has.
+         *
+         * Here for the same reason as [captureStartElapsedNanos]: the screen that has
+         * to report it may not exist at the moment the writer dies, and a failure the
+         * rider never sees is the failure that cost a session on 2026-10-29.
+         */
+        @Volatile public var lastWriterFailure: String? = null
+            internal set
 
         /** Batch sensor events in the FIFO rather than waking per sample. */
         private const val BATCH_LATENCY_US = 100_000

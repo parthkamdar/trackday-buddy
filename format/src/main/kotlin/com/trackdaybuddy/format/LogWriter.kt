@@ -21,9 +21,17 @@ public class LogWriter private constructor(
     private val out: OutputStream,
 ) : Closeable {
 
-    /** Reused per record so steady-state capture allocates nothing. */
-    private val scratch = ByteArray(LogFormat.MAX_FRAME_BYTES.coerceAtMost(8 * 1024))
-    private val buf: ByteBuffer = ByteBuffer.wrap(scratch)
+    /**
+     * Reused per record so steady-state capture allocates nothing.
+     *
+     * Sized for the records that repeat — an IMU sample is 21 bytes and the largest
+     * satellite epoch a little over 2 KiB — and grown on demand for the ones that do
+     * not. Until 2026-10-29 this was a hard cap instead, which meant the writer
+     * rejected frames the reader would happily have read: see
+     * [LogFormat.MAX_FRAME_BYTES] and RealProfileManifestTest.
+     */
+    private var scratch = ByteArray(INITIAL_SCRATCH_BYTES)
+    private var buf: ByteBuffer = ByteBuffer.wrap(scratch)
 
     public var recordsWritten: Long = 0L
         private set
@@ -202,10 +210,23 @@ public class LogWriter private constructor(
         buf.put(type.toByte())
     }
 
+    /**
+     * Starts a record whose length is not known until it is built.
+     *
+     * The only limit is the format's own, the one [LogReader] enforces on the way back
+     * in. A writer that refuses what the reader accepts is not a smaller limit, it is a
+     * second and undocumented definition of the format, and the way it announces itself
+     * is a thread dying on a record that was always legal.
+     */
     private fun beginVariable(type: Int, payloadSize: Int) {
         val needed = 1 + payloadSize
-        require(needed <= scratch.size) {
-            "record type $type is $needed bytes, over the ${scratch.size}-byte frame limit"
+        require(needed <= LogFormat.MAX_FRAME_BYTES) {
+            "record type $type is $needed bytes, over the " +
+                "${LogFormat.MAX_FRAME_BYTES}-byte format limit"
+        }
+        if (needed > scratch.size) {
+            scratch = ByteArray(needed.coerceAtLeast(scratch.size * 2))
+            buf = ByteBuffer.wrap(scratch)
         }
         begin(type)
     }
@@ -224,6 +245,12 @@ public class LogWriter private constructor(
 
         /** Comfortably above any real sky; bounds the frame so one epoch cannot overrun. */
         private const val MAX_SATELLITES = 128
+
+        /**
+         * Enough for every record that repeats, so steady-state capture never grows it.
+         * A full 128-satellite epoch is 2 KiB; an IMU sample is 21 bytes.
+         */
+        private const val INITIAL_SCRATCH_BYTES = 8 * 1024
 
         /** 64 KiB keeps syscalls rare at 500 Hz while bounding what a crash can lose. */
         private const val BUFFER_BYTES = 64 * 1024
