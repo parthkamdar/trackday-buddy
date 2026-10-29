@@ -43,6 +43,16 @@ internal object MapSvg {
     private const val VIEW_HEIGHT = 700.0
     private const val MARGIN = 40.0
 
+    /**
+     * How wide to draw a track that does not say how wide it is.
+     *
+     * An assumption, stated rather than hidden: OSM carries no width for Aruani, and a
+     * kart circuit runs 6-8 m. Once a centreline is averaged from the rider's own laps
+     * the width can be measured from how much of it they actually use, which is both
+     * real and more useful.
+     */
+    private const val TRACK_WIDTH_M = 7.0
+
     fun run(args: List<String>): Int {
         val positional = args.filterIndexed { i, a ->
             !a.startsWith("--") && (i == 0 || !args[i - 1].startsWith("--"))
@@ -112,7 +122,7 @@ internal object MapSvg {
         if (outPath != null) {
             File(outPath).writeText(svg)
             println("wrote $outPath")
-            val km = pathLengthM(geoPoints.map { frame.toEnu(it) }) / 1000.0
+            val km = pathLengthM(fixes) / 1000.0
             println("  %d fixes, %.2f km ridden".format(fixes.size, km))
             satellite?.let {
                 println("  satellite: zoom %d, %dx%d @2x, %d KB embedded".format(
@@ -173,10 +183,10 @@ internal object MapSvg {
         // The image bytes, not the URL — a URL would carry the access token.
         appendLine("""<image x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" href="${image.dataUri}"/>""")
 
+        val mpp = WebMercator.metresPerPixel(r.center.latDeg, r.zoom)
+        centerline(track, TRACK_WIDTH_M, mpp) { project(it) }
         trajectory(pts, speeds, maxSpeed)
         timingLines(lines) { project(frame.toGeo(it)) }
-
-        val mpp = WebMercator.metresPerPixel(r.center.latDeg, r.zoom)
         scaleBar(mpp, w, h)
         legend(sessionName, track, fixes, maxSpeed, w, h, satellite = true)
         appendLine("</svg>")
@@ -204,12 +214,39 @@ internal object MapSvg {
         appendLine("""<rect width="100%" height="100%" fill="#111318"/>""")
         appendLine("""<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#c8ccd4}</style>""")
 
+        val frame = EnuFrame(GeoPoint(fixes[0].latDeg, fixes[0].lonDeg))
+        centerline(track, TRACK_WIDTH_M, bounds.metresPerUnit(w, h)) { project(frame.toEnu(it)) }
         trajectory(points.map { project(it) }, speeds, maxSpeed)
         timingLines(lines) { project(it) }
 
         scaleBar(bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
         legend(sessionName, track, fixes, maxSpeed, VIEW_WIDTH, VIEW_HEIGHT, satellite = false)
         appendLine("</svg>")
+    }
+
+    /**
+     * The track itself, drawn at its width rather than as a hairline.
+     *
+     * A centreline tells a rider nothing about whether they used the track; a surface
+     * with their line inside it does (docs/10-product-spec.md §2.6). Width is not in the
+     * OSM data for a kart track, so it is stated here as an assumption rather than
+     * implied as a measurement — and the legend says so.
+     */
+    private fun StringBuilder.centerline(
+        track: TrackDefinition?,
+        widthM: Double,
+        metresPerUnit: Double,
+        project: (GeoPoint) -> Pair<Double, Double>,
+    ) {
+        val points = track?.centerline.orEmpty()
+        if (points.size < 2) return
+        val path = points.mapIndexed { i, p ->
+            val (x, y) = project(GeoPoint(p.latDeg, p.lonDeg))
+            "${if (i == 0) "M" else "L"}${fmt(x)} ${fmt(y)}"
+        }.joinToString(" ")
+        val strokeUnits = widthM / metresPerUnit
+        appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${fmt(strokeUnits)}" stroke-linejoin="round" stroke-linecap="round"/>""")
+        appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.30" stroke-width="1" stroke-dasharray="3 9"/>""")
     }
 
     private fun StringBuilder.trajectory(
@@ -243,7 +280,12 @@ internal object MapSvg {
             val dash = if (line.bearingKnown) "" else """ stroke-dasharray="6 4""""
             appendLine("""<line x1="${fmt(ax)}" y1="${fmt(ay)}" x2="${fmt(bx)}" y2="${fmt(by)}" stroke="$colour" stroke-width="3.5"$dash/>""")
             val label = if (line.bearingKnown) line.name else "${line.name} (no bearing)"
-            appendLine("""<text x="${fmt(bx + 6)}" y="${fmt(by - 4)}" font-size="12" fill="$colour" stroke="#000" stroke-width="2.5" paint-order="stroke">${escape(label)}</text>""")
+            // Roughly 7 px per character at this size. A label that would run past the
+            // right edge is anchored from its other end instead of being cropped.
+            val wouldOverrun = bx + 6 + label.length * 7 > VIEW_WIDTH
+            val anchor = if (wouldOverrun) """ text-anchor="end"""" else ""
+            val labelX = if (wouldOverrun) bx - 6 else bx + 6
+            appendLine("""<text x="${fmt(labelX)}" y="${fmt(by - 4)}" font-size="12" fill="$colour" stroke="#000" stroke-width="2.5" paint-order="stroke"$anchor>${escape(label)}</text>""")
         }
     }
 
@@ -276,8 +318,11 @@ internal object MapSvg {
             // Required when attribution=false is sent to the static-images endpoint.
             if (satellite) append(" · © Mapbox © OpenStreetMap © Maxar")
         }
+        // Two lines, not one. They shared a row until the detail grew long enough to
+        // run underneath the note, which made both unreadable in the one place a rider
+        // would be squinting at a phone in the sun.
+        appendLine("""<text x="${fmt(w - MARGIN)}" y="${fmt(h - 60.0)}" font-size="10.5" fill="#aab2c0" stroke="#000" stroke-width="2.5" paint-order="stroke" text-anchor="end">dots are fixes; the line between them is drawn, not measured</text>""")
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(h - 44.0)}" font-size="11" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">${escape(detail)}</text>""")
-        appendLine("""<text x="${fmt(w - MARGIN)}" y="${fmt(h - 44.0)}" font-size="11" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke" text-anchor="end">dots are fixes; lines between them are drawn, not measured</text>""")
     }
 
     /** Blue (slow) through to yellow (fastest in this session). Relative, never absolute. */
@@ -286,9 +331,19 @@ internal object MapSvg {
         return "rgb(${(60 + 195 * t).roundToInt()},${(110 + 100 * t).roundToInt()},${(230 - 150 * t).roundToInt()})"
     }
 
-    private fun pathLengthM(points: List<Vec3>): Double {
+    /**
+     * Distance ridden, from speed rather than from summing the gaps between fixes.
+     *
+     * Summing positions looks obvious and is badly wrong once they are noisy: at the
+     * 8 m accuracy the Note 10 reports while moving, it overstates the distance by about
+     * a third. See [com.trackdaybuddy.core.lap.LapDetector].
+     */
+    private fun pathLengthM(fixes: List<LogRecord.GnssFix>): Double {
         var total = 0.0
-        for (i in 0 until points.size - 1) total += (points[i + 1] - points[i]).horizontalNorm
+        for (i in 0 until fixes.size - 1) {
+            val dt = (fixes[i + 1].tNanos - fixes[i].tNanos) / 1e9
+            if (dt > 0) total += (fixes[i].speedMps + fixes[i + 1].speedMps) / 2.0 * dt
+        }
         return total
     }
 

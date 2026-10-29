@@ -1,6 +1,7 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.session.SessionSummarizer
+import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -25,8 +26,12 @@ usage:
                                                  or a .mapbox-token file
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
                                   --laps N  --gnss-gap  --drop-samples  --truncate
+                                  --track <t.tdbtrack>  ride a real centreline
+                                  [--hz N] [--noise <metres>]
   tdb import-track <in.rcz> [out.tdbtrack] [--start-finish "<line name>"]
                                   convert a RaceChrono track share to .tdbtrack
+  tdb import-osm <lat>,<lon> [out.tdbtrack] [--radius <m>] [--name <name>]
+                                  pull a circuit outline from OpenStreetMap
   tdb help
 
 """
@@ -44,6 +49,7 @@ public fun main(args: Array<String>) {
         "map" -> exitProcess(MapSvg.run(args.drop(1)))
         "synth" -> exitProcess(synth(args.drop(1)))
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
+        "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
         "help", "--help", "-h" -> {
             println(USAGE.trim())
             exitProcess(0)
@@ -92,6 +98,35 @@ private fun synth(args: List<String>): Int {
         ?: 6
 
     val file = File(path)
+
+    // Riding a real centreline tests the pipeline against the shape of an actual
+    // circuit — a hairpin, a start/finish on a curve — which a circle never produces.
+    val trackPath = args.indexOf("--track").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+    if (trackPath != null) {
+        val trackFile = File(trackPath)
+        if (!trackFile.isFile) {
+            System.err.println("not a file: $trackPath")
+            return 2
+        }
+        val track = TrackDefinition.fromJson(trackFile.readText())
+        if (track.centerline.size < 4) {
+            System.err.println("${track.name} has no centreline — import one: tdb import-osm <lat>,<lon> --merge-into $trackPath")
+            return 2
+        }
+        // --hz exists to separate the simulator's error from the pipeline's: raising
+        // the sample rate must shrink the lap-time spread, and if it does not then the
+        // spread is coming from somewhere else.
+        val hz = args.indexOf("--hz").takeIf { it >= 0 }
+            ?.let { args.getOrNull(it + 1)?.toIntOrNull() } ?: 1
+        val noise = args.indexOf("--noise").takeIf { it >= 0 }
+            ?.let { args.getOrNull(it + 1)?.toDoubleOrNull() } ?: 0.0
+        val records = TrackLapSession.write(
+            file, track, laps, seed = 1, gnssHz = hz, positionNoiseM = noise,
+        )
+        println("wrote ${file.path}: $records records on ${track.name}, ${file.length() / 1024} KiB")
+        println("NOTE: synthetic data. Plumbing tests only - never an accuracy claim.")
+        return 0
+    }
     val records = SyntheticSession.write(
         target = file,
         laps = laps,

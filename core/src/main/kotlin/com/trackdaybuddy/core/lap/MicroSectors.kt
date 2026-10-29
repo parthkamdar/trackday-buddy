@@ -191,27 +191,58 @@ public data class SectorAnalysis(
         val lap = splits.first { it.lapIndex == lapIndex }
         if (lapIndex == referenceLapIndex) return emptyList()
 
+        val deltas = lap.sliceSeconds.indices.map { lap.sliceSeconds[it] - reference.sliceSeconds[it] }
         val losses = mutableListOf<Loss>()
         var i = 0
         while (i < sliceCount) {
-            val delta = lap.sliceSeconds[i] - reference.sliceSeconds[i]
-            if (delta <= 0.0) { i++; continue }
-            var total = 0.0
+            if (deltas[i] <= 0.0) { i++; continue }
             val start = i
-            while (i < sliceCount && lap.sliceSeconds[i] - reference.sliceSeconds[i] > 0.0) {
-                total += lap.sliceSeconds[i] - reference.sliceSeconds[i]
-                i++
-            }
-            losses += Loss(
-                startM = start * sliceLengthM,
-                endM = i * sliceLengthM,
-                secondsLost = total,
-            )
+            while (i < sliceCount && deltas[i] > 0.0) i++
+            trim(deltas, start, i)?.let { losses += it }
         }
         return losses
             .filter { it.secondsLost >= MicroSectors.MIN_REPORTABLE_LOSS_SECONDS }
             .sortedByDescending { it.secondsLost }
             .take(limit)
+    }
+
+    /**
+     * Narrows a run of losing slices to the part that actually cost the time.
+     *
+     * A slice counts as losing if its delta is positive at all, and on two laps of the
+     * same track about half of them are positive by chance. So a genuine loss arrives
+     * padded with noise at both ends, and reporting the padded range sends a rider to a
+     * corner fifty metres before the one that cost them.
+     *
+     * Trimming is against the run's own average rather than a fixed number of seconds,
+     * so it behaves the same whether the loss is a tenth of a second or three.
+     */
+    private fun trim(deltas: List<Double>, from: Int, until: Int): Loss? {
+        var start = from
+        var end = until
+        var total = (start until end).sumOf { deltas[it] }
+        while (end - start > 1) {
+            val fairShare = total / (end - start)
+            val headIsNoise = deltas[start] < fairShare * EDGE_SHARE
+            val tailIsNoise = deltas[end - 1] < fairShare * EDGE_SHARE
+            if (!headIsNoise && !tailIsNoise) break
+            if (headIsNoise) { total -= deltas[start]; start++ }
+            if (end - start > 1 && tailIsNoise) { total -= deltas[end - 1]; end-- }
+        }
+        if (end <= start) return null
+        return Loss(
+            startM = start * sliceLengthM,
+            endM = end * sliceLengthM,
+            secondsLost = total,
+        )
+    }
+
+    private companion object {
+        /**
+         * A slice at the edge of a run is noise if it carries less than this share of
+         * what an average slice in that run carries.
+         */
+        const val EDGE_SHARE = 0.25
     }
 
     public data class Loss(val startM: Double, val endM: Double, val secondsLost: Double) {

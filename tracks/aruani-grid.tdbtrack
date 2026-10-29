@@ -3,13 +3,13 @@
     "id": "aruani",
     "name": "Aruani",
     "source": "RACECHRONO_RCZ",
-    "sourceDetail": "track_aruani_1.rcz",
+    "sourceDetail": "track_aruani_1.rcz; centreline from OSM way 956134919, found within 1000 m of 12.877388,77.743318",
     "startFinish": {
         "name": "New trap",
         "centerLatDeg": 12.8773875,
         "centerLonDeg": 77.743318,
         "bearingDeg": 271.0,
-        "widthM": 15.0,
+        "widthM": 42.0,
         "uniDirectional": true,
         "importedType": 4
     },
@@ -25,6 +25,463 @@
             "importedType": 3
         }
     ],
-    "centerline": [],
-    "notes": "Imported from RaceChrono; start/finish assigned by hand."
+    "centerline": [
+        {
+            "sM": 0.0,
+            "latDeg": 12.8774422,
+            "lonDeg": 77.7421861,
+            "headingDeg": 232.27217033869687,
+            "curvaturePerM": 0.0
+        },
+        {
+            "sM": 2.2779952560533996,
+            "latDeg": 12.8774296,
+            "lonDeg": 77.7421695,
+            "headingDeg": 236.75287217955892,
+            "curvaturePerM": -0.041043144489055716
+        },
+        {
+            "sM": 6.084882575844044,
+            "latDeg": 12.8774121,
+            "lonDeg": 77.7421393,
+            "headingDeg": 221.28381512337296,
+            "curvaturePerM": 0.1510641841372189
+        },
+        {
+            "sM": 10.208704568788203,
+            "latDeg": 12.8773782,
+            "lonDeg": 77.7421235,
+            "headingDeg": 192.4644553352614,
+            "curvaturePerM": 0.014633982291577854
+        },
+        {
+            "sM": 38.876705832763406,
+            "latDeg": 12.8771236,
+            "lonDeg": 77.7420743,
+            "headingDeg": 192.113284245608,
+            "curvaturePerM": -0.0009955557547100368
+        },
+        {
+            "sM": 87.18568211024902,
+            "latDeg": 12.876698,
+            "lonDeg": 77.7419747,
+            "headingDeg": 192.55123556738863,
+            "curvaturePerM": 0.00146689970327583
+        },
+        {
+            "sM": 96.22111943030005,
+            "latDeg": 12.8766177,
+            "lonDeg": 77.7419595,
+            "headingDeg": 188.18807817990285,
+            "curvaturePerM": 0.004262595116710121
+        },
+        {
+            "sM": 115.317743043089,
+            "latDeg": 12.8764464,
+            "lonDeg": 77.7419378,
+            "headingDeg": 188.32138124426075,
+            "curvaturePerM": -0.0042466843226357945
+        },
+        {
+            "sM": 125.48251894044569,
+            "latDeg": 12.8763561,
+            "lonDeg": 77.7419205,
+            "headingDeg": 190.14279760498283,
+            "curvaturePerM": 0.0015628570250109765
+        },
+        {
+            "sM": 136.70550456862674,
+            "latDeg": 12.8762561,
+            "lonDeg": 77.7419031,
+            "headingDeg": 174.65712905674252,
+            "curvaturePerM": 0.06476280148499812
+        },
+        {
+            "sM": 144.71424457467285,
+            "latDeg": 12.8761914,
+            "lonDeg": 77.7419362,
+            "headingDeg": 120.99769563254972,
+            "curvaturePerM": 0.0725518569726156
+        },
+        {
+            "sM": 159.4645069722356,
+            "latDeg": 12.8761589,
+            "lonDeg": 77.742068,
+            "headingDeg": 96.85964178429231,
+            "curvaturePerM": 0.012912902100910301
+        },
+        {
+            "sM": 179.00719077017754,
+            "latDeg": 12.8761546,
+            "lonDeg": 77.742248,
+            "headingDeg": 89.47636282041714,
+            "curvaturePerM": 0.011299941548992706
+        },
+        {
+            "sM": 184.93242094845257,
+            "latDeg": 12.876161,
+            "lonDeg": 77.7423022,
+            "headingDeg": 63.20657338969801,
+            "curvaturePerM": 0.08481268830485861
+        },
+        {
+            "sM": 192.9708480872437,
+            "latDeg": 12.876209,
+            "lonDeg": 77.7423578,
+            "headingDeg": 21.014492772521464,
+            "curvaturePerM": 0.11448789277762376
+        },
+        {
+            "sM": 201.07489826254422,
+            "latDeg": 12.8762818,
+            "lonDeg": 77.7423495,
+            "headingDeg": 337.8546912714884,
+            "curvaturePerM": 0.05600601709851507
+        },
+        {
+            "sM": 210.7759150982027,
+            "latDeg": 12.8763534,
+            "lonDeg": 77.7422979,
+            "headingDeg": 338.6930048235956,
+            "curvaturePerM": -0.047497619402020984
+        },
+        {
+            "sM": 220.93063778902123,
+            "latDeg": 12.8764443,
+            "lonDeg": 77.7422849,
+            "headingDeg": 348.5984574659293,
+            "curvaturePerM": 0.015298966778118577
+        },
+        {
+            "sM": 228.7165169104176,
+            "latDeg": 12.876512,
+            "lonDeg": 77.7422653,
+            "headingDeg": 359.25006416151206,
+            "curvaturePerM": -0.047742015903252055
+        },
+        {
+            "sM": 239.63428168731272,
+            "latDeg": 12.8766092,
+            "lonDeg": 77.7422827,
+            "headingDeg": 12.280154525021374,
+            "curvaturePerM": -0.01187800878006165
+        },
+        {
+            "sM": 246.44740403163502,
+            "latDeg": 12.8766684,
+            "lonDeg": 77.7423,
+            "headingDeg": 25.55598770612005,
+            "curvaturePerM": -0.023330626054744973
+        },
+        {
+            "sM": 260.6817544790576,
+            "latDeg": 12.8767797,
+            "lonDeg": 77.7423658,
+            "headingDeg": 38.786356951529,
+            "curvaturePerM": -0.0361759118872485
+        },
+        {
+            "sM": 269.0174226836919,
+            "latDeg": 12.8768243,
+            "lonDeg": 77.7424277,
+            "headingDeg": 58.6440856445401,
+            "curvaturePerM": -0.021258567959899097
+        },
+        {
+            "sM": 277.11512564518057,
+            "latDeg": 12.8768567,
+            "lonDeg": 77.7424946,
+            "headingDeg": 76.54946756872971,
+            "curvaturePerM": -0.03579144296995587
+        },
+        {
+            "sM": 289.51619373524846,
+            "latDeg": 12.8768667,
+            "lonDeg": 77.7426084,
+            "headingDeg": 103.66241669640988,
+            "curvaturePerM": -0.05936334283258998
+        },
+        {
+            "sM": 300.36281156047323,
+            "latDeg": 12.8768101,
+            "lonDeg": 77.74269,
+            "headingDeg": 138.91148883836166,
+            "curvaturePerM": -0.05492541365902634
+        },
+        {
+            "sM": 308.95688131860896,
+            "latDeg": 12.876739,
+            "lonDeg": 77.7427219,
+            "headingDeg": 164.32604890796608,
+            "curvaturePerM": -0.032216985417341436
+        },
+        {
+            "sM": 317.68715781345793,
+            "latDeg": 12.8766608,
+            "lonDeg": 77.7427327,
+            "headingDeg": 177.49478155574127,
+            "curvaturePerM": -0.01621968961787548
+        },
+        {
+            "sM": 328.8869813111694,
+            "latDeg": 12.8765596,
+            "lonDeg": 77.7427299,
+            "headingDeg": 180.04099938388688,
+            "curvaturePerM": 0.013415818762005672
+        },
+        {
+            "sM": 332.82524488953015,
+            "latDeg": 12.8765241,
+            "lonDeg": 77.7427326,
+            "headingDeg": 161.63968559817886,
+            "curvaturePerM": 0.11737532929372346
+        },
+        {
+            "sM": 336.9742027241611,
+            "latDeg": 12.8764922,
+            "lonDeg": 77.7427527,
+            "headingDeg": 130.1204438299361,
+            "curvaturePerM": 0.07749007735068472
+        },
+        {
+            "sM": 345.01656569678727,
+            "latDeg": 12.8764549,
+            "lonDeg": 77.7428163,
+            "headingDeg": 118.49065524363135,
+            "curvaturePerM": 0.005410546288943219
+        },
+        {
+            "sM": 360.3621985263092,
+            "latDeg": 12.8763914,
+            "lonDeg": 77.742942,
+            "headingDeg": 114.81530702356446,
+            "curvaturePerM": 0.04665213722460876
+        },
+        {
+            "sM": 362.17886683352555,
+            "latDeg": 12.8763903,
+            "lonDeg": 77.7429587,
+            "headingDeg": 93.95920745312799,
+            "curvaturePerM": -0.0003551745856800892
+        },
+        {
+            "sM": 373.8204995591452,
+            "latDeg": 12.876383,
+            "lonDeg": 77.7430657,
+            "headingDeg": 94.85296669903602,
+            "curvaturePerM": -0.001770142586957345
+        },
+        {
+            "sM": 391.07993424437655,
+            "latDeg": 12.8763682,
+            "lonDeg": 77.743224,
+            "headingDeg": 86.45261819368875,
+            "curvaturePerM": 0.04514252586277334
+        },
+        {
+            "sM": 398.00353540501544,
+            "latDeg": 12.8763961,
+            "lonDeg": 77.7432811,
+            "headingDeg": 63.58309005726164,
+            "curvaturePerM": -0.0004921441531874199
+        },
+        {
+            "sM": 402.12061392557723,
+            "latDeg": 12.8764126,
+            "lonDeg": 77.7433151,
+            "headingDeg": 30.995781458241254,
+            "curvaturePerM": 0.0828325386650926
+        },
+        {
+            "sM": 415.1594241212104,
+            "latDeg": 12.8765225,
+            "lonDeg": 77.7433585,
+            "headingDeg": 14.842938507906467,
+            "curvaturePerM": 0.015019389265812895
+        },
+        {
+            "sM": 429.8529402225777,
+            "latDeg": 12.8766536,
+            "lonDeg": 77.7433802,
+            "headingDeg": 9.143895596822631,
+            "curvaturePerM": 0.00030922890880944956
+        },
+        {
+            "sM": 438.8587685024233,
+            "latDeg": 12.876734,
+            "lonDeg": 77.7433932,
+            "headingDeg": 3.628007254538147,
+            "curvaturePerM": 0.019565330544407344
+        },
+        {
+            "sM": 448.45331303077137,
+            "latDeg": 12.8768207,
+            "lonDeg": 77.743391,
+            "headingDeg": 357.2481908827846,
+            "curvaturePerM": 0.00458913155093939
+        },
+        {
+            "sM": 458.5342462711549,
+            "latDeg": 12.8769116,
+            "lonDeg": 77.7433845,
+            "headingDeg": 333.1563069011364,
+            "curvaturePerM": 0.0812577693615148
+        },
+        {
+            "sM": 468.08421588599384,
+            "latDeg": 12.8769659,
+            "lonDeg": 77.7433161,
+            "headingDeg": 300.6520671285028,
+            "curvaturePerM": 0.032668829225160484
+        },
+        {
+            "sM": 476.9492226600308,
+            "latDeg": 12.8769955,
+            "lonDeg": 77.7432402,
+            "headingDeg": 274.7294292711477,
+            "curvaturePerM": 0.04040820490044129
+        },
+        {
+            "sM": 491.37736293245416,
+            "latDeg": 12.8769828,
+            "lonDeg": 77.7431079,
+            "headingDeg": 258.7575605152495,
+            "curvaturePerM": 0.010886470159995842
+        },
+        {
+            "sM": 509.4769624399992,
+            "latDeg": 12.8769384,
+            "lonDeg": 77.7429474,
+            "headingDeg": 253.23925807228687,
+            "curvaturePerM": 0.0037435513738520525
+        },
+        {
+            "sM": 518.9305022859653,
+            "latDeg": 12.876911,
+            "lonDeg": 77.7428649,
+            "headingDeg": 268.196040040196,
+            "curvaturePerM": -0.04344341221632664
+        },
+        {
+            "sM": 532.3121785889714,
+            "latDeg": 12.8769321,
+            "lonDeg": 77.7427435,
+            "headingDeg": 288.13814171706827,
+            "curvaturePerM": -0.022685039134943165
+        },
+        {
+            "sM": 544.722822695938,
+            "latDeg": 12.8769828,
+            "lonDeg": 77.7426415,
+            "headingDeg": 302.25711258503054,
+            "curvaturePerM": -0.04553164862407678
+        },
+        {
+            "sM": 548.8480014083661,
+            "latDeg": 12.8770108,
+            "lonDeg": 77.7426164,
+            "headingDeg": 332.01256223426714,
+            "curvaturePerM": -0.057200868447817035
+        },
+        {
+            "sM": 556.917513551786,
+            "latDeg": 12.8770788,
+            "lonDeg": 77.7425895,
+            "headingDeg": 353.84212235532095,
+            "curvaturePerM": -0.07855019298057782
+        },
+        {
+            "sM": 563.5305548311284,
+            "latDeg": 12.8771372,
+            "lonDeg": 77.7426025,
+            "headingDeg": 16.278543978471077,
+            "curvaturePerM": -0.01311695123881376
+        },
+        {
+            "sM": 574.0577995559391,
+            "latDeg": 12.8772273,
+            "lonDeg": 77.7426337,
+            "headingDeg": 34.47370418955859,
+            "curvaturePerM": -0.07545047772087556
+        },
+        {
+            "sM": 581.2349050110514,
+            "latDeg": 12.8772618,
+            "lonDeg": 77.7426897,
+            "headingDeg": 65.77342703742795,
+            "curvaturePerM": -0.043722259248692434
+        },
+        {
+            "sM": 587.5221018651981,
+            "latDeg": 12.8772767,
+            "lonDeg": 77.7427456,
+            "headingDeg": 87.05630288832003,
+            "curvaturePerM": -0.02503283983359278
+        },
+        {
+            "sM": 604.4820744339987,
+            "latDeg": 12.8772725,
+            "lonDeg": 77.7429018,
+            "headingDeg": 95.11845705930693,
+            "curvaturePerM": -0.002419814885784096
+        },
+        {
+            "sM": 655.6404510968129,
+            "latDeg": 12.8772218,
+            "lonDeg": 77.7433703,
+            "headingDeg": 94.05452155252243,
+            "curvaturePerM": 0.01439438196140532
+        },
+        {
+            "sM": 661.0704390309991,
+            "latDeg": 12.8772366,
+            "lonDeg": 77.743418,
+            "headingDeg": 63.62144059651206,
+            "curvaturePerM": 0.07343094072554819
+        },
+        {
+            "sM": 665.2506879894012,
+            "latDeg": 12.8772598,
+            "lonDeg": 77.7434484,
+            "headingDeg": 19.07729059160806,
+            "curvaturePerM": 0.21880419014476718
+        },
+        {
+            "sM": 670.2349436108427,
+            "latDeg": 12.8773044,
+            "lonDeg": 77.7434419,
+            "headingDeg": 338.0625289816626,
+            "curvaturePerM": 0.09862279408134425
+        },
+        {
+            "sM": 675.0722115028533,
+            "latDeg": 12.8773397,
+            "lonDeg": 77.7434156,
+            "headingDeg": 310.44224653577436,
+            "curvaturePerM": 0.08814305397654781
+        },
+        {
+            "sM": 680.3276995323756,
+            "latDeg": 12.8773621,
+            "lonDeg": 77.7433729,
+            "headingDeg": 283.03728688325543,
+            "curvaturePerM": 0.08584911479333224
+        },
+        {
+            "sM": 686.3949612364879,
+            "latDeg": 12.8773621,
+            "lonDeg": 77.743317,
+            "headingDeg": 273.9352217858671,
+            "curvaturePerM": -0.0011153974930187536
+        },
+        {
+            "sM": 809.4597660089911,
+            "latDeg": 12.8774422,
+            "lonDeg": 77.7421861,
+            "headingDeg": 274.12909412830464,
+            "curvaturePerM": 0.0
+        }
+    ],
+    "attribution": "\u00a9 OpenStreetMap contributors (ODbL)",
+    "notes": "Start/finish widened from %.0f m to 42 m on 2026-10-29. Not a change of where the line is, only of how far it extends either side: at the 8-12 m position noise the Note 10 reports while moving, a 15 m gate misses crossings and merges laps. Simulated over 8 laps, 40-45 m was correct at 5, 8 and 12 m noise; below 30 m missed crossings, above 50 m began catching the circuit elsewhere. There is 20 m of clearance to the nearest other part of the track. Imported from RaceChrono; start/finish assigned by hand."
 }

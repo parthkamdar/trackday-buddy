@@ -255,8 +255,14 @@ because a ~1 km kart track is not a scaled-down MMRT:
 
 Consequences, all of which must be **derived from the track, never hard-coded**:
 
-- **Start/finish trap width** scales with track width, not a fixed 50–75 m. On a 7 m-wide
-  kart track a 50 m trap is nonsense. Derive it during track learning.
+- **Start/finish trap width is sized for the receiver, not for the tarmac.** A gate has
+  two jobs that pull against each other: be wide enough that a noisy position still
+  lands inside it, and narrow enough not to catch the circuit somewhere else. Measured
+  at Aruani, 40–45 m detected every lap at 5, 8 and 12 m of position noise, while 15 m
+  missed crossings and merged laps, and 60 m began catching the track elsewhere. Derive
+  it from both: roughly six times the reported position accuracy, capped at half the
+  clearance to the nearest other part of the centreline. A 7 m-wide kart track still
+  needs a gate several times wider than the track.
 - **Micro-sector length** is `lapLength / 200`, clamped to 5–15 m, so every track gets
   ~200 comparable slices regardless of size.
 - **Minimum lap-time debounce** scales from the learned lap length, not a constant.

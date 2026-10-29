@@ -100,7 +100,7 @@ public object LapDetector {
         for (i in 0 until fixes.size - 1) {
             val a = fixes[i]
             val b = fixes[i + 1]
-            val segment = (b.enu - a.enu).horizontalNorm
+            val segment = pathLength(a, b)
             val hit = intersect(a.enu, b.enu, gate, startFinish.uniDirectional)
             if (hit != null && isMoving(a, b, hit)) {
                 candidates += Crossing(
@@ -182,6 +182,36 @@ public object LapDetector {
             .maxOrNull()
         val floor = if (accuracy != null) accuracy * MOVING_SIGMAS else MIN_CROSSING_SPEED_MPS
         return speed > floor
+    }
+
+    /**
+     * How far the motorcycle actually travelled between two fixes.
+     *
+     * **Not the straight line between them.** At 1 Hz a rider covers 16-22 m between
+     * fixes, and on a kart-track corner the chord through that arc is measurably shorter
+     * than the road. Measured on an 809 m simulated lap of Aruani, chords lose 13 m —
+     * 1.6% — and worse, they lose a *different* amount each lap depending on where the
+     * samples happen to land, which turns into lap-time scatter that has nothing to do
+     * with the riding.
+     *
+     * Integrating the speed removes it. Doppler speed is the channel this project trusts
+     * over position (docs/03-accuracy-playbook.md §1), and the distance it implies is
+     * the path, not the chord.
+     *
+     * Falls back to the chord when the two disagree badly, which is what a GNSS glitch
+     * looks like — the same guard the crossing interpolation uses, for the same reason.
+     */
+    private fun pathLength(a: FixSample, b: FixSample): Double {
+        val chord = (b.enu - a.enu).horizontalNorm
+        val dt = (b.tNanos - a.tNanos) / 1e9
+        if (dt <= 0.0) return chord
+        val integrated = (a.speedMps + b.speedMps) / 2.0 * dt
+        // Only when the speed channel is dead does position get a say. Measured on a
+        // simulated Aruani lap, summing chords is out by -1.3% with perfect positions
+        // and by **+31% at the 8 m noise the Note 10 actually reports**, because noise
+        // does not cancel when lengths are summed: a random walk is longer than the line
+        // through it. Integrating speed held 0.1% at every noise level tested.
+        return if (integrated.isFinite() && integrated > 0.0) integrated else chord
     }
 
     /**

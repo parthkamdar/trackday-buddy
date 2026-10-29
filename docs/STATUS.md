@@ -64,7 +64,7 @@ Two road sessions on 2026-10-28 evening, Note 10, hotspot on throughout:
 | accel / gyro | 500.0 Hz, 0.0% jitter | 500.0 Hz, 0.0% jitter |
 | GNSS fixes | 305 at 1.00 Hz | 1,294 at 1.00 Hz |
 | raw measurements | 13,667 | 59,985 |
-| path / max speed | 2.1 km, 46 km/h | 2.6 km, 57 km/h |
+| distance / max speed | 1.8 km, 46 km/h | 1.9 km, 57 km/h |
 | thermal | status 0 throughout | status 0 throughout |
 
 **The GNSS write path works** — that was the last unproven part of Phase 0, and it is
@@ -424,6 +424,59 @@ now reports worst-gap alongside jitter for exactly this reason.
   rests on it any more.
 - The gyro's missing FIFO means a scheduling stall loses samples outright. The writer
   thread must never block, and this is a thing to watch in the phase-6 thermal work.
+
+## Two findings that change how laps are measured
+
+Both came out of simulating a session on Aruani's real OSM geometry on 2026-10-29, with
+the position noise the Note 10 actually reports.
+
+### Distance must come from speed, never from summing positions
+
+Adding up the straight lines between fixes is the obvious method and is badly wrong once
+the positions are noisy — noise does not cancel when lengths are added, because a random
+walk is longer than the line through it. Measured on a simulated 809 m lap:
+
+| position noise | summing the gaps | integrating speed |
+|---|---|---|
+| 0 m (perfect) | −1.3% | **+0.1%** |
+| 2 m | +0.5% | **+0.1%** |
+| 5 m | +10.7% | **+0.1%** |
+| **8 m — what the Note 10 reports while moving** | **+30.8%** | **+0.1%** |
+
+This is [03 §1](03-accuracy-playbook.md) — Doppler speed is the primary channel, not
+position — with a number attached for the first time.
+
+**It means a figure already reported here was wrong.** The 21.7-minute road session was
+described as 2.56 km; it is **1.92 km**, and the pocket session is 1.82 km rather than
+2.1 km. Both were overstated by about a third by exactly this effect. Corrected above,
+and pinned by a test that also checks the wrong method still fails, so the reason stays
+on record.
+
+### A timing gate must be sized for the receiver, not just the track
+
+[10 §2.5.1](10-product-spec.md) said trap width scales with track width. That is half the
+rule. A gate also has to be wide enough that a noisy position still lands inside it, and
+Aruani's imported 15 m trap is not. Eight laps simulated, laps correctly detected:
+
+| gate width | 5 m noise | 8 m noise | 12 m noise |
+|---|---|---|---|
+| 20–25 m | 7 of 7 | 6 | 4 |
+| 30–35 m | 7 of 7 | 7 of 7 | 6 |
+| **40–45 m** | **7 of 7** | **7 of 7** | **7 of 7** |
+| 50–60 m | 7 of 7 | 7 of 7 | 5 |
+
+Too narrow and crossings are missed, merging two laps into one — at 15 m and 8 m noise,
+that produced a 1:41 "lap" of 1608 m, correctly flagged as too long but still wrong. Too
+wide and the gate starts catching the circuit somewhere else.
+
+**`tracks/aruani-grid.tdbtrack` is now 42 m**, the middle of the working window, with
+20 m of clearance to the nearest other part of the track measured from the OSM
+centreline. **The line has not moved** — only its length — so lap times are unaffected;
+what changes is whether a crossing is seen at all.
+
+It also means RaceChrono's 50 m default, which this project called "nonsense on a 7 m
+kart track", is better reasoned than it looked: it is sized for the receiver. The
+criticism was right about the tarmac and wrong about the measurement.
 
 ## Phase 2's capture blocker — RESOLVED 2026-10-29 by log format v2
 
