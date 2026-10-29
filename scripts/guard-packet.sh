@@ -75,7 +75,7 @@ if [ -z "$BASE" ] && [ -f "$PACKET_DIR/BASE" ]; then
         echo "guard-packet: $PACKET_DIR/BASE is empty - refusing to guess." >&2
         exit 2
     }
-    git rev-parse --verify --quiet "$BASE" >/dev/null || {
+    git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || {
         echo "guard-packet: $PACKET_DIR/BASE names '$BASE', which this repository does not have." >&2
         echo "  The contract commit is the packet's base. Fetch it, or fix the file." >&2
         exit 2
@@ -92,13 +92,20 @@ if [ -z "$ALLOWLIST" ] && [ -f "$PACKET_DIR/allowlist" ]; then
     ALLOWLIST="$PACKET_DIR/allowlist"
 fi
 [ -n "$BASE" ] || BASE="HEAD~1"
-git rev-parse --verify --quiet "$BASE" >/dev/null || {
-    echo "guard-packet: base ref '$BASE' does not exist" >&2; exit 2
+# `^{commit}` rather than a bare verify: the null SHA, and anything else merely shaped
+# like one, satisfies a bare `--verify` and then fails inside `git diff` — which used to
+# produce an empty change list and read as clean. A guard that passes when it cannot see
+# the diff is worse than no guard.
+git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || {
+    echo "guard-packet: base ref '$BASE' is not a commit in this repository" >&2; exit 2
 }
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")"
 
-mapfile -t CHANGED < <(git diff --name-only "$MERGE_BASE"...HEAD)
+DIFF="$(git diff --name-only "$MERGE_BASE"...HEAD)" || {
+    echo "guard-packet: could not diff $MERGE_BASE...HEAD" >&2; exit 2
+}
+mapfile -t CHANGED < <(printf '%s' "$DIFF" | grep -v '^$' || true)
 if [ "${#CHANGED[@]}" -eq 0 ]; then
     echo "guard-packet: no changes against $BASE — nothing to check."
     exit 0
@@ -132,11 +139,14 @@ violations=()
 outside=()
 
 for path in "${CHANGED[@]}"; do
+    # A packet's own RESULT.md is the one thing the executor writes in .handoff/, and
+    # it is exempt from both checks. Hanging this off the protected branch below made
+    # it depend on .handoff/packets/* being protected, which is true now and was not
+    # before — so a real packet failed for writing the file it is required to write.
+    case "$path" in
+        .handoff/packets/*/RESULT.md) continue ;;
+    esac
     if [ "${#PROTECTED[@]}" -gt 0 ] && matches_any "$path" "${PROTECTED[@]}"; then
-        # A packet's own RESULT.md is the one thing the executor writes in .handoff/.
-        case "$path" in
-            .handoff/packets/*/RESULT.md) continue ;;
-        esac
         violations+=("$path")
         continue
     fi
