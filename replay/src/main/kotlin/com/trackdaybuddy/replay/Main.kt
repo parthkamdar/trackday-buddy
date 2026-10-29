@@ -38,6 +38,8 @@ usage:
                                   place a start/finish on a loop you have ridden
                                   --at <lat>,<lon> | --at-seconds <t>
                                   [--name "<name>"] [--width <m>]
+  tdb debrief <session.tdblog>    three things and the session card
+                                  --track <t.tdbtrack>
   tdb corners <session.tdblog>    the corner x lap table  --track <t.tdbtrack>
                                   every metric is suppressed until a fixture validates it
   tdb track   <file.tdbtrack>     corners, straights and sectors, from the centreline
@@ -62,6 +64,7 @@ public fun main(args: Array<String>) {
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
         "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
         "make-track" -> exitProcess(MakeTrack.run(args.drop(1)))
+        "debrief" -> exitProcess(DebriefReport.run(args.drop(1)))
         "corners" -> exitProcess(Corners.run(args.drop(1)))
         "track" -> exitProcess(TrackReport.run(args.drop(1)))
         "help", "--help", "-h" -> {

@@ -33,6 +33,15 @@ public data class CornerPass(
     val minSpeedMps: Double,
     val exitSpeedMps: Double,
     val brakeSeconds: Double?,
+    /**
+     * Seconds from turn-in to the exit of the corner.
+     *
+     * The corner's own time and nothing else. A bad exit also costs time down the
+     * straight that follows, and that cost is not in here — it belongs to the straight,
+     * and attributing it to the corner would double-count it against whatever finding
+     * the straight produces.
+     */
+    val throughSeconds: Double?,
     /** The receiver's own one-sigma on the speeds above, at the slowest point. */
     val speedAccuracyMps: Double,
     /**
@@ -172,6 +181,11 @@ public object CornerPhases {
             minSpeedSM = slowest.sM,
             minSpeedMps = slowest.speedMps,
             exitSpeedMps = exitSpeed,
+            throughSeconds = run {
+                val inAt = lap.timeAt(corner.startSM)
+                val outAt = lap.timeAt(corner.endSM)
+                if (inAt != null && outAt != null) outAt - inAt else null
+            },
             speedAccuracyMps = slowest.speedAccuracyMps,
             fixSpacingM = spacingAround(lap, brakePoint.sM),
             brakeSeconds = if (braked && brakeStartTime != null && slowestTime != null) {

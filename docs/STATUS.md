@@ -262,6 +262,25 @@ metadata this dataset is missing.
   **A synthetic rider that brakes before the corner would make the next fixture
   better**; worth adding to `tdb synth` before the next road ride.
 
+- **Phase 5: the debrief.** `:core` gains `DebriefBuilder` — stage 12, turning a
+  session into three sentences — and `:replay` gains `tdb debrief`. Layer 1 is at most
+  three findings ranked by time cost; Layer 2 is the session card (best lap,
+  theoretical best, the gap, clean laps, consistency, every lap with its reason).
+  **The ranking rule is the design.** Findings that can be priced in seconds outrank
+  findings that cannot, and nothing invents a conversion to climb the list — brake-point
+  scatter in metres does not become seconds without assuming how the rider would
+  otherwise have ridden. Four kinds of finding: time lost at a corner against the
+  rider's own best pass, left/right asymmetry, brake-point scatter, and lap-time
+  scatter (priced as the time riding every lap like the best one gives back).
+  **Every finding is currently withheld**, and the report says so rather than printing
+  an empty page — a debrief showing nothing would otherwise be indistinguishable from
+  a session with nothing wrong in it. On the synthetic Aruani session: 11 findings
+  made, 11 withheld, all waiting on a fixture.
+  **Two bugs the real run caught that the tests had not.** A concatenated format string
+  formats only its last literal, so `%.2f` reached the page verbatim; and laps were
+  numbered from `Lap.index`, which the detector counts from the crossing that opened
+  the lap, so the first lap printed as lap 2. Both now have tests.
+
 ## What the ride data showed
 
 Analysed with `tdb inspect`, `tdb fixes` and `tdb imu` over both sessions.

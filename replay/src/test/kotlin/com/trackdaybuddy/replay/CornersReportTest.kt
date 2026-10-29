@@ -91,6 +91,7 @@ class CornersReportTest {
         minSpeedMps = 12.0,
         exitSpeedMps = 20.0,
         brakeSeconds = 3.0,
+        throughSeconds = 4.0,
         speedAccuracyMps = 0.3,
         fixSpacingM = 28.0,
     )
