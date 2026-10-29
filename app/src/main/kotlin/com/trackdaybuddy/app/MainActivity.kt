@@ -97,8 +97,31 @@ public class MainActivity : Activity() {
             } else {
                 timerLabel.visibility = android.view.View.GONE
                 timerHandler.removeCallbacks(this)
+                // The service can end a capture without being asked — the writer dies,
+                // the session is over. The screen must follow it rather than keep
+                // offering a Stop button for something that already stopped.
+                if (recordState.isRunning) reconcileWithService()
             }
         }
+    }
+
+    /**
+     * Makes the record step say what the service is actually doing.
+     *
+     * Called whenever the activity notices the capture is no longer running but the
+     * screen still thinks it is. A capture that died is reported as a failure, with the
+     * reason, because a green "Stopped" over an empty log is how an afternoon gets
+     * thrown away without anyone noticing.
+     */
+    private fun reconcileWithService() {
+        val failure = CaptureService.lastWriterFailure
+        if (failure != null) {
+            applyRecordState(StepState.Failed("Capture failed — nothing recorded"))
+            log("\nCAPTURE FAILED\n  $failure\n  The session file holds nothing usable.")
+        } else {
+            applyRecordState(StepState.Done("Stopped — see Sessions tab"))
+        }
+        refreshSessions()
     }
 
     // ── Preflight state ───────────────────────────────────────────────────────────────
@@ -116,6 +139,9 @@ public class MainActivity : Activity() {
         if (CaptureService.captureStartElapsedNanos != 0L) {
             applyRecordState(StepState.Running("Capturing…"))
             startTimer()
+        } else if (CaptureService.lastWriterFailure != null) {
+            // The capture died while this screen did not exist. Say so on sight.
+            reconcileWithService()
         }
     }
 
@@ -357,13 +383,24 @@ public class MainActivity : Activity() {
         renderStepState(preflightButtonView, preflightStatusView, "Pre-flight check", state)
     }
 
+    /**
+     * Capture is the one step whose Running state is not "wait".
+     *
+     * Every other step runs for seconds and finishes by itself, so disabling its button
+     * while it works is right. A capture runs until a rider ends it, which makes the
+     * moment it is running the only moment its button matters. On 2026-10-29 it was
+     * rendered like all the others — greyed out, labelled "⟳ Capturing…" — and a
+     * session recorded for sixty-eight minutes with no way to stop it from the app.
+     */
     private fun applyRecordState(state: StepState) {
         recordState = state
-        val label = when {
-            state is StepState.Running -> "Stop capture"
-            else -> "Start capture"
-        }
-        renderStepState(recordButtonView, recordStatusView, label, state)
+        renderStepState(
+            recordButtonView,
+            recordStatusView,
+            idleLabel = "Start capture",
+            state = state,
+            runningLabel = "■  Stop capture",
+        )
     }
 
     /**
@@ -373,8 +410,17 @@ public class MainActivity : Activity() {
      * "✓" prefix; Failed is red with a "✗" prefix. Colour alone is not enough to
      * distinguish them at arm's length in sunlight, so shape (the symbol) and text
      * (the label) differ too — as the brief requires.
+     *
+     * [runningLabel] is for a step that is stopped rather than waited for: given one,
+     * Running keeps the button enabled and shows that label instead of a spinner.
      */
-    private fun renderStepState(btn: Button, statusView: TextView, idleLabel: String, state: StepState) {
+    private fun renderStepState(
+        btn: Button,
+        statusView: TextView,
+        idleLabel: String,
+        state: StepState,
+        runningLabel: String? = null,
+    ) {
         when (state) {
             is StepState.Idle -> {
                 btn.text = idleLabel
@@ -382,8 +428,12 @@ public class MainActivity : Activity() {
                 statusView.visibility = android.view.View.GONE
             }
             is StepState.Running -> {
-                btn.text = if (state.note.isNotEmpty()) "⟳  ${state.note}" else "⟳  Working…"
-                btn.isEnabled = false
+                btn.text = when {
+                    runningLabel != null -> runningLabel
+                    state.note.isNotEmpty() -> "⟳  ${state.note}"
+                    else -> "⟳  Working…"
+                }
+                btn.isEnabled = runningLabel != null
                 statusView.visibility = android.view.View.GONE
             }
             is StepState.Done -> {

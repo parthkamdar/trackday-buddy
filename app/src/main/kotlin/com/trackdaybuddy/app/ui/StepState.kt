@@ -38,7 +38,14 @@ public sealed interface StepState {
 
     public val isRunning: Boolean get() = this is Running
 
-    /** Whether the button may be pressed. A step that is working may not be re-entered. */
+    /**
+     * Whether the step may be started. A step that is working may not be re-entered.
+     *
+     * Note this is about *starting*, not about whether the button is live. Capture is
+     * stopped by its own button, so while it runs the button is enabled and does the
+     * opposite thing — see `MainActivity.applyRecordState`. Reading this as "the button
+     * is disabled" is what left a running capture with no way to stop it.
+     */
     public val isActionable: Boolean get() = !isRunning
 }
 
