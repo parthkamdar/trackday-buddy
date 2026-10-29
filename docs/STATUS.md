@@ -162,7 +162,7 @@ metadata this dataset is missing.
   push, which needs `fetch-depth: 0` because it diffs against the base branch.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
-- 85 tests + lint, green from a cold build with caches disabled
+- 96 tests + lint, green from a cold build with caches disabled
 
 ## What the ride data showed
 
@@ -521,18 +521,28 @@ limited to the chipset's own position solution.
 compiler, tests and lint — and **none of it verified on the phone**, which is the gap
 that matters. See *Blocked* below.
 
-Done tonight, in order:
+Done overnight, in order:
 
 1. **Log format v2** — satellite geometry, receiver clock, thermal headroom. The thing
    that would otherwise have made the Aruani fixture useless for Phase 2.
 2. **Pre-flight check** — location permission and whether GPS is actually on, free
-   storage, battery, thermal, device profile. Warns rather than blocks: tapping Start
-   again within ten seconds records anyway. Runs automatically on arming.
-3. **Check last session** — the `:core` summariser, on the phone, against the most
-   recent file. Answers "did that just record properly" without a laptop.
-4. **Lap times on the phone** — the `:core` detector against tracks bundled as app
-   assets, with the track chosen by proximity and the distance reported so a session is
-   never quietly timed against a circuit in another city.
+   storage, battery, thermal, device profile. Warns rather than blocks.
+3. **Check last session** on the phone — the `:core` summariser against the most recent
+   file, so "did that just record properly" needs no laptop.
+4. **Lap times on the phone**, against tracks bundled as app assets, with the track
+   chosen by proximity and the distance reported so a session is never quietly timed
+   against a circuit in another city.
+5. **Micro-sectors** — where in the lap the time went, not just how much. Equal slices
+   of distance, derived from the lap just ridden, with the loss trimmed to the stretch
+   that actually cost the time.
+6. **`tdb import-osm`** — pulls a circuit outline from OpenStreetMap and merges it into
+   an existing track file. Aruani now carries its 65-point centreline, and the map draws
+   the track at width.
+7. **A simulator that rides a real track** — `tdb synth --track`, with `--hz` and
+   `--noise`. A circle is fine for checking arithmetic and useless for finding what the
+   two entries above found.
+8. **Distance from speed, and a gate sized for the receiver** — see the section above.
+   Both found by the simulator, neither visible on a clean circle.
 
 **First thing in the morning, in this order:**
 
@@ -543,7 +553,10 @@ Done tonight, in order:
    — the code is written against Android's documented behaviour and has never run on
    hardware. `tdb inspect` should say **READY** where every previous session says NOT
    READY.
-3. **Only then go to Aruani.**
+3. **Pull that file and check the reported distance against something you know.** The
+   distance method changed overnight and the new one is only verified against a
+   simulator. Walking a known 200 m would settle it in three minutes.
+4. **Only then go to Aruani.**
 
 At the track:
 
@@ -556,7 +569,7 @@ support it.
 
 ## Blocked / needs a real ride
 
-- **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 85 tests
+- **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 96 tests
   pass and lint is clean, but the new GNSS callbacks have never run on a phone. Every
   serious bug this project has had — the API-31 crash, the `HIGH_SAMPLING_RATE`
   `SecurityException`, the probe's clamped IMU rates — compiled and passed tests first.
