@@ -112,6 +112,21 @@ class RaceChronoCsvTest {
         )
     }
 
+    @Test
+    fun `the source is the venue, not whatever the preamble ends with`() {
+        // The fixture's preamble ends with the device. A report headed "Pixel 10"
+        // says nothing about which session is being compared.
+        assertEquals("Aruani Grid", RaceChronoCsv.parse(EXPORT).source)
+    }
+
+    @Test
+    fun `an export with no recognisable name still reports a source`() {
+        val anonymous = EXPORT
+            .replace("Session: Aruani Grid", "Exported: 2026-10-30")
+            .replace("Device: Pixel 10", "Firmware: 9.1.2")
+        assertTrue(RaceChronoCsv.parse(anonymous).source.isNotBlank())
+    }
+
     private companion object {
         /**
          * The shape RaceChrono documents: a short metadata preamble, then a header row,

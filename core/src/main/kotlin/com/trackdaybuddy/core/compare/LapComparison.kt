@@ -194,10 +194,19 @@ public object LapComparator {
         )
     }
 
-    /** Median of a list of doubles. For an even-length list the lower middle value is used. */
+    /**
+     * Median of a list of doubles, averaging the two middle values on an even count.
+     *
+     * The even case matters: `offsetMs` is a median, and a session has whatever number
+     * of laps it has. Taking one of the two middle values instead biases the reported
+     * line-placement offset towards that side by half the gap between them — small,
+     * but it is a systematic error in a number whose entire job is to be subtracted
+     * out before the scatter is judged.
+     */
     private fun median(values: List<Double>): Double {
         val sorted = values.sorted()
-        return sorted[sorted.size / 2]
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
     }
 
     /** Sample standard deviation (n−1) about the mean. */

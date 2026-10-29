@@ -123,6 +123,23 @@ class LapComparatorTest {
     }
 
     @Test
+    fun `the offset is the median, averaged across the middle pair on an even count`() {
+        // Six laps, deltas of 10, 20, 30, 40, 50 and 60 ms. The median is 35 — the
+        // mean of the two middle values — not 30 or 40. Taking either one biases the
+        // reported line-placement offset by half the gap between them, every session
+        // that happens to have an even number of laps.
+        val sixLaps = listOf(62.400, 65.100, 61.200, 67.300, 63.800, 64.500)
+        val deltas = listOf(0.010, 0.020, 0.030, 0.040, 0.050, 0.060)
+        val c = LapComparator.compare(
+            ours(sixLaps),
+            reference(sixLaps.mapIndexed { i, t -> t - deltas[i] }),
+        )
+
+        assertEquals(6, c.pairs.size)
+        assertEquals(35.0, c.offsetMs, 1e-6)
+    }
+
+    @Test
     fun `too few overlapping laps is refused rather than averaged`() {
         val c = LapComparator.compare(ours(listOf(62.4, 61.8)), reference(listOf(62.4, 61.8)))
 

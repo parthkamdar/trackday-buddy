@@ -50,6 +50,15 @@ public object RaceChronoCsv {
     public val LAP_NUMBER_ALIASES: Set<String> =
         setOf("lapnumber", "lap", "lapindex", "lapno", "lapcount")
 
+    /**
+     * Preamble keys that name the venue rather than the equipment.
+     *
+     * Normalised the same way column names are, so `Session`, `session` and
+     * `Session Name` all land here.
+     */
+    public val SOURCE_NAME_KEYS: Set<String> =
+        setOf("session", "sessionname", "track", "circuit", "venue", "name")
+
     /** Normalised column names that mean "when this sample was taken", in seconds. */
     public val TIME_ALIASES: Set<String> =
         setOf("time", "timestamp", "utctime", "elapsedtime", "sessiontime", "times")
@@ -74,16 +83,23 @@ public object RaceChronoCsv {
 
         // Extract a source name from the preamble (any "Key: Value" line before the header).
         // A comparison report names both sides; an unnamed side is not reportable.
-        var source = ""
-        for (line in lines) {
-            // Stop scanning the preamble when we reach a comma-separated row.
-            if (line.contains(',')) break
-            val colon = line.indexOf(':')
-            if (colon > 0) {
-                source = line.substring(colon + 1).trim()
+        val preamble = lines.takeWhile { !it.contains(',') }
+            .mapNotNull { line ->
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    normaliseColumn(line.substring(0, colon)) to line.substring(colon + 1).trim()
+                } else {
+                    null
+                }
             }
-        }
-        if (source.isBlank()) source = "RaceChrono export"
+            .filter { it.second.isNotBlank() }
+        // Prefer the line that names the venue over whichever happens to come last.
+        // An export's preamble ends with the device or the firmware as often as not,
+        // and a report headed "Pixel 10" tells a reader nothing about which session
+        // they are looking at.
+        val source = preamble.firstOrNull { it.first in SOURCE_NAME_KEYS }?.second
+            ?: preamble.firstOrNull()?.second
+            ?: "RaceChrono export"
 
         // Find the header row: the first line that, after splitting on comma, yields
         // normalised column names that include both a lap alias and a time alias.
