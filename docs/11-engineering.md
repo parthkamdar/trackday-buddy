@@ -261,7 +261,7 @@ ADRs, so they do not get renumbered. The order to build in is the "Next" list in
 | **10** | Comparison harness | `tdb compare` — read another system's lap list, align by sequence, report the deviation against the §5 competitive-baseline gate | **done** (packet 0002) | a real RaceChrono session export, to validate against |
 | **2** | TDCP and smoother | Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream | **ready to go** | one outdoor session carrying ADR — a road ride, not a trackday |
 | **3** | Map and sectors | `(s,n)` track frame, curvature-driven corner/straight segmentation, auto sectors, sector times, `tdb track` | **done** | — |
-| **4** | Corners and metrics | Corner phases from the speed trace, metric Groups A–C, each shipped `Suppressed` until a fixture validates it | **in progress** — phases done, metric table untested | — |
+| **4** | Corners and metrics | Corner phases from the speed trace, the corner × lap table, Groups B and C shipped `Suppressed` until a fixture validates them, `tdb corners` | **done** | — |
 | **5** | Debrief | Ranking, Layer 1 and Layer 2 findings | **ready to go** | phase 4 |
 | **8** | UI | Debrief Layers 1–3, map view, progress view, CSV and VBO export | **ready to go** — start before 4 and 5, not after | — |
 | **6** | Capture hardening | Thermal and battery behaviour, bounded blocking take in the writer loop, crash safety, integrity | partly done ([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md), pre-flight check, thermal logging) | the gate needs four hours in sun |

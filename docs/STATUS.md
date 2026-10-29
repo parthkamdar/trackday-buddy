@@ -237,6 +237,31 @@ metadata this dataset is missing.
   straight over 110 m. It reports 2 sectors rather than 3 and says why — the track has
   only two straights long enough to put a boundary on.
 
+- **Phase 4: corner phases and the metric table.** `:core` gains `CornerPhases` (the
+  brake point, the apex and the exit inside a corner the track already bounded),
+  `CornerMetrics` (the corner × lap table plus per-corner scatter and left/right
+  asymmetry) and `MetricValidation`. `:replay` gains `tdb corners`.
+  **The corner's extent comes from the track and what happens inside it from the lap.**
+  Keeping those apart is the point: a speed-thresholded corner would move when the
+  rider improved, and no two laps would be comparable. Nothing compares speeds against
+  a figure in km/h either — "did the speed really change" is asked against the
+  receiver's own reported accuracy, so the same code behaves on a better phone and
+  under a worse sky. A flat-out lap correctly finds no braking, including with 0.8 m/s
+  of injected noise.
+  **`MetricValidation` is [ADR 0008](decisions/0008-build-and-validation-are-separate-tracks.md)
+  as a type.** `VALIDATED` is empty, so all fourteen metrics come back
+  `Suppressed("not checked against a reference at a track yet")`, and a test fails the
+  day one of them reaches a rider without a fixture behind it. The raw measurements
+  stay available to the harness, which is what lets the maths be developed now and
+  turned on later by adding a fixture and a gate.
+  **On a synthetic Aruani session:** 9 corners, 7 clean laps, brake-point scatter from
+  ±5 to ±23 m. Several corners report braking *after* turn-in — correct for this data,
+  because `tdb synth --track` sets speed from curvature and has no braking model, so
+  its rider brakes in the corner. The report says "43 m AFTER turn-in" rather than a
+  negative "before", because for a beginner that is a finding rather than an error.
+  **A synthetic rider that brakes before the corner would make the next fixture
+  better**; worth adding to `tdb synth` before the next road ride.
+
 ## What the ride data showed
 
 Analysed with `tdb inspect`, `tdb fixes` and `tdb imu` over both sessions.
