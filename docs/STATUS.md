@@ -376,7 +376,16 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
-**Packet 0002 — the comparison harness — is out with the executor.** Branch
+**Packet 0002 — the comparison harness — came back and is merged** (`635f4a2`).
+Guard clean, 30 tests green, full check green, diff inside the allowlist. `RESULT.md`
+flagged three guesses honestly and two were real: the even-length median took the
+upper middle rather than the mean of the middle pair, and the source name took the
+last preamble line (the device) rather than the venue. Both fixed on `main` in
+`14b69db` with tests, because neither case was pinned by the contract — my omission,
+not the executor's. **What this says about the model:** the executor's own report was
+the thing that found both. A diff and a green gate would not have.
+
+**Superseded — the packet while it was out:** Branch
 `packet/0002-compare-harness`, contract tagged `packet-0002-base`, thirty failing
 tests across `:format`, `:core` and `:replay`. It builds `tdb compare`: read another
 system's lap list, align it with ours by sequence rather than by clock, and report the
