@@ -330,7 +330,18 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
-Nothing is half-built. What follows is standing context: decisions that are settled but
+**Packet 0001 — the testing screen, three tabs — is written and handed to the executor.**
+`main` is deliberately **red** until it lands: 11 of 14 new tests fail, which is the
+packet model working as intended (the tests are the specification and they are committed
+before the implementation). Brief: `.handoff/packets/0001-testing-ui-tabs/BRIEF.md`.
+
+What is already on main is the contract, not the screen: `SessionCatalog` in `:core`
+(a session list from the filename and last-modified, never by opening a 34 MB file),
+`StepState` in `:app` (idle / running / done / failed, with success and failure as
+separate types so they cannot render alike by accident), and `:app`'s first JVM unit
+tests. The screen itself — Actions, Logs, Sessions — is the executor's.
+
+Everything else below is standing context. What follows is standing context: decisions that are settled but
 worth not relitigating, and one known limitation we chose to live with.
 
 `tracks/aruani-grid.tdbtrack` is imported and has **"New trap"** assigned as the
