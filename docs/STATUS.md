@@ -357,6 +357,21 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
+**Packet 0002 — the comparison harness — is out with the executor.** Branch
+`packet/0002-compare-harness`, contract tagged `packet-0002-base`, thirty failing
+tests across `:format`, `:core` and `:replay`. It builds `tdb compare`: read another
+system's lap list, align it with ours by sequence rather than by clock, and report the
+deviation against the competitive-baseline gate in [11 §5](11-engineering.md). `main`
+stays green — the contract is on the branch, which is the rule from packet 0002
+onwards. The `compare` subcommand is registered in `Main.kt` on that branch so the
+packet and the parallel `:core` work never touch the same file.
+
+**No RaceChrono session export exists yet.** `tests/fixtures/tracks/track_aruani_1.rcz`
+is a *track* share. The CSV reader is written against documented column names and
+matches them by alias for that reason; the first real export is expected to need one
+line changed. Get one on the next road ride by running both apps and exporting
+RaceChrono's session to CSV. Until then the gate cannot be wired into CI.
+
 **Packet 0001 — the testing screen, three tabs — is done and merged. `main` is green.**
 Merged 2026-10-29 (`7f1c8e9`), acceptance, guard, `check`, APK and lint all green.
 `REVIEW.md`'s 30 rows are **not walked yet** — that is Parth's, on the device, and it
