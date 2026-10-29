@@ -177,6 +177,16 @@ metadata this dataset is missing.
   It wrote the angle round the circle where the field means the tangent to it. Nothing
   noticed because nothing read the field until a gate had to be pointed along the
   direction of travel. Fixed, and the test now checks it against the analytic tangent.
+- **Every build now says which commit it came from.** `versionName` carries
+  `git describe`, the app prints it under the title, and `CaptureService` already
+  stamped `versionName` into every session manifest — so a log recorded months from now
+  names the source that wrote it. Before this, two installs were indistinguishable on
+  the device and "is the new build actually on the phone?" had no answer, which is a bad
+  property for a project whose next step is always "install it and go ride".
+- **[15-android-build-and-install.md](15-android-build-and-install.md)** — building,
+  installing, pulling sessions, reading the phone's crash log, and adb over Wi-Fi,
+  written for someone who has not done Android before. Every command in it was run
+  against the Note 10.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
 - 102 tests + lint, green from a cold build with caches disabled

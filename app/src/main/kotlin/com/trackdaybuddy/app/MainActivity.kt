@@ -70,6 +70,19 @@ public class MainActivity : Activity() {
             },
         )
 
+        // Which build this is, readable without a laptop. Installing a new APK over an
+        // old one gives no feedback at all, so "did that actually install?" was a
+        // question nothing on the phone could answer.
+        root.addView(
+            TextView(this).apply {
+                text = BuildConfig.VERSION_NAME
+                setTextColor(Color.GRAY)
+                setTypeface(Typeface.MONOSPACE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                gravity = Gravity.CENTER
+            },
+        )
+
         // How the phone was held is not a label, it is the difference between a session
         // whose attitude data means something and one whose does not. Two rides carried
         // on the body showed the gravity vector moving 1-15 degrees per second while the

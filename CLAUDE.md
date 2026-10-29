@@ -72,6 +72,7 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 | [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and handoff |
 | [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | what we can measure, what we cannot, measured not assumed |
 | [14-road-testing.md](docs/14-road-testing.md) | what a road loop proves, and what still needs a track |
+| [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
 | [01](docs/01-how-they-work.md)–[05](docs/05-rea-playbook.md) | background research, written before the principles — subordinate to doc 00 |
 
 ## Session ritual

@@ -4,6 +4,20 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+/**
+ * The commit this APK was built from, so a build on a phone can be identified.
+ *
+ * Two installs with the same `versionName` are indistinguishable once they are on the
+ * device — `dumpsys` reports the same string for both — so "is the new build actually
+ * installed?" had no answer. It does now, and since CaptureService stamps the version
+ * into every session manifest, a log recorded months from now still names the source it
+ * came from. A commit rather than a timestamp, so the same source always builds the
+ * same string and Gradle's cache is not invalidated on every build.
+ */
+val gitStamp: String = providers.exec {
+    commandLine("git", "describe", "--always", "--dirty", "--abbrev=7")
+}.standardOutput.asText.map { it.trim() }.orElse("nogit").get()
+
 android {
     namespace = "com.trackdaybuddy.app"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -13,7 +27,7 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "0.1.0-phase0"
+        versionName = "0.1.0-phase0+$gitStamp"
     }
 
     lint {

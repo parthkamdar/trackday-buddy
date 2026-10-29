@@ -223,14 +223,19 @@ a vehicle model, and **no accuracy claim may ever rest on it**.
 
 ## Capturing a real session
 
-1. Build and install `:app` on the phone.
+1. Build and install `:app` on the phone — step by step in
+   [15-android-build-and-install.md](15-android-build-and-install.md).
 2. Run the **capability probe** first — 30 seconds outdoors with a clear sky view. It
    writes `device-profile.json`, and capture refuses to start without one, because a
    session we cannot interpret later is not worth recording.
-3. Mount the phone **rigidly**. Orientation does not matter (mounting rotation is solved
-   downstream); rigidity does.
+3. **Inside breast pocket of the riding suit**, and say so in the mount field. The phone
+   is never clamped to the bike ([ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md));
+   a session that does not record how it was carried cannot be compared with any other.
 4. Start capture, ride, stop.
 5. Pull the log and `tdb inspect` it.
+
+For testing without going to a circuit, see
+[14-road-testing.md](14-road-testing.md).
 
 ## Common problems
 
