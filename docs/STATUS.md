@@ -370,9 +370,10 @@ whenever the queue is briefly empty. Not what caused the lost session, but it is
 battery cost over four hours and should become a bounded blocking take
 ([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md)).
 
-**There is no git remote.** Everything is committed locally and nothing is at risk on
-this machine, but there is no second copy and the Mac cannot pull this. Fix before
-Aruani.
+**The repo is published** at `https://github.com/parthkamdar/trackday-buddy`, with LFS
+pointing at the same endpoint. The Mac can clone it, and an executor can take a packet
+branch without sharing this working tree. An earlier version of this file said there
+was no remote; that was wrong.
 
 **The handoff model changed on 2026-10-29, and 0001 was grandfathered.** From packet
 0002 the contract — stubs, failing tests, brief, allowlist — is the **packet branch's
@@ -702,8 +703,6 @@ Short list. Most of what used to sit here was not actually blocked — see
   from a pocket-carried phone.
 - **The five bundled track files.** Aruani Grid and Velocity must come from
   learn-from-a-ride.
-- **No git remote on this repo.** Nothing is pushed anywhere. This blocks resuming on
-  the Mac and it blocks any recovery if this machine dies. Fix before Aruani.
 
 ## Open questions
 
