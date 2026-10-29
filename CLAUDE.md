@@ -79,18 +79,30 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 | | |
 |---|---|
 | [00-principles.md](docs/00-principles.md) | binding constraints — supersedes everything |
-| [10-product-spec.md](docs/10-product-spec.md) | v1 metrics, features, UX, definition of done |
+| [10-product-spec.md](docs/10-product-spec.md) | the metric set, track model, map view and non-functional requirements the code is held to |
 | [11-engineering.md](docs/11-engineering.md) | modules, pipeline, accuracy gates, build order |
 | [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and handoff |
 | [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | what we can measure, what we cannot, measured not assumed |
 | [14-road-testing.md](docs/14-road-testing.md) | what a road loop proves, and what still needs a track |
 | [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
-| [01](docs/01-how-they-work.md)–[05](docs/05-rea-playbook.md) | background research, written before the principles — subordinate to doc 00 |
+| [03-accuracy-playbook.md](docs/03-accuracy-playbook.md) | the twelve accuracy levers — background research, cited from source |
 
 ## Answering
 
 Short, plain words. Lists and tables over paragraphs. No essays — if an analysis runs
 long, it goes in a doc in this repo and the chat gets two or three lines pointing at it.
+
+## Where product context lives
+
+**This repo holds engineering only** — principles, requirements the code is cited
+against, architecture, decisions, roadmap and status. Product and project context —
+the brief, users, PRDs, competitive analysis, UX flows, the v1 definition of done and
+the background research in old docs 01, 02, 04 and 05 — lives in Notion under
+Track-buddy (https://app.notion.com/p/4078c80ae45380749e59ea407d43779b).
+
+Do not add product narrative back into `docs/`. If a requirement needs to be cited from
+source, put it in [10-product-spec.md](docs/10-product-spec.md) with a stable section
+number; everything else goes to Notion.
 
 ## Session ritual
 

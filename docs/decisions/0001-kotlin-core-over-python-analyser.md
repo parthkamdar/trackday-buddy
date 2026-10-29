@@ -4,7 +4,7 @@ Date: 2026-10-28 · Status: accepted
 
 ## Context
 
-The original plan ([04-architecture.md](../04-architecture.md)) was a thin Android
+The original plan (`docs/04-architecture.md`, moved to Notion 2026-10-30) was a thin Android
 logger plus a fat Python analyser on a laptop. That was written before the project had
 principles. Two of them then made it unworkable:
 

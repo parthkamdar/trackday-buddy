@@ -1,8 +1,8 @@
 # 11 — Engineering
 
 Subordinate to [00-principles.md](00-principles.md). This supersedes the stack section
-of [04-architecture.md](04-architecture.md), which assumed a Python desktop analyser
-written before P1 and P5 existed.
+of the original architecture doc, which assumed a Python desktop analyser written
+before P1 and P5 existed — see [ADR 0001](decisions/0001-kotlin-core-over-python-analyser.md).
 
 ---
 
@@ -305,8 +305,8 @@ trackday-buddy/
 ├── README.md
 ├── docs/
 │   ├── 00-principles.md       # binding
-│   ├── 01..05-*.md            # background research (pre-constraints)
-│   ├── 10-product-spec.md
+│   ├── 03-accuracy-playbook.md  # background research, cited from source
+│   ├── 10-product-spec.md     # requirements the code is held to
 │   ├── 11-engineering.md      # this file
 │   ├── 12-working-agreement.md
 │   ├── STATUS.md              # living: where we are, what's next

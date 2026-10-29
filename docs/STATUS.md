@@ -105,7 +105,7 @@ metadata this dataset is missing.
 
 - Scope and plan — [00](00-principles.md), [10](10-product-spec.md),
   [11](11-engineering.md), [12](12-working-agreement.md)
-- Background research — [01](01-how-they-work.md)–[05](05-rea-playbook.md)
+- Background research — [03](03-accuracy-playbook.md); 01, 02, 04 and 05 moved to Notion
 - ADRs [0001](decisions/0001-kotlin-core-over-python-analyser.md),
   [0002](decisions/0002-raw-log-format.md),
   [0003](decisions/0003-live-lap-board.md) *(superseded)*,
@@ -719,7 +719,7 @@ Short list. Most of what used to sit here was not actually blocked — see
 - Reference receiver for the [11 §5](11-engineering.md) gates: buy one, or validate
   against RaceChrono plus the internal consistency gates only?
 - Whether to recover existing RaceChrono sessions from app storage. Parth's data, his
-  call; no build dependency. See [05](05-rea-playbook.md).
+  call; no build dependency. See the REA playbook in Notion.
 - `:app` will need androidx eventually (Compose, phase 9). Keep it out until then —
   right now `:core` is its only dependency and that is worth preserving.
 - compileSdk/targetSdk 36 while 37 exists; lint warns about both. Deliberate for now —

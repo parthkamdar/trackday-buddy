@@ -18,8 +18,8 @@ public class RaceChronoImportException(message: String) : IOException(message)
  * of the app for a track the rider drew themselves.
  *
  * **Scope:** this is for recovering *your own* custom tracks. RaceChrono's bundled
- * library of 2000+ real circuits is their data asset, and docs/05-rea-playbook.md says
- * to leave it alone — OpenStreetMap covers real circuits under an open licence, and for
+ * library of 2000+ real circuits is their data asset and we leave it alone —
+ * OpenStreetMap covers real circuits under an open licence, and for
  * the venues this project actually cares about there is no library entry anyway.
  */
 public object RaceChronoImport {

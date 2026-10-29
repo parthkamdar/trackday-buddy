@@ -1,39 +1,18 @@
-# 10 — Product spec (v1)
+# 10 — Requirements the code is held to
 
 Subordinate to [00-principles.md](00-principles.md).
 Metric feasibility is settled in [13-metrics-feasibility.md](13-metrics-feasibility.md)
 against measured data; where this document and doc 13 disagree, doc 13 wins.
 
-Revised 2026-10-28 after [ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md).
+**This was the v1 product spec. On 2026-10-30 the product half of it moved to Notion**
+(Track-buddy → Specs) and what stayed is the part source code cites by section number:
+the metric set, the track model, the map view, and the non-functional requirements.
+Section numbers are unchanged for that reason — do not renumber them.
 
----
-
-## What this is
-
-A rider on their 5th trackday puts their phone in the inside breast pocket of their
-suit, taps one button, rides a 20-minute session, comes in, and taps stop. Later — in
-the paddock, that evening, whenever they choose — they read three sentences that tell
-them what to do differently next time.
-
-That is the product. Everything below serves it.
-
-**The phone is never mounted on the motorcycle.** Mounts are not allowed at most Indian
-trackdays. This is a constraint, not a preference, and it decides most of what follows:
-the IMU measures the rider's torso, its orientation relative to the bike is unknown and
-changing, and therefore **nothing that requires motorcycle attitude can be computed at
-all**. There is no live UI either — nothing to look at, nothing to hear.
-
-What we get in return is that the session is processed **offline, in both directions**.
-A live app can only filter forwards. We run a smoother over the whole recording, so
-every point benefits from what came after it. That is the accuracy advantage, and it
-exists precisely because we gave up being live.
-
-## The one-line test for any feature
-
-> Does this change what the rider does in the next session?
-
-If no, it doesn't ship in v1. Lap times pass. A g-g diagram, for this audience, does
-not — and now cannot anyway.
+The product narrative that used to live here — what this is, the user story, the
+session-capture and debrief flows, progress over time, data ownership, the UX rules and
+the v1 definition of done — is in Notion now. Last repo version: `git show
+83171b3:docs/10-product-spec.md`.
 
 ---
 
@@ -147,72 +126,14 @@ if it does not. We report scatter, never a prescribed line (P5).
 - Elevation profile. The barometer could support a relative one; Indian circuits are
   flat enough that it changes nothing.
 
+
 ---
 
 ## 2. Functionality
 
-### 2.1 Session capture
-
-- One screen, one button. **The rider starts and stops the session; nothing records
-  without being asked**, there is no background location, no arrival detection and no
-  route history ([P3](00-principles.md) — circuit riding only, and the ride *to* the
-  track is not this app's business). Which track you are at is matched by proximity when
-  you press start, from the bundled track files; the bike is remembered.
-- A **pre-flight check** before arming: GNSS fix quality, satellite count, raw
-  measurement availability, IMU rate, storage free, battery %, thermal headroom. Green
-  or it tells you exactly what's wrong in one line.
-- **How the phone is carried is recorded with the session**, as free text, and capture
-  will not start without it. It is already a required field. A session that does not say
-  where the phone was cannot be compared with any other — this was learned the hard way,
-  see [STATUS](STATUS.md).
-- **No mount calibration, because there is no mount.** Nothing is solved for the
-  phone→bike rotation: it changes continuously and is not recoverable.
-- Capture runs in a foreground service. Screen off the whole time. Logging continues
-  through screen-off, notification shade, and an incoming call.
-- Raw-only logging. Zero analysis during capture (derived rule 1, and the thermal
-  budget).
-
-### 2.2 Nothing on track
-
-There is no live UI. The screen is off from the moment capture starts until the rider
-stops it. No lap board, no TTS, no notification, nothing that could be glanced at —
-there is nothing to glance at, since the phone is inside a zipped suit.
-
-This was [ADR 0003](decisions/0003-live-lap-board.md) and is now
-[ADR 0004](decisions/0004-no-live-ui-body-carried-phone.md). The whole live surface is
-deleted, not deferred.
-
-### 2.3 Session debrief — the product
-
-No longer latency-critical: the rider is off the bike and may well be looking that
-evening. It still has to be readable in a paddock, because sometimes they will.
-
-**Layer 1 — Three things.** At most three findings, ranked by time cost, each one
-sentence, each naming a corner and a specific change:
-
-> 1. Turn 5 costs you 0.41 s a lap. You start braking 18 m earlier than on your own
->    best lap here.
-> 2. You carry 6 km/h less through your left-handers than your rights. Turns 2 and 9.
-> 3. Your brake point into Turn 11 varies by 22 m lap to lap.
-
-**Layer 2 — Session card.** Best lap, theoretical best, gap, clean lap count,
-consistency (σ), lap-time list with validity reasons, speed summary.
-
-**Layer 3 — Corner detail.** Per corner: brake point, mean decel, minimum speed, exit
-speed — this lap vs your best vs the session spread. A small multiple per corner, not
-one giant chart.
-
-**Layer 4 — Traces.** Speed against distance, with a reference lap overlaid, and the
-delta trace. For the rider who wants to dig. Explicitly the last layer.
-
-### 2.4 Progress over time
-
-- Best lap and consistency per track, across trackdays.
-- Corner-speed asymmetry trend — does it close over months?
-- Per-corner history: "your Turn 5 brake point has moved 22 m later since January."
-
-This is the retention feature and it is also the honest one: it shows a beginner that
-they are improving even on a day when the lap times didn't drop.
+§2.1 session capture, §2.2 nothing on track, §2.3 session debrief and §2.4 progress
+over time are in Notion. §2.5 and §2.6 stay here because `:core`, `:format` and
+`:replay` cite them.
 
 ### 2.5 Tracks
 
@@ -406,46 +327,12 @@ The geometry lives in `:core` (`core/map/TrackMap.kt`) so the phone's map view a
 desktop SVG agree about where things are. A map that disagrees with the timing is worse
 than no map, because it looks authoritative.
 
-### 2.7 Data ownership
-
-On-device only. No account, no cloud, no telemetry-about-telemetry. Export a session as
-CSV and VBO so the rider can open it in Racelogic Circuit Tools or anything else — the
-exact thing RaceChrono's free tier refuses to do, and the reason this project started.
 
 ---
 
 ## 3. User experience
 
-### 3.1 The whole flow
-
-```
-PADDOCK (pre)        ON TRACK              AFTER                   LATER
-─────────────        ────────              ─────                   ─────
-phone in pocket      screen off            tap stop                progress
-tap START            nothing to see        "3 things to work       across
-(preflight green)    nothing to hear       on next session"        trackdays
-                                           → session card
-                                           → map: your laps
-                                           → corner detail
-   ~15 s             20 min                 whenever               occasional
-```
-
-**First visit to a new venue** inserts one step, once: ride a few laps, open the map,
-drag the start/finish line onto the real one, confirm. Everything afterwards — including
-every past session recorded at that venue — re-times against it, because the raw log is
-kept and all derived values are reproducible from it (derived rule 1).
-
-### 3.2 Design rules
-
-- **Paddock-readable.** High contrast, large type, usable in direct Indian sun with
-  gloves on and a helmet in the other hand.
-- **Progressive disclosure.** Layer 1 is three sentences. A rider must be able to get
-  full value without ever reaching Layer 4.
-- **Plain language over jargon.** "You brake 18 m earlier here" beats "Δs_brake = −18 m".
-  Jargon is available one tap deeper, for the rider who wants it.
-- **Honest absence.** When a metric is suppressed, say which and why in one line. Never
-  silently show a degraded number.
-- **No dark patterns, no nags, no upsell.** There is nothing to sell.
+§3.1 the whole flow and §3.2 design rules are in Notion.
 
 ### 3.3 Non-functional requirements (these are features)
 
@@ -460,21 +347,3 @@ kept and all derived values are reproducible from it (derived rule 1).
 Debrief latency is no longer a requirement. It was ten seconds because the rider was
 reading between sessions; they are not, and a slower, better analysis is the right trade.
 
----
-
-## 4. v1 definition of done
-
-1. Five bundled Indian tracks (3 circuits + 2 kart tracks), with learn-from-a-ride
-   proven on a venue we have never seen.
-2. Lap and sector times meeting their accuracy targets, validated against RaceChrono on
-   the same session.
-3. Groups A–C shipping with uncertainty and suppression. Group D if it validates.
-4. **The map view (§2.6)**: track outline from the rider's own laps, trajectory drawn
-   on it with every fix visible, start/finish placed and moved by hand, sector markers
-   placed and dragged.
-5. Debrief Layers 1–3 (Layer 4 may slip to v1.1).
-6. Progress view for best lap and consistency.
-7. CSV + VBO export.
-8. All non-functional requirements met and measured on a real trackday.
-
-Nothing else. If something is not on this list, it is v1.1.

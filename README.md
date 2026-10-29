@@ -94,7 +94,7 @@ change.
 > Turn 5 costs you 0.41 s a lap — you start braking 18 m earlier than on your own best
 > lap here.
 
-Details: **[docs/10-product-spec.md](docs/10-product-spec.md)**
+Requirements: **[docs/10-product-spec.md](docs/10-product-spec.md)**. Product context and specs live in Notion.
 
 ---
 
@@ -124,19 +124,19 @@ Details: **[docs/11-engineering.md](docs/11-engineering.md)**
 | | |
 |---|---|
 | [00 — Principles](docs/00-principles.md) | binding constraints and what's deleted from scope |
-| [10 — Product spec](docs/10-product-spec.md) | v1 metrics, functionality, UX, definition of done |
+| [10 — Requirements](docs/10-product-spec.md) | the metric set, track model, map view and non-functional requirements the code is held to |
 | [11 — Engineering](docs/11-engineering.md) | modules, pipeline, accuracy gates, build order |
 | [12 — Working agreement](docs/12-working-agreement.md) | Ubuntu ⇄ macOS workflow and handoff |
 | [Dev setup](docs/dev-setup.md) | toolchain, building, capturing and replaying a session |
 | [Decisions](docs/decisions) | ADRs |
 | [STATUS](docs/STATUS.md) | where the work is right now |
 
-**Background research** (written before the principles; kept for the analysis)
+**Background research**
 
 | | |
 |---|---|
-| [01 — How RaceChrono and LapTrophy work](docs/01-how-they-work.md) | the pipeline, the lap-detection algorithm, the error budget, the free-tier gating |
-| [02 — What a phone can measure](docs/02-metric-catalog.md) | the full catalogue, including things now out of scope |
-| [03 — Accuracy playbook](docs/03-accuracy-playbook.md) | the twelve levers; most still apply |
-| [04 — Original architecture](docs/04-architecture.md) | superseded by doc 11 |
-| [05 — REA playbook](docs/05-rea-playbook.md) | question list for the APK teardown |
+| [03 — Accuracy playbook](docs/03-accuracy-playbook.md) | the twelve levers; cited from source, so it stays here |
+
+Docs 01, 02, 04 and 05 — how RaceChrono and LapTrophy work, the full metric catalogue,
+the original architecture, the reverse-engineering question list — moved to Notion on
+2026-10-30. Last repo version: `git show 83171b3:docs/01-how-they-work.md` and so on.
