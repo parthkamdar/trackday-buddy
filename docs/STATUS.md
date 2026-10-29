@@ -160,9 +160,26 @@ metadata this dataset is missing.
   rejected; a legitimate in-allowlist change passed; a non-packet branch is skipped. A
   guard that has never fired may be broken rather than satisfied. It runs in CI on every
   push, which needs `fetch-depth: 0` because it diffs against the base branch.
+- **`tdb make-track` — a timing line on any loop you have ridden**, which is what makes
+  road testing possible at all. The two track-creation paths both assume a circuit, so
+  until now the only way to exercise lap detection was a half-day trip to Aruani. Now:
+  ride a block of streets, point at one spot on it, get a track file. The rider says
+  *where* — an inferred start/finish gives plausible lap times measured from the wrong
+  place, and that rule does not bend for a test loop. What is derived is what a rider
+  cannot judge: the line's bearing from the path actually ridden rather than the
+  receiver's heading (10 deg median error), and the gate width from the session's own
+  reported accuracy. It then **times the ride it was just placed from**, and on a bad
+  result says which failure it is — a lap at double length is a missed crossing, a lap at
+  half is a gate catching the loop twice — then **sweeps widths over that same session**
+  and names one that works, because a formula guessed 54 m where 65 m was needed.
+  See [14-road-testing.md](14-road-testing.md).
+- **The synthetic circle's heading was 90 deg wrong** and had been since it was written.
+  It wrote the angle round the circle where the field means the tangent to it. Nothing
+  noticed because nothing read the field until a gate had to be pointed along the
+  direction of travel. Fixed, and the test now checks it against the analytic tangent.
 - CI: JVM job (no SDK) + Android job with lint; Android-free check; degraded-session
   smoke test
-- 96 tests + lint, green from a cold build with caches disabled
+- 102 tests + lint, green from a cold build with caches disabled
 
 ## What the ride data showed
 
@@ -556,7 +573,16 @@ Done overnight, in order:
 3. **Pull that file and check the reported distance against something you know.** The
    distance method changed overnight and the new one is only verified against a
    simulator. Walking a known 200 m would settle it in three minutes.
-4. **Only then go to Aruani.**
+4. **Then a road loop, before Aruani.** Aruani is a half-day and comes round once a
+   week; a block of streets near home comes round any night. Almost everything except
+   four hours of heat and 100 km/h can be proved there, and a street at night is the
+   *harder* GNSS case — buildings and multipath, against a kart track's open sky.
+   `tdb make-track` exists so a loop can become a track file in one command.
+   **The method, the loop to pick and what each failure means are in
+   [14-road-testing.md](14-road-testing.md).**
+5. **Only then go to Aruani**, for the four things a road cannot give: four hours of
+   heat in direct sun, speeds above 100 km/h, whether `aruani-grid.tdbtrack` is right,
+   and the accuracy gates against RaceChrono.
 
 At the track:
 
@@ -569,7 +595,7 @@ support it.
 
 ## Blocked / needs a real ride
 
-- **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 96 tests
+- **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 102 tests
   pass and lint is clean, but the new GNSS callbacks have never run on a phone. Every
   serious bug this project has had — the API-31 crash, the `HIGH_SAMPLING_RATE`
   `SecurityException`, the probe's clamped IMU rates — compiled and passed tests first.

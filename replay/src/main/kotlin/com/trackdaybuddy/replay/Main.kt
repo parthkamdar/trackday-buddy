@@ -32,6 +32,10 @@ usage:
                                   convert a RaceChrono track share to .tdbtrack
   tdb import-osm <lat>,<lon> [out.tdbtrack] [--radius <m>] [--name <name>]
                                   pull a circuit outline from OpenStreetMap
+  tdb make-track <session.tdblog> [out.tdbtrack]
+                                  place a start/finish on a loop you have ridden
+                                  --at <lat>,<lon> | --at-seconds <t>
+                                  [--name "<name>"] [--width <m>]
   tdb help
 
 """
@@ -50,6 +54,7 @@ public fun main(args: Array<String>) {
         "synth" -> exitProcess(synth(args.drop(1)))
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
         "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
+        "make-track" -> exitProcess(MakeTrack.run(args.drop(1)))
         "help", "--help", "-h" -> {
             println(USAGE.trim())
             exitProcess(0)

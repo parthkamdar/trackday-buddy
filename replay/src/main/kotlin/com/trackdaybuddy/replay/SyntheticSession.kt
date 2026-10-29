@@ -117,7 +117,11 @@ internal object SyntheticSession {
                     lonDeg = ORIGIN_LON + east * lonPerM,
                     altM = ORIGIN_ALT + random.nextDouble(-1.5, 1.5),
                     speedMps = (speedMps + random.nextDouble(-0.1, 0.1)).toFloat(),
-                    bearingDeg = (Math.toDegrees(theta) % 360.0).toFloat(),
+                    // Tangent to the circle, not the angle round it. These differ by
+                    // 90 deg at the start and the field held the wrong one until
+                    // 2026-10-29, which nothing noticed because nothing read it until
+                    // a gate had to be pointed along the direction of travel.
+                    bearingDeg = ((90.0 - Math.toDegrees(theta)) % 360.0 + 360.0).toFloat() % 360f,
                     horizontalAccuracyM = (2.4 + random.nextDouble(-0.4, 0.8)).toFloat(),
                     speedAccuracyMps = (0.08 + random.nextDouble(-0.02, 0.04)).toFloat(),
                     bearingAccuracyDeg = 1.5f,
