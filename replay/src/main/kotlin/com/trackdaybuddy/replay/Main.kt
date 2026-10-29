@@ -36,6 +36,8 @@ usage:
                                   place a start/finish on a loop you have ridden
                                   --at <lat>,<lon> | --at-seconds <t>
                                   [--name "<name>"] [--width <m>]
+  tdb track   <file.tdbtrack>     corners, straights and sectors, from the centreline
+                                  [--sectors N]
   tdb help
 
 """
@@ -55,6 +57,7 @@ public fun main(args: Array<String>) {
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
         "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
         "make-track" -> exitProcess(MakeTrack.run(args.drop(1)))
+        "track" -> exitProcess(TrackReport.run(args.drop(1)))
         "help", "--help", "-h" -> {
             println(USAGE.trim())
             exitProcess(0)

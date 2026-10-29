@@ -260,7 +260,7 @@ ADRs, so they do not get renumbered. The order to build in is the "Next" list in
 | **7** | Track management | `.tdbtrack`, `tdb make-track` (learn from a ride), `import-osm`, `import-track`, `tdb map` | **done** for the tooling | the five bundled track files need rides |
 | **10** | Comparison harness | `tdb compare --ours X --racechrono Y` — one command that produces the deviation report we would otherwise build by hand every trackday evening | **ready to go** | — |
 | **2** | TDCP and smoother | Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream | **ready to go** | one outdoor session carrying ADR — a road ride, not a trackday |
-| **3** | Map and sectors | `(s,n)` track frame, auto sectors, micro-sector delta trace | **ready to go** | — |
+| **3** | Map and sectors | `(s,n)` track frame, curvature-driven corner/straight segmentation, auto sectors, sector times, `tdb track` | **done** | — |
 | **4** | Corners and metrics | Curvature-driven corner segmentation, metric Groups A–C, each shipped `Suppressed` until a fixture validates it | **ready to go** | — |
 | **5** | Debrief | Ranking, Layer 1 and Layer 2 findings | **ready to go** | phase 4 |
 | **8** | UI | Debrief Layers 1–3, map view, progress view, CSV and VBO export | **ready to go** — start before 4 and 5, not after | — |

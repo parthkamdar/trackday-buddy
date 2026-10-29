@@ -218,6 +218,25 @@ metadata this dataset is missing.
   smoke test
 - 102 tests + lint, green from a cold build with caches disabled
 
+- **Phase 3: the `(s,n)` track frame and automatic sectors.** `:core` gains
+  `TrackFrame` (stage 8 — project a position onto the centreline and get distance
+  along the lap and offset to the side), `AutoSectors` (corners and straights from
+  curvature alone), `TrackTrace` (every fix of every lap in track coordinates) and
+  `SectorTiming`. `:replay` gains `tdb track`, which reports a track file's corners,
+  straights and sectors without needing a session — the question after every
+  `import-osm` and every `make-track`.
+  **Three decisions worth knowing.** The curvature threshold is `2π / lapLength`, the
+  curvature of a circle with this lap's circumference, so a kart track and a circuit
+  need no separate tuning; a test runs the same shape at 200 m and 1200 m a side and
+  fails if the corner count changes. Sector boundaries go in the **middle of the
+  longest straights**, because a boundary inside a corner makes the sector time depend
+  on the line the rider took. And sector times take their first and last edge from
+  `LapDetector`'s solved crossings rather than from the nearest fix — at 1 Hz that was
+  costing a full second a lap, twenty times the whole lap-time accuracy target.
+  **On the real Aruani file:** 809 m round, 9 corners, tightest 10 m radius, no
+  straight over 110 m. It reports 2 sectors rather than 3 and says why — the track has
+  only two straights long enough to put a boundary on.
+
 ## What the ride data showed
 
 Analysed with `tdb inspect`, `tdb fixes` and `tdb imu` over both sessions.
