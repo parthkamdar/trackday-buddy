@@ -345,21 +345,31 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
-**Packet 0001 — the testing screen, three tabs — is written and handed to the executor.**
-`main` is deliberately **red** until it lands: 11 of 14 new tests fail, which is the
-packet model working as intended (the tests are the specification and they are committed
-before the implementation). Brief: `.handoff/packets/0001-testing-ui-tabs/BRIEF.md`.
+**Packet 0001 — the testing screen, three tabs — is done and merged. `main` is green.**
+Merged 2026-10-29 (`7f1c8e9`), acceptance, guard, `check`, APK and lint all green.
+`REVIEW.md`'s 30 rows are **not walked yet** — that is Parth's, on the device, and it
+is the only part of 0001 that is still open. Four things the executor guessed are in
+`.handoff/packets/0001-testing-ui-tabs/RESULT.md`; the one worth a look is that tapping
+a session runs its summary and then switches you to the Logs tab.
 
-**The handoff model changed on 2026-10-29, and 0001 is grandfathered.** From packet
+**Known and deliberately not fixed:** the capture writer loop spins on
+`while (running.get() || queue.size() > 0)` with no blocking wait, so it burns CPU
+whenever the queue is briefly empty. Not what caused the lost session, but it is a
+battery cost over four hours and should become a bounded blocking take
+([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md)).
+
+**There is no git remote.** Everything is committed locally and nothing is at risk on
+this machine, but there is no second copy and the Mac cannot pull this. Fix before
+Aruani.
+
+**The handoff model changed on 2026-10-29, and 0001 was grandfathered.** From packet
 0002 the contract — stubs, failing tests, brief, allowlist — is the **packet branch's
 own first commit**, tagged, with the tag name in a `BASE` file the guard reads. `main`
 never goes red. Putting failing tests on `main` means it cannot tell you the difference
 between "a packet is open" and "something broke", which is the only thing a green main
-is for. 0001 keeps its contract on `main` because the executor was already working when
-the rule changed; its guard still diffs against `main` and it has no `BASE`. To verify
-it, copy the current `scripts/guard-packet.sh` and the packet's `allowlist` into the
-branch checkout **without committing** — the guard diffs commits, so uncommitted files
-do not disturb it.
+is for. 0001 kept its contract on `main` because the executor was already working when
+the rule changed, which is why `main` was red from the handoff until the merge closed
+it. Packet 0002 onward will not do that.
 
 **A green gate is no longer the whole of acceptance.** Packets whose result a person
 has to look at carry a `REVIEW.md`: a numbered checklist walked on the real device by
@@ -595,9 +605,16 @@ limited to the chipset's own position solution.
 
 ## Next
 
-**The app is ready for a trackday.** Built 2026-10-29 overnight, all of it verified by
-compiler, tests and lint — and **none of it verified on the phone**, which is the gap
-that matters. See *Blocked* below.
+**The capture chain now works on the phone, and that is new as of 2026-10-29 evening.**
+The capability probe has run (profile saved 16:17), and a capture recorded 34 s /
+37,639 records, integrity clean, accel and gyro at 500.0 Hz with 0.0% jitter, manifest
+intact. That run was indoors on a desk, so `tdb inspect` still says **NOT READY** —
+no carrier phase without sky. Whether the Note 10 delivers ADR under the open sky is
+therefore still the open question, and it is the next thing to find out.
+
+Getting there cost a session: see *Now* and
+[ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md). The list below was
+written before that and is still correct about what remains.
 
 Done overnight, in order:
 
@@ -624,8 +641,9 @@ Done overnight, in order:
 
 **First thing in the morning, in this order:**
 
-1. **Install the new build and run the capability probe.** It rewrites the device
-   profile, and pre-flight refuses to arm without one.
+1. ~~**Install the new build and run the capability probe.**~~ Done 2026-10-29. The
+   profile it saved is committed as a test fixture
+   (`format/src/test/resources/note10-device-profile.json`).
 2. **Record two minutes in the garden.** Then *Check last session* and *Lap times*.
    What this proves: that `GNSS_STATUS` and `GNSS_CLOCK` actually arrive on the Note 10
    — the code is written against Android's documented behaviour and has never run on
