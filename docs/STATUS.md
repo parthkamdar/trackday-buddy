@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-10-29 · Machine: ubuntu · Branch: packet/0001-testing-ui-tabs
+Updated: 2026-10-29 · Machine: ubuntu · Branch: main
 
 ## Now
 
