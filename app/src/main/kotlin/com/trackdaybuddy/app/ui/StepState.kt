@@ -51,4 +51,12 @@ public sealed interface StepState {
  * `SystemClock.elapsedRealtimeNanos`, which cannot go backwards, but a caller that
  * subtracts in the wrong order should produce a wrong time rather than a broken one.
  */
-public fun elapsedLabel(millis: Long): String = TODO("packet 0001")
+public fun elapsedLabel(millis: Long): String {
+    // Negative means the caller subtracted in the wrong order; clamp rather than crash.
+    val clamped = maxOf(0L, millis)
+    val totalSeconds = clamped / 1_000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return "%02d:%02d:%02d".format(hours, minutes, seconds)
+}

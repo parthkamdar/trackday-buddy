@@ -97,6 +97,7 @@ public class CaptureService : Service(), SensorEventListener {
         val file = File(dir, "$stamp.tdblog")
         sessionFile = file
         startElapsedNanos = SystemClock.elapsedRealtimeNanos()
+        captureStartElapsedNanos = startElapsedNanos
 
         val profileJson = intent?.getStringExtra(EXTRA_DEVICE_PROFILE)
         val manifest = buildManifest(stamp, profileJson, intent)
@@ -477,6 +478,7 @@ public class CaptureService : Service(), SensorEventListener {
 
     private fun stopCapture() {
         if (!running.compareAndSet(true, false)) return
+        captureStartElapsedNanos = 0L
         sensorManager.unregisterListener(this)
         runCatching { locationManager.removeUpdates(locationListener) }
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
@@ -552,6 +554,19 @@ public class CaptureService : Service(), SensorEventListener {
         public const val EXTRA_TRACK_NAME: String = "trackName"
         public const val EXTRA_VEHICLE_ID: String = "vehicleId"
         public const val EXTRA_MOUNT_NOTE: String = "mountNote"
+
+        /**
+         * When the current capture started, as `SystemClock.elapsedRealtimeNanos()`.
+         *
+         * Zero when no capture is running. Written here rather than in an Intent extra
+         * because an Activity can be destroyed and recreated (rotation, memory reclaim)
+         * while a capture is in progress, and a timer that restarts at zero while the
+         * session is still recording is worse than no timer. A static field on the
+         * Service survives the Activity lifecycle; it does not survive the process being
+         * killed, but neither does the Service itself.
+         */
+        @Volatile public var captureStartElapsedNanos: Long = 0L
+            private set
 
         /** Batch sensor events in the FIFO rather than waking per sample. */
         private const val BATCH_LATENCY_US = 100_000
