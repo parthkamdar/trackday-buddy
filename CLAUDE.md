@@ -38,6 +38,18 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md
   from the track*, never hard-coded. Corner segmentation is curvature-driven, never
   speed-thresholded.
 
+## Roadmap
+
+**[11 §7](docs/11-engineering.md#7-build-order) is the roadmap** — every phase with a
+one-line goal, a state (done / ready to go / blocked) and what it is blocked on. The
+running order is under *Next* in [docs/STATUS.md](docs/STATUS.md).
+
+Building and validating are separate tracks
+([ADR 0008](docs/decisions/0008-build-and-validation-are-separate-tracks.md)). Build
+every day against synthetic and road data; validate when track data arrives. Eight of
+the nine accuracy gates need no trackday. Metrics ship `Suppressed` until a fixture
+validates them.
+
 ## Architecture
 
 ```
@@ -74,6 +86,11 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 | [14-road-testing.md](docs/14-road-testing.md) | what a road loop proves, and what still needs a track |
 | [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
 | [01](docs/01-how-they-work.md)–[05](docs/05-rea-playbook.md) | background research, written before the principles — subordinate to doc 00 |
+
+## Answering
+
+Short, plain words. Lists and tables over paragraphs. No essays — if an analysis runs
+long, it goes in a doc in this repo and the chat gets two or three lines pointing at it.
 
 ## Session ritual
 

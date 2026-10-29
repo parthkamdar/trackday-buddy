@@ -179,34 +179,40 @@ a finding whose confidence is below threshold (P4).
 Per P4, every accuracy claim is an executable test. These run in CI over fixture
 sessions on every commit. A regression here fails the build.
 
-| Gate | Criterion |
-|---|---|
-| **Determinism** | identical input → bit-identical output, across JVM and Android, across runs |
-| **Lap-time stability** | re-processing a session with the input window shifted by ±N samples changes any lap time by < 10 ms |
-| **Closed-loop drift** | the smoothed trajectory for one lap returns to its start within 5 m |
-| **Speed integration** | distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 % |
-| **Reference agreement** | lap times vs a reference receiver on the same session: consistent offset, σ < 30 ms |
-| **Competitive baseline** | lap times vs RaceChrono on the same session: consistent offset, σ < 50 ms |
-| **Suppression honesty** | on a deliberately degraded fixture (GNSS gaps injected), affected metrics are suppressed rather than reported |
-| **No-Android check** | `:core` and `:format` have zero Android dependencies |
-| **Golden regression** | full metrics table over each fixture matches a committed golden file |
+| Gate | Criterion | Needs |
+|---|---|---|
+| **Determinism** | identical input → bit-identical output, across JVM and Android, across runs | nothing |
+| **No-Android check** | `:core` and `:format` have zero Android dependencies | nothing |
+| **Suppression honesty** | on a deliberately degraded fixture (GNSS gaps injected), affected metrics are suppressed rather than reported | synthetic — `tdb synth` already injects gaps |
+| **Golden regression** | full metrics table over each fixture matches a committed golden file | any fixture |
+| **Lap-time stability** | re-processing a session with the input window shifted by ±N samples changes any lap time by < 10 ms | any session with laps — a road loop via `tdb make-track` |
+| **Closed-loop drift** | the smoothed trajectory for one lap returns to its start within 5 m | any closed loop ≥ 500 m — a block of streets |
+| **Speed integration** | distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 % | a loop of known length |
+| **Competitive baseline** | lap times vs RaceChrono on the same session: consistent offset, σ < 50 ms | RaceChrono on the same ride — works on a road loop too |
+| **Reference agreement** | lap times vs a reference receiver on the same session: consistent offset, σ < 30 ms | a reference receiver we have not bought |
+
+**Eight of the nine need no trackday.** Only *reference agreement* needs hardware we do
+not own, and only the last two need a second device at all. STATUS.md used to list all
+nine as blocked on a real ride; that was wrong and it cost build time.
 
 The reference receiver is a development test instrument only (P2).
 
 ### Fixtures
 
-Real recorded rides, committed via Git LFS under `tests/fixtures/`. Target set:
+Real recorded rides, committed via Git LFS under `tests/fixtures/`. Target set, with
+where each one comes from:
 
-- one clean full session at Aruani Grid (short track, 25+ laps), with simultaneous
-  RaceChrono data
-- one clean session at a full circuit (MMRT or Kari), to prove the parameters really are
-  scale-derived and not tuned to a kart track
-- one session with deliberate GNSS degradation (pit buildings, a bridge, a phone in a bag)
-- one short session on an unknown loop, for learn-from-a-ride
-- one interrupted/truncated session, for crash recovery
-- one hot-weather session with recorded thermal throttling
+| Fixture | Source |
+|---|---|
+| one session with deliberate GNSS degradation (pit buildings, a bridge, a phone in a bag) | a city street, tonight |
+| one short session on an unknown loop, for learn-from-a-ride | a block of streets, tonight |
+| one interrupted/truncated session, for crash recovery | synthetic, or kill the app mid-ride |
+| one clean full session at Aruani Grid (short track, 25+ laps), with simultaneous RaceChrono data | trackday |
+| one clean session at a full circuit (MMRT or Kari), to prove the parameters really are scale-derived and not tuned to a kart track | trackday |
+| one hot-weather session with recorded thermal throttling | trackday, or a long ride in sun |
 
-A fixture is not just data — each one is committed with its expected results.
+Three of the six do not need a track. A fixture is not just data — each one is
+committed with its expected results.
 
 ---
 
@@ -232,23 +238,62 @@ A fixture is not just data — each one is committed with its expected results.
 
 ## 7. Build order
 
-Each phase ends with something testable and a committed fixture.
+**Building and validating are two separate tracks.** The build track moves every day,
+against synthetic and road data. The validation track only moves when track data
+arrives — and it validates whatever happens to be built at the time, so one Aruani
+fixture can close several gates at once.
 
-| Phase | Deliverable | Gate |
-|---|---|---|
-| **0** | Device capability probe; repo skeleton, modules, CI, log schema, `:replay` CLI, and a throwaway capture activity that writes a real raw log | probe run on both phones; a real ride at Aruani Grid recorded and replayed end-to-end |
-| **1** | Ingest, ENU, GNSS selection, lap detection against a hand-placed line | lap times within ±0.1 s of RaceChrono on the same ride |
-| **2** | TDCP carrier-phase velocity + forward filter + RTS smoother | closed-loop drift and speed-integration gates pass; smoothed speed beats raw Doppler on the same fixture |
-| **3** | Map building, `(s,n)`, auto sectors, micro-sector delta | lap-time stability gate; delta trace is smooth and reproducible |
-| **4** | Corner segmentation + metrics table (Groups A–C) | golden regression over all fixtures |
-| **5** | Debrief ranking → Layer 1 and 2 | findings are stable across re-runs and across adjacent sessions |
-| **6** | Capture service hardened: thermal, battery, integrity, crash safety | non-functional requirements measured over a full four-hour trackday |
-| **7** | Track management: learn-from-a-ride, `.tdbtrack` import/export, five bundled tracks | a kart loop we have never seen is learned in 3 laps, with a sane auto-derived trap width and sectors |
-| **8** | UI: debrief Layers 1–3, **the map view ([10 §2.6](10-product-spec.md))**, progress view, CSV + VBO export | v1 definition of done; a start/finish line can be dragged onto a learned outline and every past session at that venue re-times against it |
-| **9** | Group D line scatter, if it validates at all | corner line scatter reproducible across sessions, else dropped to v1.1 |
+This matters because a trackday comes round about once a week. Waiting for one before
+building the next thing puts a scarce resource on the critical path of work that never
+needed it. The thing to maximise is **questions answered per trip**, not trips.
 
-Phases 1–5 are desktop work against recorded data. The phone is only needed to capture
-fixtures. That is the whole point of the replay harness.
+**Phase numbers are names, not an order.** They are referenced from code comments and
+ADRs, so they do not get renumbered. The order to build in is the "Next" list in
+[STATUS.md](STATUS.md).
+
+### Phases
+
+| # | Phase | What it gives us | State | Blocked on |
+|---|---|---|---|---|
+| **0** | Foundations | Four modules, CI, log format v2, `:replay` CLI, device capability probe, a capture service that records a clean session | **done** | — |
+| **1** | Ingest and laps | Raw log → ENU session, fix selection, lap detection against a placed line, `tdb laps` | **done**, accuracy not yet validated | — |
+| **7** | Track management | `.tdbtrack`, `tdb make-track` (learn from a ride), `import-osm`, `import-track`, `tdb map` | **done** for the tooling | the five bundled track files need rides |
+| **10** | Comparison harness | `tdb compare --ours X --racechrono Y` — one command that produces the deviation report we would otherwise build by hand every trackday evening | **ready to go** | — |
+| **2** | TDCP and smoother | Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream | **ready to go** | one outdoor session carrying ADR — a road ride, not a trackday |
+| **3** | Map and sectors | `(s,n)` track frame, auto sectors, micro-sector delta trace | **ready to go** | — |
+| **4** | Corners and metrics | Curvature-driven corner segmentation, metric Groups A–C, each shipped `Suppressed` until a fixture validates it | **ready to go** | — |
+| **5** | Debrief | Ranking, Layer 1 and Layer 2 findings | **ready to go** | phase 4 |
+| **8** | UI | Debrief Layers 1–3, map view, progress view, CSV and VBO export | **ready to go** — start before 4 and 5, not after | — |
+| **6** | Capture hardening | Thermal and battery behaviour, bounded blocking take in the writer loop, crash safety, integrity | partly done ([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md), pre-flight check, thermal logging) | the gate needs four hours in sun |
+| **9** | Group D line scatter | Corner line scatter, if it validates at all | **blocked** | evidence that it is measurable from a pocket-carried phone |
+
+Phase 8 moved from last to early on purpose. It needs no real data, it is the only way
+to judge whether a finding teaches anything (P5: three findings beat forty charts), and
+it has to work on the phone *at* the trackday for the rider to know they captured well.
+
+### What a trackday is actually for
+
+Everything a road loop can prove, prove on a road loop. A street at night is the harder
+GNSS case — see [14-road-testing.md](14-road-testing.md). What is left that genuinely
+needs a circuit:
+
+1. Speeds over 100 km/h and real corner speeds
+2. Four hours of heat in direct sun
+3. Whether `aruani-grid.tdbtrack` is correct
+4. Whether the parameters are scale-derived or secretly tuned to one track
+5. Whether the findings teach a rider anything
+
+None of that is "does the maths work". The maths validates on a road.
+
+### Before any trip
+
+A trip that produces an unusable fixture costs a week. This has already happened once:
+pre-v2 logs carry no satellite geometry, so those sessions can never support phase 2.
+
+So: **a CI test asserts the log schema carries every field every later phase needs**,
+and it is checked before the phone leaves the house. Capture is scripted, not
+improvised — two minutes stationary for the noise floor, N clean laps, one lap with the
+phone in the wrong place, one deliberately slow lap, RaceChrono running throughout.
 
 ---
 

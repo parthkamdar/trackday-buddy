@@ -1,8 +1,18 @@
 # Status
 
-Updated: 2026-10-29 · Machine: ubuntu · Branch: main
+Updated: 2026-10-30 · Machine: ubuntu · Branch: main
 
 ## Now
+
+**The roadmap was restructured on 2026-10-30
+([ADR 0008](decisions/0008-build-and-validation-are-separate-tracks.md)).** Building and
+validating are now two tracks that move independently. The old build order put a
+trackday — a half-day that comes round once a week — on the critical path of work that
+never needed one: the UI was phase 8 of 9 and needs no real data, and eight of the nine
+accuracy gates need no circuit. **Every phase now carries a state and a blocker in
+[11 §7](11-engineering.md)**; that table is the roadmap, and the running order is under
+*Next* below. Metrics ship `Suppressed` until a fixture validates them, so a trackday
+turns a metric on by adding a fixture and a gate rather than by starting the work.
 
 **A session was lost on 2026-10-29 and the capture chain is fixed for it
 ([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md)).** A drive to the
@@ -101,7 +111,9 @@ metadata this dataset is missing.
   [0003](decisions/0003-live-lap-board.md) *(superseded)*,
   [0004](decisions/0004-no-live-ui-body-carried-phone.md),
   [0005](decisions/0005-osm-geometry-over-google-maps.md) *(partly superseded)*,
-  [0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md)
+  [0006](decisions/0006-satellite-backdrop-with-an-offline-data-layer.md),
+  [0007](decisions/0007-a-capture-that-stops-must-say-so.md),
+  [0008](decisions/0008-build-and-validation-are-separate-tracks.md)
 - Repo skeleton: Gradle 9.8.2 wrapper (sha256-pinned), version catalog, four modules
 - `:format` — tdblog container, writer, reader, device profile, session manifest
 - `:core` — WGS84/ENU geodesy, `Metric` (Known | Suppressed), session summariser
@@ -613,10 +625,9 @@ no carrier phase without sky. Whether the Note 10 delivers ADR under the open sk
 therefore still the open question, and it is the next thing to find out.
 
 Getting there cost a session: see *Now* and
-[ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md). The list below was
-written before that and is still correct about what remains.
+[ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md).
 
-Done overnight, in order:
+Shipped overnight 2026-10-28 → 29, for the record:
 
 1. **Log format v2** — satellite geometry, receiver clock, thermal headroom. The thing
    that would otherwise have made the Aruani fixture useless for Phase 2.
@@ -639,50 +650,60 @@ Done overnight, in order:
 8. **Distance from speed, and a gate sized for the receiver** — see the section above.
    Both found by the simulator, neither visible on a clean circle.
 
-**First thing in the morning, in this order:**
+**The order to build in — restructured 2026-10-30
+([ADR 0008](decisions/0008-build-and-validation-are-separate-tracks.md)).** Building and
+validating are now separate tracks. The phase table with per-phase state and blockers is
+[11 §7](11-engineering.md). This list is the running order.
 
-1. ~~**Install the new build and run the capability probe.**~~ Done 2026-10-29. The
-   profile it saved is committed as a test fixture
-   (`format/src/test/resources/note10-device-profile.json`).
-2. **Record two minutes in the garden.** Then *Check last session* and *Lap times*.
-   What this proves: that `GNSS_STATUS` and `GNSS_CLOCK` actually arrive on the Note 10
-   — the code is written against Android's documented behaviour and has never run on
-   hardware. `tdb inspect` should say **READY** where every previous session says NOT
-   READY.
-3. **Pull that file and check the reported distance against something you know.** The
-   distance method changed overnight and the new one is only verified against a
-   simulator. Walking a known 200 m would settle it in three minutes.
-4. **Then a road loop, before Aruani.** Aruani is a half-day and comes round once a
-   week; a block of streets near home comes round any night. Almost everything except
-   four hours of heat and 100 km/h can be proved there, and a street at night is the
-   *harder* GNSS case — buildings and multipath, against a kart track's open sky.
-   `tdb make-track` exists so a loop can become a track file in one command.
-   **The method, the loop to pick and what each failure means are in
-   [14-road-testing.md](14-road-testing.md).**
-5. **Only then go to Aruani**, for the four things a road cannot give: four hours of
-   heat in direct sun, speeds above 100 km/h, whether `aruani-grid.tdbtrack` is right,
-   and the accuracy gates against RaceChrono.
+**On the phone, next time it is picked up:**
 
-At the track:
+1. **Record two minutes outdoors.** Then *Check last session* and *Lap times*.
+   What this proves: that `GNSS_STATUS` and `GNSS_CLOCK` actually arrive on the Note 10.
+   `tdb inspect` should say **READY** where every previous session says NOT READY.
+2. **Check the reported distance against a known 200 m.** The distance method changed on
+   2026-10-29 and is only verified against a simulator. Three minutes of walking settles it.
+3. **A road loop, with RaceChrono running alongside.** See
+   [14-road-testing.md](14-road-testing.md). This single ride unblocks phase 2, four
+   accuracy gates and the comparison harness. It is the highest-value hour available.
 
-- **Run RaceChrono alongside**, and glance at its lap list before trusting it as a
-  baseline — on 2026-10-17 at this same track it reported 3 laps of an 11-lap session.
-- **Capture fixture #2** and commit it.
+**On the desktop, in parallel — none of it waits for a ride:**
 
-Then **Phase 2** — TDCP and the backward smoother — which finally has data that can
-support it.
+1. **Phase 10, the comparison harness.** `tdb compare --ours X --racechrono Y`.
+   Build it before the next trip, not after, and shake it down on the road loop.
+2. **Phase 8, the UI.** Debrief layers, map view, export. Needs no real data and decides
+   whether the findings teach anything.
+3. **Phase 3, then 4, then 5** — sectors, corners and metrics, every metric shipped
+   `Suppressed("not validated against a track fixture")` with a test that says so.
+4. **The fixture-completeness check.** A CI test asserting the log schema carries every
+   field every later phase needs, run before the phone leaves the house.
+
+**Then Aruani**, for the five things only a circuit gives — listed in
+[11 §7](11-engineering.md). Run RaceChrono alongside and glance at its lap list before
+trusting it as a baseline: on 2026-10-17 at this same track it reported 3 laps of an
+11-lap session. Capture fixture #2 and commit it.
 
 ## Blocked / needs a real ride
 
+Short list. Most of what used to sit here was not actually blocked — see
+[ADR 0008](decisions/0008-build-and-validation-are-separate-tracks.md).
+
 - **Everything built on 2026-10-29 is unverified on hardware.** It compiles, 102 tests
-  pass and lint is clean, but the new GNSS callbacks have never run on a phone. Every
-  serious bug this project has had — the API-31 crash, the `HIGH_SAMPLING_RATE`
+  pass and lint is clean, but the new GNSS callbacks have never run under open sky.
+  Every serious bug this project has had — the API-31 crash, the `HIGH_SAMPLING_RATE`
   `SecurityException`, the probe's clamped IMU rates — compiled and passed tests first.
   Two minutes in the garden settles it.
-- Every accuracy gate in [11 §5](11-engineering.md).
-- Thermal and battery viability of the Note 10 — a bench probe cannot answer this, only
-  a real session at ambient temperature in direct sun.
-- All five track definitions. Aruani Grid and Velocity must come from learn-from-a-ride.
+- **Phase 2 (TDCP)** needs one outdoor session carrying carrier phase. A road ride, not
+  a trackday.
+- **One accuracy gate of nine** — *reference agreement* — needs a reference receiver we
+  do not own. The other eight do not need a trackday; see [11 §5](11-engineering.md).
+- **Thermal and battery viability of the Note 10**, and the phase 6 gate: four hours at
+  ambient temperature in direct sun. No bench can answer it.
+- **Phase 9 (Group D line scatter)** is blocked on evidence that it is measurable at all
+  from a pocket-carried phone.
+- **The five bundled track files.** Aruani Grid and Velocity must come from
+  learn-from-a-ride.
+- **No git remote on this repo.** Nothing is pushed anywhere. This blocks resuming on
+  the Mac and it blocks any recovery if this machine dies. Fix before Aruani.
 
 ## Open questions
 
