@@ -1,7 +1,10 @@
 package com.trackdaybuddy.core.compare
 
 import com.trackdaybuddy.core.lap.Lap
+import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.format.compare.ReferenceLap
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * One of our laps set against the reference lap we believe is the same lap.
@@ -87,6 +90,121 @@ public object LapComparator {
      * towards the smaller shift. Deterministic down to the last case, because a
      * comparison that picks a different answer on a re-run cannot be a CI gate.
      */
-    public fun compare(ours: List<Lap>, reference: List<ReferenceLap>): LapComparison =
-        TODO("packet 0002")
+    public fun compare(ours: List<Lap>, reference: List<ReferenceLap>): LapComparison {
+        if (ours.isEmpty() || reference.isEmpty()) {
+            val note = when {
+                ours.isEmpty() && reference.isEmpty() -> "both lap lists are empty"
+                ours.isEmpty() -> "our lap list is empty"
+                else -> "the reference lap list is empty"
+            }
+            return LapComparison(
+                pairs = emptyList(),
+                shift = 0,
+                offsetMs = 0.0,
+                sigmaMs = 0.0,
+                ourUnmatched = ours.size,
+                referenceUnmatched = reference.size,
+                note = note,
+            )
+        }
+
+        // A shift of s means: our lap i is paired with reference lap i+s.
+        // Positive shift: reference has extra laps at the front.
+        // Negative shift: we have extra laps at the front.
+        //
+        // The overlap at shift s is:
+        //   our indices   : max(0, -s) .. min(ours.size, reference.size - s) - 1
+        //   ref indices   : max(0,  s) .. min(reference.size, ours.size + s) - 1
+        //
+        // Score each shift with enough overlap by median absolute delta. Pick the best.
+        data class Candidate(val shift: Int, val overlap: Int, val medianAbsDeltaMs: Double)
+
+        val candidates = mutableListOf<Candidate>()
+        val minShift = -(ours.size - 1)
+        val maxShift = reference.size - 1
+
+        for (s in minShift..maxShift) {
+            val ourStart = maxOf(0, -s)
+            val refStart = maxOf(0, s)
+            val overlap = minOf(ours.size - ourStart, reference.size - refStart)
+            if (overlap < MIN_OVERLAP_LAPS) continue
+
+            val absDeltas = (0 until overlap).map { k ->
+                abs((ours[ourStart + k].durationSeconds - reference[refStart + k].durationSeconds) * 1000.0)
+            }
+            candidates.add(Candidate(s, overlap, median(absDeltas)))
+        }
+
+        if (candidates.isEmpty()) {
+            return LapComparison(
+                pairs = emptyList(),
+                shift = 0,
+                offsetMs = 0.0,
+                sigmaMs = 0.0,
+                ourUnmatched = ours.size,
+                referenceUnmatched = reference.size,
+                note = "only ${minOf(ours.size, reference.size)} lap(s) overlap; " +
+                    "$MIN_OVERLAP_LAPS are needed before a deviation means anything",
+            )
+        }
+
+        // Tie-breaking: lower median wins; ties broken by larger overlap, then shift
+        // nearest zero, then smaller (more negative) shift.
+        val best = candidates.minWith(
+            compareBy(
+                { it.medianAbsDeltaMs },
+                { -it.overlap },
+                { abs(it.shift) },
+                { it.shift },
+            ),
+        )
+
+        val shift = best.shift
+        val ourStart = maxOf(0, -shift)
+        val refStart = maxOf(0, shift)
+        val overlap = minOf(ours.size - ourStart, reference.size - refStart)
+
+        val pairs = (0 until overlap).map { k ->
+            val ourLap = ours[ourStart + k]
+            val refLap = reference[refStart + k]
+            LapPair(
+                ourIndex = ourLap.index,
+                referenceNumber = refLap.number,
+                ourSeconds = ourLap.durationSeconds,
+                referenceSeconds = refLap.durationSeconds,
+                ourLapWasClean = ourLap.validity == LapValidity.CLEAN,
+            )
+        }
+
+        val deltas = pairs.map { it.deltaMs }
+        val offsetMs = median(deltas)
+        val sigmaMs = sampleStdDev(deltas)
+
+        val ourUnmatched = ours.size - overlap
+        val referenceUnmatched = reference.size - overlap
+
+        return LapComparison(
+            pairs = pairs,
+            shift = shift,
+            offsetMs = offsetMs,
+            sigmaMs = sigmaMs,
+            ourUnmatched = ourUnmatched,
+            referenceUnmatched = referenceUnmatched,
+            note = "",
+        )
+    }
+
+    /** Median of a list of doubles. For an even-length list the lower middle value is used. */
+    private fun median(values: List<Double>): Double {
+        val sorted = values.sorted()
+        return sorted[sorted.size / 2]
+    }
+
+    /** Sample standard deviation (n−1) about the mean. */
+    private fun sampleStdDev(values: List<Double>): Double {
+        if (values.size < 2) return 0.0
+        val mean = values.average()
+        val variance = values.sumOf { (it - mean) * (it - mean) } / (values.size - 1)
+        return sqrt(variance)
+    }
 }
