@@ -54,7 +54,8 @@ class MakeTrackTest {
         val width = TrackDefinition.fromJson(out.readText()).startFinish!!.widthM
 
         // Five sigmas of the synthetic session's reported accuracy, clamped. The exact
-        // number matters less than it being in the window measured in docs/STATUS.md —
+        // number matters less than it being in the window measured in
+        // docs/16-what-we-measured.md —
         // below about 30 m a real gate starts missing crossings.
         assertTrue(width in 25.0..60.0, "derived width $width m is outside the working window")
     }

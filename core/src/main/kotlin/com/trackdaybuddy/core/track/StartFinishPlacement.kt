@@ -32,7 +32,7 @@ public object StartFinishPlacement {
     /**
      * Gate half-width as a multiple of the receiver's own reported position accuracy.
      *
-     * From the measurement in docs/STATUS.md: at the 8 m accuracy the Note 10 reports
+     * From the measurement in docs/16-what-we-measured.md: at the 8 m accuracy the Note 10 reports
      * while moving, gates below ~30 m start missing crossings and merging laps. Five
      * sigmas of the session's own median puts 8 m at 40 m wide, the middle of the
      * window that detected 7 of 7 laps at every noise level tested.

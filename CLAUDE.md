@@ -74,18 +74,56 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 - Accuracy claims are CI tests over committed fixtures, not prose.
 - Nothing is hard-coded that could be derived from the track or the device profile.
 
-## Key documents
+## Read this much, and no more
 
-| | |
+**Always:** this file, then [docs/STATUS.md](docs/STATUS.md). That is ~2,000 words and
+it is enough to start. STATUS.md carries a compressed product summary at the top, so
+**you do not need Notion to begin work.**
+
+Then read *only* what the task needs:
+
+| Reading | When |
 |---|---|
-| [00-principles.md](docs/00-principles.md) | binding constraints — supersedes everything |
-| [10-product-spec.md](docs/10-product-spec.md) | the metric set, track model, map view and non-functional requirements the code is held to |
-| [11-engineering.md](docs/11-engineering.md) | modules, pipeline, accuracy gates, build order |
-| [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and handoff |
-| [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | what we can measure, what we cannot, measured not assumed |
-| [14-road-testing.md](docs/14-road-testing.md) | what a road loop proves, and what still needs a track |
+| [00-principles.md](docs/00-principles.md) | before proposing anything that changes scope, or when something feels out of bounds. Binding — supersedes every other document. |
+| [11-engineering.md](docs/11-engineering.md) | §4 before touching the pipeline, §5 before an accuracy claim, §7 for the phase table and roadmap |
+| [10-product-spec.md](docs/10-product-spec.md) | when code cites a section number at you, or before changing what a metric means |
+| [16-what-we-measured.md](docs/16-what-we-measured.md) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
+| [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | before proposing a new metric — it says what is impossible and why |
+| [decisions/](docs/decisions/) | when you are about to re-litigate something. Check here first. |
+| [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and session handoff |
+| [14-road-testing.md](docs/14-road-testing.md) | planning a ride, or deciding whether something needs a trackday |
 | [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
 | [03-accuracy-playbook.md](docs/03-accuracy-playbook.md) | the twelve accuracy levers — background research, cited from source |
+| [AGENTS.md](AGENTS.md) | only if you are an executor working a packet |
+
+Notion (Track-buddy) holds the rest of the product: the brief, users, PRDs,
+competitive analysis, UX flows. **Go there only when STATUS.md's summary is genuinely
+not enough**, and say so rather than guessing.
+
+## When you do not have the context
+
+**Never assume. Ask.**
+
+This project's whole premise is that a number nobody checked is worse than no number.
+The same applies to context: a plausible guess about what Parth wants, or about how
+something works, is the most expensive kind of mistake here, because it looks like
+progress.
+
+So when you hit something you cannot establish from the repo:
+
+1. **Look first** — the table above says where. Grep the source; most constraints are
+   in a KDoc next to the code that honours them.
+2. **If it is still not there, stop and ask.** Parth will answer or point you at the
+   right place. One question costs a minute; a day spent building against a guessed
+   requirement costs the day.
+3. **Never invent a fact to keep moving** — not a measurement, not a device
+   capability, not a requirement, not what a past session decided. If you are
+   inferring rather than reading, say which it is.
+4. **Say what you did not verify.** A result reported without its caveats is a result
+   that will be trusted more than it has earned.
+
+This applies hardest to anything a rider would see. We suppress metrics we have not
+validated; hold your own answers to the same rule.
 
 ## Answering
 
@@ -103,6 +141,11 @@ Track-buddy (https://app.notion.com/p/4078c80ae45380749e59ea407d43779b).
 Do not add product narrative back into `docs/`. If a requirement needs to be cited from
 source, put it in [10-product-spec.md](docs/10-product-spec.md) with a stable section
 number; everything else goes to Notion.
+
+**One exception, and only one:** [docs/STATUS.md](docs/STATUS.md) opens with a
+compressed product summary, so an agent arriving at this repo can start without a
+Notion round-trip. That block is the exception to this rule. No other document in
+`docs/` carries product context.
 
 ## Session ritual
 

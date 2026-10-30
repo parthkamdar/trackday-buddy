@@ -482,7 +482,7 @@ public class CaptureService : Service(), SensorEventListener {
     private fun thermalHeadroom(): Float =
         // API 30, and minSdk is 29. The guard wraps the call itself so lint can verify
         // it — the last time an unguarded API slipped through here it killed the process
-        // on the primary device (docs/STATUS.md).
+        // on the primary device (docs/16-what-we-measured.md).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { powerManager.getThermalHeadroom(THERMAL_FORECAST_SECONDS) }
                 .getOrDefault(Float.NaN)

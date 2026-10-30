@@ -33,7 +33,7 @@ public object LogFormat {
      *
      * Bumped because carrier phase is useless without satellite geometry and a receiver
      * clock, and a session recorded without them can never be reprocessed: the
-     * information is not in the file. See docs/STATUS.md.
+     * information is not in the file. See docs/16-what-we-measured.md.
      */
     public const val FORMAT_VERSION: Int = 2
     public const val HEADER_SIZE: Int = 32

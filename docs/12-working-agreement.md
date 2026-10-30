@@ -18,6 +18,7 @@ Three artefacts carry that load:
 | `CLAUDE.md` | "what is this project, what are the rules" | rarely, when principles or architecture change |
 | `docs/STATUS.md` | "where are we right now, what is next, what is half-finished" | **every work session, always** |
 | `docs/decisions/NNNN-*.md` | "why is it like this" | when a decision is made that someone would otherwise re-litigate |
+| `docs/16-what-we-measured.md` | "what do we actually know about the device, the rides, the receiver" | when something is measured |
 
 `STATUS.md` is the handoff. If only one thing is updated at the end of a session, it is
 this one.
@@ -27,6 +28,19 @@ this one.
 ## 2. `docs/STATUS.md`
 
 Short, current, no history. Git holds the history.
+
+**Hard limit: 200 lines.** Not a style note — an enforceable one. This file reached 967
+lines by being appended to every session and never pruned, at which point the onboarding
+it exists to provide cost ~15k tokens and nobody read to the end. Pruning is part of
+updating it: a session that adds to the top takes something off the bottom.
+
+Where things go when they come off:
+
+- **what happened** → nowhere. `git log` has it.
+- **what we measured** → [16-what-we-measured.md](16-what-we-measured.md)
+- **why we chose it** → an ADR in [decisions/](decisions/)
+- **what the code is held to** → [10-product-spec.md](10-product-spec.md), with a
+  section number, because source cites it
 
 ```markdown
 # Status
@@ -93,7 +107,8 @@ Then read `docs/STATUS.md`. That is the entire onboarding.
 
 **End of every session, without exception:**
 
-1. Update `docs/STATUS.md` — Now / Done / In flight / Next.
+1. Update `docs/STATUS.md` — Now / In flight / Next / Blocked / Open questions, and
+   **prune it back under 200 lines**. There is no "Done" section: that is `git log`.
 2. Write an ADR if a real decision was made.
 3. Commit everything, including work in progress. A `wip:` commit on a branch is
    infinitely better than uncommitted work stranded on the other machine.
