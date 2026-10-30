@@ -185,6 +185,34 @@ class MapSceneTest {
         assertEquals(1.0, MapScene.niceScaleMetres(Double.NaN), 1e-9)
     }
 
+    // ---- placing a point by touching the map -----------------------------------------
+
+    @Test
+    fun `unproject is the exact inverse of project`() {
+        // A rider places a start/finish by touching the map. A tap that lands a few
+        // metres from where the finger went is a gate a few metres from where they
+        // meant it, and the metres are the whole point of placing it by hand.
+        val bounds = scene().bounds
+        val w = 1080.0
+        val h = 1400.0
+
+        for (p in scene().centreline + scene().trajectory.map { it.enu }) {
+            val (x, y) = bounds.project(p, w, h)
+            val back = bounds.unproject(x, y, w, h)
+            assertEquals(p.x, back.x, 1e-6, "east drifted")
+            assertEquals(p.y, back.y, 1e-6, "north drifted")
+        }
+    }
+
+    @Test
+    fun `unproject puts the top of the screen to the north`() {
+        val bounds = scene().bounds
+        val high = bounds.unproject(500.0, 100.0, 1080.0, 1400.0)
+        val low = bounds.unproject(500.0, 1300.0, 1080.0, 1400.0)
+
+        assertTrue(high.y > low.y, "the map is drawn upside down")
+    }
+
     // ---- the colour ramp ----------------------------------------------------------------
 
     @Test

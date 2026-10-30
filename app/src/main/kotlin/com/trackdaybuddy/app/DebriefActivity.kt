@@ -15,7 +15,6 @@ import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.LogReader
-import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -91,7 +90,7 @@ public class DebriefActivity : Activity() {
                 "Check it recorded under open sky, and that the phone had a fix before you set off.",
             )
 
-        val match = TrackMatch.nearest(bundledTracks(), first.geo)
+        val match = TrackMatch.nearest(TrackStore(this).all(), first.geo)
             ?: return DebriefScreen.Failed(
                 file.name,
                 "No track with a start/finish line is bundled with this build.",
@@ -107,16 +106,6 @@ public class DebriefActivity : Activity() {
         return DebriefScreen.of(file.name, match, result)
     }
 
-    private fun bundledTracks(): List<TrackDefinition> =
-        runCatching {
-            assets.list("tracks").orEmpty().mapNotNull { name ->
-                runCatching {
-                    TrackDefinition.fromJson(
-                        assets.open("tracks/$name").bufferedReader().use { it.readText() },
-                    )
-                }.getOrNull()
-            }
-        }.getOrDefault(emptyList())
 
     // ── the views ─────────────────────────────────────────────────────────────────────
 

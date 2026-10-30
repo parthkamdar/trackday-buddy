@@ -32,7 +32,6 @@ import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionSummarizer
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogReader
-import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
 import java.time.ZoneId
 
@@ -840,7 +839,7 @@ public class MainActivity : Activity() {
         // them — so say which was chosen and how far away it was, rather than quietly
         // timing a session against a circuit in another city. The choosing lives in
         // :core, because the phone and the replay harness have to agree about it.
-        val match = TrackMatch.nearest(bundledTracks(), first.geo)
+        val match = TrackMatch.nearest(TrackStore(this).all(), first.geo)
             ?: return "  no bundled track has a start/finish line"
         val track = match.track
 
@@ -886,16 +885,6 @@ public class MainActivity : Activity() {
         }
     }
 
-    private fun bundledTracks(): List<TrackDefinition> =
-        runCatching {
-            assets.list("tracks").orEmpty().mapNotNull { name ->
-                runCatching {
-                    TrackDefinition.fromJson(
-                        assets.open("tracks/$name").bufferedReader().use { it.readText() },
-                    )
-                }.getOrNull()
-            }
-        }.getOrDefault(emptyList())
 
     private fun summarise(file: File): String {
         val summary = LogReader.open(file).use { reader ->

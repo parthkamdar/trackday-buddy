@@ -131,4 +131,26 @@ public data class MapBounds(
         val y = viewHeight - ((point.y - minNorthM) / scale + offsetY)
         return x to y
     }
+
+    /**
+     * The inverse of [project]: where on the ground a point on the screen is.
+     *
+     * This is how a rider places a start/finish by touching the map, so it has to be
+     * the exact inverse — a tap that lands a few metres from where the finger went is
+     * a gate a few metres from where they meant it, and the whole reason the line is
+     * placed by hand is that those metres matter (docs/10-product-spec.md §2.5).
+     */
+    public fun unproject(
+        viewX: Double,
+        viewY: Double,
+        viewWidth: Double,
+        viewHeight: Double,
+    ): Vec3 {
+        val scale = metresPerUnit(viewWidth, viewHeight)
+        val offsetX = (viewWidth - widthM / scale) / 2.0
+        val offsetY = (viewHeight - heightM / scale) / 2.0
+        val east = (viewX - offsetX) * scale + minEastM
+        val north = (viewHeight - viewY - offsetY) * scale + minNorthM
+        return Vec3(east, north, 0.0)
+    }
 }

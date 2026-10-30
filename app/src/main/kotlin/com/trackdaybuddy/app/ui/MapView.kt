@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import com.trackdaybuddy.core.geo.Vec3
+import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.SpeedScale
 import kotlin.math.roundToInt
@@ -31,6 +32,49 @@ internal class MapView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+
+    /**
+     * A line the rider is placing but has not saved.
+     *
+     * Drawn differently from a saved one on purpose: a proposal that looks identical
+     * to a committed gate is a proposal a rider thinks they have already saved.
+     */
+    var proposed: MapLine? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Called with the ground position of a tap, when the scene can place one. */
+    var onTap: ((Vec3) -> Unit)? = null
+
+    @Suppress("ClickableViewAccessibility")
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.action != android.view.MotionEvent.ACTION_UP) {
+            return event.action == android.view.MotionEvent.ACTION_DOWN
+        }
+        val scene = scene ?: return false
+        val handler = onTap ?: return false
+        val w = width - 2 * MARGIN
+        val h = height - 2 * MARGIN
+        if (w <= 0 || h <= 0) return false
+
+        performClick()
+        handler(
+            scene.bounds.unproject(
+                (event.x - MARGIN).toDouble(),
+                (event.y - MARGIN).toDouble(),
+                w.toDouble(),
+                h.toDouble(),
+            ),
+        )
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
 
     private val ribbon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -87,6 +131,7 @@ internal class MapView(context: Context) : View(context) {
         drawTrack(canvas, scene, metresPerPx, ::project)
         drawTrajectory(canvas, scene, ::project)
         drawGates(canvas, scene, ::project)
+        proposed?.let { drawProposed(canvas, it, ::project) }
         drawScaleBar(canvas, metresPerPx)
     }
 
@@ -160,6 +205,38 @@ internal class MapView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * The line being placed, drawn so it cannot be mistaken for a saved one.
+     *
+     * Brighter, thicker, with an arrow along the direction of travel — the direction
+     * is derived rather than chosen, and a rider has to be able to see that we got it
+     * right before they keep the line.
+     */
+    private fun drawProposed(
+        canvas: Canvas,
+        line: MapLine,
+        project: (Vec3) -> Pair<Float, Float>,
+    ) {
+        val (ax, ay) = project(line.geometry.a)
+        val (bx, by) = project(line.geometry.b)
+        gate.color = PROPOSED
+        gate.pathEffect = null
+        gate.strokeWidth = 8f
+        canvas.drawLine(ax, ay, bx, by, gate)
+        gate.strokeWidth = 5f
+
+        val (cx, cy) = project(line.geometry.centre)
+        val arrow = 46f
+        val tipX = cx + (line.geometry.travelEast * arrow).toFloat()
+        val tipY = cy - (line.geometry.travelNorth * arrow).toFloat()
+        canvas.drawLine(cx, cy, tipX, tipY, gate)
+        canvas.drawCircle(tipX, tipY, 7f, fixDot.apply { color = PROPOSED })
+        fixDot.color = Color.argb(190, 255, 255, 255)
+
+        label.color = PROPOSED
+        canvas.drawText("placing", bx + 8f, by - 6f, label)
+    }
+
     private fun drawScaleBar(canvas: Canvas, metresPerPx: Double) {
         val metres = MapScene.niceScaleMetres(width / 4.0 * metresPerPx)
         val px = (metres / metresPerPx).toFloat()
@@ -175,5 +252,6 @@ internal class MapView(context: Context) : View(context) {
         const val BACKGROUND = 0xff111318.toInt()
         const val START_FINISH = 0xffff4d4d.toInt()
         const val OTHER_GATE = 0xffffc44d.toInt()
+        const val PROPOSED = 0xff4dff9b.toInt()
     }
 }

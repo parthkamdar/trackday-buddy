@@ -101,12 +101,13 @@ hours, direct sun, a rigid mount and 100+ km/h. See **What the ride data showed*
 for the two findings that change design, and **Open questions** for the one piece of
 metadata this dataset is missing.
 
-**Phase 8: the debrief and the map both run on the phone now.** Layers 1–3 of the
-debrief and the map view are on the Note 10, each off the main thread, from a Debrief
-and a Map button on every session row. What remains of phase 8 is **placing the
-start/finish by hand on the map** — the half of §2.6 that writes a track file rather
-than reading one — the progress view, and the CSV/VBO export out with the executor as
-packet 0003.
+**Phase 8: §2.6 is done, and the phone can now make a track.** The debrief (Layers
+1–3), the map, and **placing a start/finish by touching the map** all run on the Note
+10. Touch a spot, and the line is faced along the direction of travel, sized from the
+session's own GPS accuracy, and immediately used to time the ride it came from — the
+lap count is the answer to "is this line right", and it appears before the rider is
+asked to keep it. What remains of phase 8 is sector markers, the progress view, and
+the CSV/VBO export out with the executor as packet 0003.
 
 ## Done
 
@@ -341,6 +342,27 @@ packet 0003.
   **The bounds include the timing lines.** Aruani's RaceChrono import carried a second
   trap 24.7 m off the track, in the infield. Finding that is one of the reasons the map
   exists, and a scene framed only on the ride would crop it out.
+
+- **Phase 8: placing a start/finish by hand, on the phone.** The writing half of
+  §2.6. Touch the map, and `core/track/StartFinishPlacement.kt` snaps the point onto
+  the ridden path, faces the gate along the direction of travel, sizes it from the
+  session's own median reported accuracy, then **times the ride it was just placed
+  from** and reports the lap count before the rider is asked to keep it. Saved tracks
+  go to the device, and `TrackStore` reads bundled and rider-made tracks through one
+  door with the rider's own winning on an id clash — they placed it on their own ride
+  at their own circuit, which is the thing our bundled guess is being corrected by.
+  **152 lines moved out of `tdb make-track` into `:core`**, so a line placed at the
+  desk and a line placed on the phone are the same line.
+  **A hole in the shipped self-check closed on the way.** `make-track` only swept for
+  a better gate width when the lap distances already disagreed — but a gate that
+  misses every *second* crossing produces laps of exactly double length, consistently,
+  and passes every spread check while half the session is gone. The only way to know
+  is to try other widths, which costs milliseconds, so `verify` now always does and
+  has a `MISSES_LAPS` verdict for it. Found by a test that expected a 2 m gate to
+  fail and was told it worked.
+  **A clean simulator cannot find that class of bug**, which is worth remembering:
+  with no position noise every fix lands exactly on the path and a 1 m gate times a
+  session perfectly. The test had to inject 8 m of noise before the failure existed.
 
 ## What the ride data showed
 
