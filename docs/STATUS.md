@@ -101,10 +101,12 @@ hours, direct sun, a rigid mount and 100+ km/h. See **What the ride data showed*
 for the two findings that change design, and **Open questions** for the one piece of
 metadata this dataset is missing.
 
-**Phase 8 has started, and it is the phone's first rider-facing screen.** Layers 1–3
-of the debrief run on the Note 10, off the main thread, from a Debrief button on each
-session. What remains of phase 8 is the map view, the progress view, and the CSV/VBO
-export that is out with the executor as packet 0003.
+**Phase 8: the debrief and the map both run on the phone now.** Layers 1–3 of the
+debrief and the map view are on the Note 10, each off the main thread, from a Debrief
+and a Map button on every session row. What remains of phase 8 is **placing the
+start/finish by hand on the map** — the half of §2.6 that writes a track file rather
+than reading one — the progress view, and the CSV/VBO export out with the executor as
+packet 0003.
 
 ## Done
 
@@ -318,6 +320,27 @@ export that is out with the executor as packet 0003.
   same two tokens), now used by `synth`, `corners`, `debrief`, `track`, `fixes` and
   `imu`; and `refuseToClobber`, which stops `synth` writing over any existing file that
   is not a `.tdblog`. 15 tests, the first of which is that exact command line.
+
+- **Phase 8, the map view.** `MapActivity` and a `MapView` that draws a `MapScene`:
+  the track at its width, the ride coloured by speed with every fix as a dot, and the
+  timing gates. No tiles, no network. ADR 0006 permits a satellite backdrop later and
+  requires that no value a rider is shown depends on one, so the width ribbon is the
+  whole map and it works in a paddock with no signal.
+  **`core/map/MapScene.kt` is the point of it.** Three renderers now draw the same
+  scene — the phone, `tdb map`, and `tdb map --satellite` — and none of them decides
+  anything. Projection, the assumed 7 m track width, the speed normalisation and the
+  caveats are settled once in `:core`. Doc 10 §2.6 already said a map that disagrees
+  with the timing is worse than no map because it looks authoritative; two renderers
+  each working it out separately is how that happens.
+  **Three honesty rules are now structural rather than remembered.** Speed colour is
+  relative to the session's own top speed, so a slow session cannot render as a
+  failure. Every fix is a dot, because at 1 Hz and 100 km/h the 28 m between two of
+  them is interpolation. And the caveats ride on the scene — the width is an
+  assumption, a gate with no bearing is drawn dashed and labelled — so a renderer
+  cannot forget to show them. 18 tests.
+  **The bounds include the timing lines.** Aruani's RaceChrono import carried a second
+  trap 24.7 m off the track, in the infield. Finding that is one of the reasons the map
+  exists, and a scene framed only on the ride would crop it out.
 
 ## What the ride data showed
 

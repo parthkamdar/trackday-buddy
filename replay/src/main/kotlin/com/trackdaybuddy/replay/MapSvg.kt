@@ -4,8 +4,10 @@ import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.GeoBounds
-import com.trackdaybuddy.core.map.LineGeometry
-import com.trackdaybuddy.core.map.MapBounds
+import com.trackdaybuddy.core.map.MapFix
+import com.trackdaybuddy.core.map.MapLine
+import com.trackdaybuddy.core.map.MapScene
+import com.trackdaybuddy.core.map.SpeedScale
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.map.WebMercator
 import com.trackdaybuddy.format.LogReader
@@ -43,15 +45,6 @@ internal object MapSvg {
     private const val VIEW_HEIGHT = 700.0
     private const val MARGIN = 40.0
 
-    /**
-     * How wide to draw a track that does not say how wide it is.
-     *
-     * An assumption, stated rather than hidden: OSM carries no width for Aruani, and a
-     * kart circuit runs 6-8 m. Once a centreline is averaged from the rider's own laps
-     * the width can be measured from how much of it they actually use, which is both
-     * real and more useful.
-     */
-    private const val TRACK_WIDTH_M = 7.0
 
     fun run(args: List<String>): Int {
         val positional = args.filterIndexed { i, a ->
@@ -111,12 +104,19 @@ internal object MapSvg {
             }
         }
 
+        // One scene, three renderers: this, the satellite variant, and the phone's
+        // MapView. The decisions — projection, track width, what counts as fast — are
+        // made once in :core, because renderers that each decide for themselves are
+        // maps that will eventually disagree (docs/10-product-spec.md §2.6).
+        val scene = MapScene.of(
+            fixes.map { MapFix(it.latDeg, it.lonDeg, it.speedMps.toDouble()) },
+            track,
+            frame,
+        )
         val svg = if (satellite != null) {
-            renderOverSatellite(session.name, track, fixes, lines, frame, satellite!!)
+            renderOverSatellite(session.name, scene, fixes.size, frame, satellite)
         } else {
-            val enu = geoPoints.map { frame.toEnu(it) }
-            val bounds = TrackMap.bounds(enu + lines.flatMap { listOf(it.first.a, it.first.b) })
-            renderGeometry(session.name, track, fixes, enu, lines, bounds)
+            renderGeometry(session.name, scene, fixes.size)
         }
 
         if (outPath != null) {
@@ -158,9 +158,8 @@ internal object MapSvg {
 
     private fun renderOverSatellite(
         sessionName: String,
-        track: TrackDefinition?,
-        fixes: List<LogRecord.GnssFix>,
-        lines: List<Pair<LineGeometry, Boolean>>,
+        scene: MapScene,
+        fixCount: Int,
         /**
          * The session's own frame — the one the line geometry was built in. Making a new
          * frame here and converting through it would silently shift every timing line by
@@ -172,11 +171,8 @@ internal object MapSvg {
         val r = image.request
         val w = r.widthPx.toDouble()
         val h = r.heightPx.toDouble()
-        fun project(p: GeoPoint) = WebMercator.toImagePixels(p, r.center, r.zoom, r.widthPx, r.heightPx)
-
-        val speeds = fixes.map { it.speedMps.toDouble() }
-        val maxSpeed = speeds.maxOrNull()?.takeIf { it > 0.1 } ?: 1.0
-        val pts = fixes.map { project(GeoPoint(it.latDeg, it.lonDeg)) }
+        fun project(p: Vec3) =
+            WebMercator.toImagePixels(frame.toGeo(p), r.center, r.zoom, r.widthPx, r.heightPx)
 
         appendLine("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(w)} ${fmt(h)}" width="${fmt(w)}" height="${fmt(h)}">""")
         appendLine("""<style>text{font-family:ui-monospace,Menlo,Consolas,monospace}</style>""")
@@ -184,81 +180,73 @@ internal object MapSvg {
         appendLine("""<image x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" href="${image.dataUri}"/>""")
 
         val mpp = WebMercator.metresPerPixel(r.center.latDeg, r.zoom)
-        centerline(track, TRACK_WIDTH_M, mpp) { project(it) }
-        trajectory(pts, speeds, maxSpeed)
-        timingLines(lines) { project(frame.toGeo(it)) }
+        centerline(scene, mpp) { project(it) }
+        trajectory(
+            scene.trajectory.map { project(it.enu) },
+            scene.trajectory.map { it.speedFraction },
+        )
+        timingLines(scene.timingLines) { project(it) }
         scaleBar(mpp, w, h)
-        legend(sessionName, track, fixes, maxSpeed, w, h, satellite = true)
+        legend(sessionName, scene, fixCount, w, h, satellite = true)
         appendLine("</svg>")
     }
 
-    private fun renderGeometry(
-        sessionName: String,
-        track: TrackDefinition?,
-        fixes: List<LogRecord.GnssFix>,
-        points: List<Vec3>,
-        lines: List<Pair<LineGeometry, Boolean>>,
-        bounds: MapBounds,
-    ): String = buildString {
-        val w = VIEW_WIDTH - 2 * MARGIN
-        val h = VIEW_HEIGHT - 2 * MARGIN
-        fun project(p: Vec3): Pair<Double, Double> {
-            val (x, y) = bounds.project(p, w, h)
-            return (x + MARGIN) to (y + MARGIN)
+    private fun renderGeometry(sessionName: String, scene: MapScene, fixCount: Int): String =
+        buildString {
+            val w = VIEW_WIDTH - 2 * MARGIN
+            val h = VIEW_HEIGHT - 2 * MARGIN
+            fun project(p: Vec3): Pair<Double, Double> {
+                val (x, y) = scene.bounds.project(p, w, h)
+                return (x + MARGIN) to (y + MARGIN)
+            }
+
+            appendLine("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(VIEW_WIDTH)} ${fmt(VIEW_HEIGHT)}" width="${fmt(VIEW_WIDTH)}" height="${fmt(VIEW_HEIGHT)}">""")
+            appendLine("""<rect width="100%" height="100%" fill="#111318"/>""")
+            appendLine("""<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#c8ccd4}</style>""")
+
+            centerline(scene, scene.bounds.metresPerUnit(w, h)) { project(it) }
+            trajectory(
+                scene.trajectory.map { project(it.enu) },
+                scene.trajectory.map { it.speedFraction },
+            )
+            timingLines(scene.timingLines) { project(it) }
+
+            scaleBar(scene.bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
+            legend(sessionName, scene, fixCount, VIEW_WIDTH, VIEW_HEIGHT, satellite = false)
+            appendLine("</svg>")
         }
-
-        val speeds = fixes.map { it.speedMps.toDouble() }
-        val maxSpeed = speeds.maxOrNull()?.takeIf { it > 0.1 } ?: 1.0
-
-        appendLine("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(VIEW_WIDTH)} ${fmt(VIEW_HEIGHT)}" width="${fmt(VIEW_WIDTH)}" height="${fmt(VIEW_HEIGHT)}">""")
-        appendLine("""<rect width="100%" height="100%" fill="#111318"/>""")
-        appendLine("""<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#c8ccd4}</style>""")
-
-        val frame = EnuFrame(GeoPoint(fixes[0].latDeg, fixes[0].lonDeg))
-        centerline(track, TRACK_WIDTH_M, bounds.metresPerUnit(w, h)) { project(frame.toEnu(it)) }
-        trajectory(points.map { project(it) }, speeds, maxSpeed)
-        timingLines(lines) { project(it) }
-
-        scaleBar(bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
-        legend(sessionName, track, fixes, maxSpeed, VIEW_WIDTH, VIEW_HEIGHT, satellite = false)
-        appendLine("</svg>")
-    }
 
     /**
      * The track itself, drawn at its width rather than as a hairline.
      *
      * A centreline tells a rider nothing about whether they used the track; a surface
-     * with their line inside it does (docs/10-product-spec.md §2.6). Width is not in the
-     * OSM data for a kart track, so it is stated here as an assumption rather than
-     * implied as a measurement — and the legend says so.
+     * with their line inside it does (docs/10-product-spec.md §2.6). The width is an
+     * assumption, and [MapScene.notes] says so in the legend.
      */
     private fun StringBuilder.centerline(
-        track: TrackDefinition?,
-        widthM: Double,
+        scene: MapScene,
         metresPerUnit: Double,
-        project: (GeoPoint) -> Pair<Double, Double>,
+        project: (Vec3) -> Pair<Double, Double>,
     ) {
-        val points = track?.centerline.orEmpty()
-        if (points.size < 2) return
-        val path = points.mapIndexed { i, p ->
-            val (x, y) = project(GeoPoint(p.latDeg, p.lonDeg))
+        if (scene.centreline.size < 2) return
+        val path = scene.centreline.mapIndexed { i, p ->
+            val (x, y) = project(p)
             "${if (i == 0) "M" else "L"}${fmt(x)} ${fmt(y)}"
         }.joinToString(" ")
-        val strokeUnits = widthM / metresPerUnit
+        val strokeUnits = scene.trackWidthM / metresPerUnit
         appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${fmt(strokeUnits)}" stroke-linejoin="round" stroke-linecap="round"/>""")
         appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.30" stroke-width="1" stroke-dasharray="3 9"/>""")
     }
 
     private fun StringBuilder.trajectory(
         pts: List<Pair<Double, Double>>,
-        speeds: List<Double>,
-        maxSpeed: Double,
+        speedFractions: List<Double>,
     ) {
         appendLine("""<g stroke-width="3" stroke-linecap="round" fill="none">""")
         for (i in 0 until pts.size - 1) {
             val (x1, y1) = pts[i]
             val (x2, y2) = pts[i + 1]
-            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${speedColour(speeds[i] / maxSpeed)}"/>""")
+            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${SpeedScale.hex(speedFractions[i])}"/>""")
         }
         appendLine("</g>")
         appendLine("""<g fill="#ffffff" fill-opacity="0.75">""")
@@ -269,17 +257,18 @@ internal object MapSvg {
     }
 
     private fun StringBuilder.timingLines(
-        lines: List<Pair<LineGeometry, Boolean>>,
+        lines: List<MapLine>,
         project: (Vec3) -> Pair<Double, Double>,
     ) {
         if (lines.isEmpty()) return
-        for ((line, isStartFinish) in lines) {
+        for (mapLine in lines) {
+            val line = mapLine.geometry
             val (ax, ay) = project(line.a)
             val (bx, by) = project(line.b)
-            val colour = if (isStartFinish) "#ff4d4d" else "#ffc44d"
+            val colour = if (mapLine.isStartFinish) "#ff4d4d" else "#ffc44d"
             val dash = if (line.bearingKnown) "" else """ stroke-dasharray="6 4""""
             appendLine("""<line x1="${fmt(ax)}" y1="${fmt(ay)}" x2="${fmt(bx)}" y2="${fmt(by)}" stroke="$colour" stroke-width="3.5"$dash/>""")
-            val label = if (line.bearingKnown) line.name else "${line.name} (no bearing)"
+            val label = mapLine.label
             // Roughly 7 px per character at this size. A label that would run past the
             // right edge is anchored from its other end instead of being cropped.
             val wouldOverrun = bx + 6 + label.length * 7 > VIEW_WIDTH
@@ -303,25 +292,25 @@ internal object MapSvg {
 
     private fun StringBuilder.legend(
         sessionName: String,
-        track: TrackDefinition?,
-        fixes: List<LogRecord.GnssFix>,
-        maxSpeedMps: Double,
+        scene: MapScene,
+        fixCount: Int,
         w: Double,
         h: Double,
         satellite: Boolean,
     ) {
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(26.0)}" font-size="14" fill="#ffffff" stroke="#000" stroke-width="3" paint-order="stroke">${escape(sessionName)}</text>""")
         val detail = buildString {
-            append("%d fixes at 1 Hz · top %.0f km/h".format(fixes.size, maxSpeedMps * 3.6))
-            if (track != null) append(" · track: ${track.name}")
-            if (track != null && track.attribution.isNotBlank()) append(" · ${track.attribution}")
+            append("%d fixes at 1 Hz · top %.0f km/h".format(fixCount, scene.topSpeedMps * 3.6))
+            scene.trackName?.let { append(" · track: $it") }
+            if (scene.attribution.isNotBlank()) append(" · ${scene.attribution}")
             // Required when attribution=false is sent to the static-images endpoint.
             if (satellite) append(" · © Mapbox © OpenStreetMap © Maxar")
         }
-        // Two lines, not one. They shared a row until the detail grew long enough to
-        // run underneath the note, which made both unreadable in the one place a rider
-        // would be squinting at a phone in the sun.
-        appendLine("""<text x="${fmt(w - MARGIN)}" y="${fmt(h - 60.0)}" font-size="10.5" fill="#aab2c0" stroke="#000" stroke-width="2.5" paint-order="stroke" text-anchor="end">dots are fixes; the line between them is drawn, not measured</text>""")
+        // The caveats come from the scene, so the phone and this picture carry the
+        // same ones. Two lines, not one: they shared a row until the detail grew long
+        // enough to run underneath, which made both unreadable in the one place a
+        // rider would be squinting at a screen in the sun.
+        appendLine("""<text x="${fmt(w - MARGIN)}" y="${fmt(h - 60.0)}" font-size="10.5" fill="#aab2c0" stroke="#000" stroke-width="2.5" paint-order="stroke" text-anchor="end">${escape(scene.notes.joinToString(" · "))}</text>""")
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(h - 44.0)}" font-size="11" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">${escape(detail)}</text>""")
     }
 

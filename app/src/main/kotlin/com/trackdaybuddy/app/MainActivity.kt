@@ -574,8 +574,23 @@ public class MainActivity : Activity() {
             // tool. The debrief is the screen a rider reads, so it gets a button of its
             // own rather than being something you discover.
             row.addView(
-                button("Debrief") { openDebrief(entry) }.apply {
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(
+                        button("Debrief") { openDebrief(entry) }.apply {
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    // The map answers a different question from the debrief: not "how
+                    // did I ride" but "is this track file right". It is the only way
+                    // to catch a start/finish in the wrong place.
+                    addView(
+                        button("Map") { openMap(entry) }.apply {
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
                 },
             )
         }
@@ -613,6 +628,16 @@ public class MainActivity : Activity() {
         startActivity(
             Intent(this, DebriefActivity::class.java).putExtra(
                 DebriefActivity.EXTRA_SESSION_PATH,
+                File(sessionsDir(), entry.fileName).absolutePath,
+            ),
+        )
+    }
+
+    /** Opens the map for a session: the track, the ride on it, and the timing gates. */
+    private fun openMap(entry: SessionEntry) {
+        startActivity(
+            Intent(this, MapActivity::class.java).putExtra(
+                MapActivity.EXTRA_SESSION_PATH,
                 File(sessionsDir(), entry.fileName).absolutePath,
             ),
         )

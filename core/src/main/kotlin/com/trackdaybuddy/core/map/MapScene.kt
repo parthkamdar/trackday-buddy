@@ -1,0 +1,211 @@
+package com.trackdaybuddy.core.map
+
+import com.trackdaybuddy.core.geo.EnuFrame
+import com.trackdaybuddy.core.geo.GeoPoint
+import com.trackdaybuddy.core.geo.Vec3
+import com.trackdaybuddy.format.track.TrackDefinition
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/**
+ * Everything a map draws, worked out once.
+ *
+ * Two renderers draw this: the phone's `MapView`, with a `Canvas`, and `tdb map`, with
+ * SVG. **A map that disagrees with the timing is worse than no map, because it looks
+ * authoritative** (docs/10-product-spec.md §2.6) — and two renderers that each decide
+ * for themselves where the track is, how wide to draw it and what counts as fast are
+ * two maps that will eventually disagree with each other as well.
+ *
+ * So the decisions live here and the renderers only know about pixels: the projection,
+ * the width to draw a track that does not state one, the speed normalisation, and the
+ * sentences that have to appear next to the picture for it to be honest.
+ */
+public data class MapScene(
+    public val bounds: MapBounds,
+    /** The track outline in ENU metres. Empty when the track has no centreline. */
+    public val centreline: List<Vec3>,
+    public val trackWidthM: Double,
+    /** One entry per GNSS fix, in time order. */
+    public val trajectory: List<MapPoint>,
+    public val timingLines: List<MapLine>,
+    public val topSpeedMps: Double,
+    public val trackName: String?,
+    /** ODbL credit owed by the track file, or empty. Must be drawn when it is not. */
+    public val attribution: String,
+    /**
+     * What a rider must be told for the picture not to mislead.
+     *
+     * Always carries the sampling caveat: at 1 Hz and 100 km/h consecutive fixes are
+     * ~28 m apart, so the line between two dots is drawn and not measured.
+     */
+    public val notes: List<String>,
+) {
+    public val isEmpty: Boolean get() = trajectory.isEmpty() && centreline.isEmpty()
+
+    public companion object {
+
+        /**
+         * How wide to draw a track that does not say how wide it is.
+         *
+         * An assumption, stated rather than hidden: OSM carries no width for Aruani,
+         * and a kart circuit runs 6-8 m. Once a centreline is averaged from the
+         * rider's own laps the width can be measured from how much of it they actually
+         * use, which is both real and more useful (docs/10-product-spec.md §2.6).
+         */
+        public const val ASSUMED_TRACK_WIDTH_M: Double = 7.0
+
+        /** Below this, every fix is effectively stationary and the colour means nothing. */
+        public const val MIN_MEANINGFUL_TOP_SPEED_MPS: Double = 0.1
+
+        public const val SAMPLING_NOTE: String =
+            "dots are fixes; the line between them is drawn, not measured"
+
+        /**
+         * @param fixes in time order, as recorded.
+         * @param frame the session frame. Everything is projected into it, including
+         *   the track, so the two cannot be a lever arm apart.
+         */
+        public fun of(
+            fixes: List<MapFix>,
+            track: TrackDefinition?,
+            frame: EnuFrame,
+            paddingM: Double = 20.0,
+        ): MapScene {
+            val points = fixes.map { frame.toEnu(GeoPoint(it.latDeg, it.lonDeg)) }
+            val centreline = track?.centerline.orEmpty()
+                .map { frame.toEnu(GeoPoint(it.latDeg, it.lonDeg)) }
+
+            // The top speed in THIS session, never an absolute scale: a slow session
+            // must not render as a failure (docs/10-product-spec.md §2.6).
+            val top = fixes.maxOfOrNull { it.speedMps }
+                ?.takeIf { it > MIN_MEANINGFUL_TOP_SPEED_MPS }
+                ?: MIN_MEANINGFUL_TOP_SPEED_MPS
+
+            val lines = buildList {
+                track?.startFinish?.let {
+                    add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = true))
+                }
+                track?.sectors.orEmpty().forEach {
+                    add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = false))
+                }
+                track?.unclassifiedLines.orEmpty().forEach {
+                    add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = false))
+                }
+            }
+
+            val notes = buildList {
+                add(SAMPLING_NOTE)
+                if (centreline.size < 2) {
+                    add("no centreline for this track, so only your own line is drawn")
+                } else {
+                    add(
+                        "track drawn at an assumed %.0f m wide; no source states its width"
+                            .format(ASSUMED_TRACK_WIDTH_M),
+                    )
+                }
+                if (lines.any { !it.geometry.bearingKnown }) {
+                    add("a dashed gate has no bearing, so its drawn angle is a guess")
+                }
+            }
+
+            return MapScene(
+                // Lines are bounded too: an imported gate sitting 25 m off the
+                // circuit, or in another field entirely, is exactly the thing a rider
+                // opens the map to find, and cropping it out hides it.
+                bounds = boundsOf(
+                    points + centreline + lines.flatMap { listOf(it.geometry.a, it.geometry.b) },
+                    paddingM,
+                ),
+                centreline = centreline,
+                trackWidthM = ASSUMED_TRACK_WIDTH_M,
+                trajectory = points.mapIndexed { i, enu ->
+                    MapPoint(
+                        enu = enu,
+                        speedMps = fixes[i].speedMps,
+                        speedFraction = (fixes[i].speedMps / top).coerceIn(0.0, 1.0),
+                    )
+                },
+                timingLines = lines,
+                topSpeedMps = top,
+                trackName = track?.name,
+                attribution = track?.attribution.orEmpty(),
+                notes = notes,
+            )
+        }
+
+        /**
+         * Bounds, or a degenerate square when there is nothing to bound.
+         *
+         * A session with no usable fixes and a track with no centreline is a real
+         * case — it is what a log recorded indoors looks like. The screen that opens
+         * on it must say so, which it cannot do if building the scene threw.
+         */
+        private fun boundsOf(points: List<Vec3>, paddingM: Double): MapBounds =
+            if (points.isEmpty()) {
+                MapBounds(-paddingM, paddingM, -paddingM, paddingM)
+            } else {
+                TrackMap.bounds(points, paddingM)
+            }
+
+        /**
+         * A round number of metres for a scale bar about [roughM] long.
+         *
+         * 1, 2, 5 or 10 times a power of ten. A bar labelled "137 m" is a bar nobody
+         * reads a distance off.
+         */
+        public fun niceScaleMetres(roughM: Double): Double {
+            if (roughM <= 0 || !roughM.isFinite()) return 1.0
+            val magnitude = 10.0.pow(log10(roughM).toInt().toDouble())
+            return listOf(1.0, 2.0, 5.0, 10.0)
+                .map { it * magnitude }
+                .minByOrNull { abs(it - roughM) }
+                ?: roughM
+        }
+    }
+}
+
+/** The only thing a map needs from a GNSS fix. */
+public data class MapFix(
+    public val latDeg: Double,
+    public val lonDeg: Double,
+    public val speedMps: Double,
+)
+
+/** One fix, placed and coloured. */
+public data class MapPoint(
+    public val enu: Vec3,
+    public val speedMps: Double,
+    /** 0 at a standstill, 1 at this session's top speed. Relative, never absolute. */
+    public val speedFraction: Double,
+)
+
+public data class MapLine(
+    public val geometry: LineGeometry,
+    public val isStartFinish: Boolean,
+) {
+    /** What is written beside it, including the caveat when there is one. */
+    public val label: String
+        get() = if (geometry.bearingKnown) geometry.name else "${geometry.name} (no bearing)"
+}
+
+/**
+ * Speed as colour: blue at a standstill through to yellow at this session's fastest.
+ *
+ * Packed 0xRRGGBB so both renderers can use the same ramp — Android wants an int,
+ * SVG wants six hex digits, and a ramp written twice is a ramp that drifts.
+ */
+public object SpeedScale {
+
+    public fun rgb(fraction: Double): Int {
+        val t = fraction.coerceIn(0.0, 1.0)
+        val r = (60 + 195 * t).roundToInt()
+        val g = (110 + 100 * t).roundToInt()
+        val b = (230 - 150 * t).roundToInt()
+        return (r shl 16) or (g shl 8) or b
+    }
+
+    /** The same colour as `#rrggbb`, for SVG and anything else that wants text. */
+    public fun hex(fraction: Double): String = "#%06x".format(rgb(fraction))
+}

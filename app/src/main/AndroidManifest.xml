@@ -48,6 +48,12 @@
             android:exported="false"
             android:label="Debrief" />
 
+        <!-- Same reasoning as DebriefActivity: opened from the session list only. -->
+        <activity
+            android:name=".MapActivity"
+            android:exported="false"
+            android:label="Map" />
+
         <service
             android:name=".CaptureService"
             android:exported="false"
