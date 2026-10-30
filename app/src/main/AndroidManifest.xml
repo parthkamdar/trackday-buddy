@@ -66,6 +66,12 @@
             android:exported="false"
             android:label="Map" />
 
+        <!-- Opened by tapping a lap on the debrief's lap table. -->
+        <activity
+            android:name=".LapDetailActivity"
+            android:exported="false"
+            android:label="Lap" />
+
         <service
             android:name=".CaptureService"
             android:exported="false"

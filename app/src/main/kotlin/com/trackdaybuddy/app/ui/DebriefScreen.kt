@@ -97,6 +97,15 @@ public sealed interface DebriefScreen {
         /** Layer 2, label and value, in reading order. */
         public val card: List<Line>,
         public val laps: List<LapLine>,
+        /**
+         * The four numbers at the head of the lap tab.
+         *
+         * Empty when there are no laps, because a tile saying "0 laps" in 30-point type
+         * is the least useful thing this screen could put at the top of itself.
+         */
+        public val tiles: List<Tile>,
+        /** The lap tab's table. Empty when nothing timed the ride into laps. */
+        public val lapTable: List<LapRow>,
         /** Layer 3. */
         public val corners: List<CornerLine>,
         /** Footnotes: what this session could not be told, and why. */
@@ -140,6 +149,40 @@ public sealed interface DebriefScreen {
         public val note: String,
         public val topSpeed: String = UNKNOWN,
         public val distance: String = UNKNOWN,
+    )
+
+    /**
+     * One big number at the top of the lap table.
+     *
+     * A rider coming off a session reads four things before they read anything else,
+     * and they read them standing up, in gloves, in sunlight. Tiles exist so those four
+     * are the largest thing on the page rather than four rows of a table that happen to
+     * be near the top.
+     */
+    public data class Tile(public val value: String, public val label: String)
+
+    /**
+     * One lap, as the lap table lists it.
+     *
+     * Distinct from [LapLine], which is the terse form used under the raw figures.
+     * This one carries what a table needs: a gap to the best lap, which is what a rider
+     * actually scans a lap list for, and the [lapIndex] needed to open the lap's own
+     * page.
+     */
+    public data class LapRow(
+        /** Position in the session, from 1. What the rider calls "lap 3". */
+        public val number: Int,
+        /** Key into [DebriefPipeline.Result.lapDigests]. Not the same as [number]. */
+        public val lapIndex: Int,
+        public val time: String,
+        /** Gap to the best clean lap: "+1.24", or empty on the best lap itself. */
+        public val deltaToBest: String,
+        public val topSpeed: String,
+        public val distance: String,
+        public val isClean: Boolean,
+        public val isBest: Boolean,
+        /** Why it is not clean. Empty for an ordinary lap. */
+        public val note: String,
     )
 
     /**
@@ -201,9 +244,63 @@ public sealed interface DebriefScreen {
                         distance = own?.let { metres(it.distanceM) } ?: UNKNOWN,
                     )
                 },
+                tiles = tiles(debrief, result.digest),
+                lapTable = lapTable(debrief, result),
                 corners = corners(result.table),
                 limitations = result.limitations,
             )
+        }
+
+        /**
+         * The four figures a rider reads first.
+         *
+         * Best lap, then laps completed, then the two that need no laps at all. Best
+         * lap leads because it is the one number a trackday rider carries home; the
+         * absolutes follow because they are true from the first lap, and on a session
+         * cut short by a red flag they are all there is.
+         */
+        private fun tiles(debrief: Debrief, digest: SessionDigest): List<Tile> {
+            if (debrief.card.totalLaps == 0) return emptyList()
+            return buildList {
+                add(
+                    Tile(
+                        debrief.card.bestLapSeconds?.let { RiderUnits.lapClock(it) } ?: UNKNOWN,
+                        "best lap",
+                    ),
+                )
+                add(Tile("${debrief.card.cleanLaps}/${debrief.card.totalLaps}", "clean laps"))
+                add(Tile(RiderUnits.kmhShort(digest.topSpeedMps), "top km/h"))
+                add(Tile(RiderUnits.metresShort(digest.distanceM), "ridden"))
+            }
+        }
+
+        /**
+         * Every lap, with the gap that makes a list of times readable.
+         *
+         * The gap is to the best **clean** lap, and an unclean lap still gets one. A
+         * lap that was 4 seconds quick because the rider cut a corner is information,
+         * and hiding its gap would make the table look tidier than the session was.
+         */
+        private fun lapTable(debrief: Debrief, result: DebriefPipeline.Result): List<LapRow> {
+            val best = debrief.card.bestLapSeconds
+            return debrief.card.laps.mapIndexed { position, lap ->
+                val own = result.lapDigests[lap.index]
+                LapRow(
+                    number = position + 1,
+                    lapIndex = lap.index,
+                    time = RiderUnits.lapClock(lap.seconds),
+                    deltaToBest = when {
+                        best == null -> ""
+                        kotlin.math.abs(lap.seconds - best) < 1e-9 -> ""
+                        else -> RiderUnits.delta(lap.seconds - best)
+                    },
+                    topSpeed = own?.let { RiderUnits.kmhShort(it.topSpeedMps) } ?: UNKNOWN,
+                    distance = own?.let { RiderUnits.metresShort(it.distanceM) } ?: UNKNOWN,
+                    isClean = lap.isClean,
+                    isBest = best != null && kotlin.math.abs(lap.seconds - best) < 1e-9,
+                    note = lap.reason,
+                )
+            }
         }
 
         /**
@@ -344,68 +441,23 @@ public sealed interface DebriefScreen {
             return "$hand · $radius · $passes"
         }
 
-        /**
-         * A metric as a rider sees it.
-         *
-         * A suppressed metric is a dash, not its sentence: the sentence is identical
-         * for every cell on the page and saying it thirty-six times buries the two
-         * things that are known. The footnote carries the reason once.
-         */
-        private fun metric(metric: Metric?, unit: String): String = when (metric) {
-            is Metric.Known -> "%.1f %s ±%.1f".format(
-                Locale.ROOT, metric.value, unit, metric.uncertainty,
-            )
-            else -> UNKNOWN
-        }
+        private fun metric(metric: Metric?, unit: String): String =
+            RiderUnits.metric(metric, unit)
 
-        /** Lap times to hundredths, which is what the lap-time accuracy target supports. */
-        private fun seconds(value: Double): String = "%.2f s".format(Locale.ROOT, value)
+        private fun seconds(value: Double): String = RiderUnits.seconds(value)
 
         // ── rider units, applied here and nowhere earlier ─────────────────────────
         // SI runs the whole way through :core; the conversion happens at this edge
-        // only (docs/11-engineering.md §6). A rider reads km/h and g, not m/s and m/s².
+        // only (docs/11-engineering.md §6), and it happens in one place, because two
+        // screens now show the same lap. See [RiderUnits].
 
-        private fun kmh(metric: Metric): String = when (metric) {
-            is Metric.Known -> "%.0f km/h ±%.0f".format(
-                Locale.ROOT, metric.value * 3.6, metric.uncertainty * 3.6,
-            )
-            else -> UNKNOWN
-        }
+        private fun kmh(metric: Metric): String = RiderUnits.kmh(metric)
 
-        /** Metres under a kilometre, kilometres above it. Nobody reads "11300 m". */
-        private fun metres(metric: Metric): String = when (metric) {
-            is Metric.Known ->
-                if (metric.value < 1_000.0) {
-                    "%.0f m ±%.0f".format(Locale.ROOT, metric.value, metric.uncertainty)
-                } else {
-                    "%.2f km ±%.2f".format(
-                        Locale.ROOT, metric.value / 1000.0, metric.uncertainty / 1000.0,
-                    )
-                }
-            else -> UNKNOWN
-        }
+        private fun metres(metric: Metric): String = RiderUnits.metres(metric)
 
-        private fun duration(metric: Metric): String = when (metric) {
-            is Metric.Known -> "%dm %02ds".format(
-                Locale.ROOT, (metric.value / 60).toInt(), (metric.value % 60).toInt(),
-            )
-            else -> UNKNOWN
-        }
+        private fun duration(metric: Metric): String = RiderUnits.duration(metric)
 
-        /**
-         * Acceleration in g.
-         *
-         * The unit a rider has a feel for. 1 g is about as hard as a sportbike stops
-         * on dry tarmac, so the number is readable as "most of the tyre" or "a
-         * fraction of it" without converting anything.
-         */
-        private fun gForce(metric: Metric): String = when (metric) {
-            is Metric.Known -> "%.2f g ±%.2f".format(
-                Locale.ROOT, metric.value / G, metric.uncertainty / G,
-            )
-            else -> UNKNOWN
-        }
+        private fun gForce(metric: Metric): String = RiderUnits.gForce(metric)
 
-        private const val G = 9.80665
     }
 }

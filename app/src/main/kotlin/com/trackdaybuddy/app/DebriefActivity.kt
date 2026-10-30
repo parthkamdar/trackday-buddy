@@ -9,6 +9,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.content.Intent
+import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import com.trackdaybuddy.app.ui.DebriefScreen
@@ -33,7 +35,28 @@ import kotlin.concurrent.thread
 public class DebriefActivity : Activity() {
 
     private lateinit var content: LinearLayout
+    private lateinit var tabRow: LinearLayout
+    private lateinit var lapTabButton: Button
+    private lateinit var rawTabButton: Button
     private var worker: Thread? = null
+
+    /**
+     * Which tab is showing.
+     *
+     * Two, and the split is not cosmetic. **Lap data is what a rider reads**: times,
+     * gaps, and one lap at a time. **Raw data is what an engineer reads**: the capture
+     * report, the suppressed metric table, the limitations. Both were one page, which
+     * meant the lap times a rider came for sat four screens below a paragraph about
+     * what the pipeline could not do.
+     */
+    private enum class Tab { LAPS, RAW }
+
+    private var tab = Tab.LAPS
+
+    /** Kept so switching tabs re-renders instead of re-reading thirteen megabytes. */
+    private var screen: DebriefScreen? = null
+
+    private var sessionPath: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,15 +65,31 @@ public class DebriefActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(PAD, PAD, PAD, PAD)
         }
+        lapTabButton = tabButton("Lap data") { show(Tab.LAPS) }
+        rawTabButton = tabButton("Raw data") { show(Tab.RAW) }
+        tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(PAD, PAD, PAD, 0)
+            visibility = android.view.View.GONE
+            addView(lapTabButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(rawTabButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
         setContentView(
-            ScrollView(this).apply {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 setBackgroundColor(Color.BLACK)
+                addView(tabRow)
                 addView(
-                    content,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ),
+                    ScrollView(this@DebriefActivity).apply {
+                        addView(
+                            content,
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
                 )
             },
         )
@@ -61,6 +100,7 @@ public class DebriefActivity : Activity() {
             return
         }
 
+        sessionPath = path
         val file = File(path)
         render(DebriefScreen.Loading(file.name))
         worker = thread(name = "debrief") {
@@ -105,26 +145,182 @@ public class DebriefActivity : Activity() {
         val match = TrackMatch.nearest(TrackStore(this).all(), first.geo)
         val result = DebriefPipeline.run(session, match?.track)
 
+        // Kept so tapping a lap opens its page immediately. A rider between sessions
+        // should not wait out an ingest per lap.
+        SessionCache.put(SessionCache.Entry(file.path, session, match, result))
+
         return DebriefScreen.of(file.name, match, result, session)
     }
 
 
     // ── the views ─────────────────────────────────────────────────────────────────────
 
+    private fun show(which: Tab) {
+        tab = which
+        screen?.let { render(it) }
+    }
+
     private fun render(screen: DebriefScreen) {
+        this.screen = screen
         content.removeAllViews()
         when (screen) {
             is DebriefScreen.Loading -> {
+                tabRow.visibility = android.view.View.GONE
                 content.addView(title(screen.sessionName))
                 content.addView(body("Reading the session…"))
             }
             is DebriefScreen.Failed -> {
+                tabRow.visibility = android.view.View.GONE
                 content.addView(title(screen.sessionName))
                 content.addView(body(screen.reason, Color.rgb(255, 120, 120)))
                 if (screen.suggestion.isNotBlank()) content.addView(body(screen.suggestion, Color.GRAY))
             }
-            is DebriefScreen.Ready -> renderReady(screen)
+            is DebriefScreen.Ready -> {
+                tabRow.visibility = android.view.View.VISIBLE
+                lapTabButton.alpha = if (tab == Tab.LAPS) 1f else 0.45f
+                rawTabButton.alpha = if (tab == Tab.RAW) 1f else 0.45f
+                if (tab == Tab.LAPS) renderLaps(screen) else renderReady(screen)
+            }
         }
+    }
+
+    // ── the lap tab ───────────────────────────────────────────────────────────────────
+
+    /**
+     * Times, gaps, and a way into one lap.
+     *
+     * The ordering is the rider's: what they did, then each lap, then the one sentence
+     * that explains an empty table. Everything about *why* a number is missing lives on
+     * the other tab, because at a trackday the answer to "why is this blank" is almost
+     * always "you have not ridden enough yet" and it does not need four paragraphs.
+     */
+    private fun renderLaps(screen: DebriefScreen.Ready) {
+        content.addView(title(screen.trackName))
+        content.addView(body(screen.sessionName, Color.GRAY, SMALL))
+
+        if (screen.tiles.isNotEmpty()) content.addView(tileRow(screen.tiles))
+
+        if (screen.lapTable.isEmpty()) {
+            content.addView(heading("NO LAPS HERE"))
+            content.addView(
+                body(
+                    screen.noTrackHere.ifBlank {
+                        "Nothing timed this ride into laps."
+                    },
+                    Color.rgb(255, 190, 90),
+                ),
+            )
+            content.addView(heading("WHAT YOU RODE ANYWAY"))
+            for (line in screen.ride) content.addView(row(line.label, line.value))
+            return
+        }
+
+        content.addView(heading("LAPS  ·  TAP ONE"))
+        content.addView(lapHeader())
+        for (lap in screen.lapTable) {
+            content.addView(lapRow(lap, screen.lapTable.size))
+            if (lap.note.isNotBlank()) {
+                content.addView(body("        ${lap.note}", Color.rgb(255, 190, 90), SMALL))
+            }
+        }
+
+        content.addView(heading("THE WHOLE SESSION"))
+        for (line in screen.ride) content.addView(row(line.label, line.value))
+    }
+
+    private fun tileRow(tiles: List<DebriefScreen.Tile>) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, 24, 0, 8)
+        for (tile in tiles) {
+            addView(
+                LinearLayout(this@DebriefActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    addView(
+                        TextView(this@DebriefActivity).apply {
+                            text = tile.value
+                            setTextColor(Color.WHITE)
+                            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                            gravity = Gravity.CENTER
+                        },
+                    )
+                    addView(
+                        TextView(this@DebriefActivity).apply {
+                            text = tile.label
+                            setTextColor(Color.GRAY)
+                            setTypeface(Typeface.MONOSPACE)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                            gravity = Gravity.CENTER
+                        },
+                    )
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        }
+    }
+
+    private fun lapHeader() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, 0, 0, 6)
+        addCell("LAP", 0.7f, Color.GRAY, SMALL)
+        addCell("TIME", 1.5f, Color.GRAY, SMALL)
+        addCell("Δ BEST", 1.2f, Color.GRAY, SMALL)
+        addCell("TOP", 0.8f, Color.GRAY, SMALL)
+        addCell("DIST", 1.2f, Color.GRAY, SMALL)
+    }
+
+    private fun lapRow(lap: DebriefScreen.LapRow, total: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        // A tap target a gloved hand can hit. The rows are read standing up.
+        setPadding(0, 14, 0, 14)
+        val colour = when {
+            lap.isBest -> GOOD
+            !lap.isClean -> Color.rgb(255, 190, 90)
+            else -> Color.WHITE
+        }
+        addCell("${lap.number}", 0.7f, Color.GRAY, BODY)
+        addCell(lap.time, 1.5f, colour, LARGE, Typeface.BOLD)
+        addCell(lap.deltaToBest.ifBlank { "best" }, 1.2f, if (lap.isBest) GOOD else Color.GRAY, BODY)
+        addCell(lap.topSpeed, 0.8f, Color.WHITE, BODY)
+        addCell(lap.distance, 1.2f, Color.WHITE, BODY)
+        isClickable = true
+        setOnClickListener { openLap(lap, total) }
+    }
+
+    private fun LinearLayout.addCell(
+        text: String,
+        weight: Float,
+        colour: Int,
+        size: Float,
+        style: Int = Typeface.NORMAL,
+    ) {
+        addView(
+            TextView(this@DebriefActivity).apply {
+                this.text = text
+                setTextColor(colour)
+                setTypeface(Typeface.MONOSPACE, style)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight),
+        )
+    }
+
+    private fun openLap(lap: DebriefScreen.LapRow, total: Int) {
+        startActivity(
+            Intent(this, LapDetailActivity::class.java)
+                .putExtra(LapDetailActivity.EXTRA_SESSION_PATH, sessionPath)
+                .putExtra(LapDetailActivity.EXTRA_LAP_INDEX, lap.lapIndex)
+                .putExtra(LapDetailActivity.EXTRA_LAP_POSITION, lap.number)
+                .putExtra(LapDetailActivity.EXTRA_LAP_TOTAL, total),
+        )
+    }
+
+    private fun tabButton(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setOnClickListener { onClick() }
     }
 
     private fun renderReady(screen: DebriefScreen.Ready) {
@@ -264,7 +460,7 @@ public class DebriefActivity : Activity() {
         private const val TAG = "tdb.debrief"
 
         private const val PAD = 32
-        private const val LABEL_WIDTH = 300
+        private const val LABEL_WIDTH = 420
 
         private val GOOD = Color.rgb(120, 230, 150)
         private val FAILED = Color.rgb(255, 120, 120)

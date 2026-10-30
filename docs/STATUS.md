@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-10-30 · Machine: ubuntu · Branch: main · 442 tests green
+Updated: 2026-10-31 · Machine: ubuntu · Branch: main · 456 tests green
 
 **This file is where the work is right now, and nothing else.** History is in
 `git log`. Measurements are in [16-what-we-measured.md](16-what-we-measured.md).
@@ -47,9 +47,51 @@ problem being re-done.
 
 ## Now
 
-**→ Aruani tomorrow morning. [reviews/pre-trackday.md](reviews/pre-trackday.md) is the
-ten minutes to spend first.** Two things shipped today that have never been seen on a
-phone, and one of them fails silently if it is wrong.
+**→ Aruani this morning. Before leaving the house, on wi-fi: Actions tab →
+*Download track maps*.** It must report `✓ 1 on this phone: Aruani`. Without it there
+is no satellite backdrop at the circuit, and nothing at the circuit can fix that.
+Then [reviews/pre-trackday.md](reviews/pre-trackday.md), ten minutes.
+
+**2026-10-31: the backdrop cache had never cached anything, and the reason was the
+framing.** The image was requested at the *view's* size, so the cache key depended on
+the screen, the orientation and which session was open — no two looks ever asked for
+the same file, and the imagery for a circuit could not be downloaded in advance
+because the thing it was keyed on did not exist until the session had been ridden. On
+the device, `backdrops/` existed and was empty; the map reported `Unable to resolve
+host "api.mapbox.com"`. The feature had never once produced an image on the phone.
+
+Now the framing is a pure function of the ground: `BackdropFrame.of` returns the
+*track's* bounds whenever the ride is a ride of that track, `MercatorView.cover`
+derives the zoom **and the pixel size** from those bounds, and `MapView` fits the
+result isotropically into whatever rectangle it has. A track's imagery is one file.
+`tdb map --satellite` now calls the same two functions — it used to frame 1000x700 by
+its own reckoning, so the desktop and the phone framed the same ride differently and
+only one could be checked against the ground
+([ADR 0012](decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)).
+
+**Verified:** the framing, against the ground. `tdb map --satellite` over
+`road-bangalore-pocket` with the new `cover` sizing — 946x520 at zoom 17 — puts the
+line on the roads for the full 1.8 km.
+**Not verified:** the Android fetch itself. The phone has had no network all evening,
+so `Backdrop.fetch` has still never completed on the device, and nor has the cache
+write. The *Download track maps* button is the thing to watch.
+
+**2026-10-31: the debrief has two tabs, and a lap has a page.** **Lap data** opens on
+four tiles (best lap, clean laps, top speed, distance ridden) and a table — lap, time,
+Δ to best, top speed, distance — where every row is tappable. **Raw data** is the old
+single page: capture report, suppressed findings, corner table, limitations. The split
+is not cosmetic: the lap times a rider came for used to sit four screens below a
+paragraph about what the pipeline could not do.
+
+Tapping a lap opens `LapDetailActivity` — **that lap's own trajectory** on the map,
+with the backdrop, and its figures underneath. The session map draws every lap on top
+of every other, which at a kart circuit is one thick smear; one lap at a time is the
+only way to see a line. `SessionCache` holds the last session so a rider going in and
+out of laps between sessions does not pay a 13 MB ingest each time, and `RiderUnits`
+is now the single place SI becomes km/h and g.
+
+**Checked on the Note 10**, against a synthetic 6-lap Aruani session: both tabs, the
+tiles, the table, lap 4's page and its map. Lap times match `tdb laps` exactly.
 
 **2026-10-30: a lap had become the unit of everything, and it was never supposed to
 be.** Distance, top speed, time moving and peak braking need one pass through a
@@ -73,45 +115,34 @@ commute twice a day, so **the frequent ride is the instrument the rare one gets
 validated with** — and a pipeline that shows nothing without a track cannot be checked
 on the road.
 
-**2026-10-30: the phone finally draws the backdrop ADR 0006 chose.** `tdb map
---satellite` has had it since the day before `MapView` existed; `MapView` got only the
-degraded fallback, and its
-own KDoc said "No tiles, no backdrop, no network" as though that were the design. With
-imagery the geometry projects through Web Mercator (`MercatorView` in `:core`, with
-its inverse, because the rider *touches* the map to place a line) — at 13° north the
-scale factor is 1.027, so ENU metres drawn straight onto a tile would stretch a 1 km
-track by 27 m, growing outward from the centre. Cached to disk on first fetch, token
-compiled in from the gitignored `.mapbox-token`, `INTERNET` added to the manifest for
-this and nothing else. Every failure path leaves the map exactly as it was
-([ADR 0011](decisions/0011-the-phone-draws-a-satellite-backdrop.md)).
+**2026-10-30: the phone draws the backdrop ADR 0006 chose.** With imagery the geometry
+projects through Web Mercator (`MercatorView` in `:core`, with its inverse, because the
+rider *touches* the map to place a line) — at 13° north the scale factor is 1.027, so
+ENU metres drawn straight onto a tile would stretch a 1 km track by 27 m, growing
+outward. Token compiled in from the gitignored `.mapbox-token`, `INTERNET` in the
+manifest for this and nothing else, every failure path leaving the map as it was
+([ADR 0011](decisions/0011-the-phone-draws-a-satellite-backdrop.md)). The caching half
+of it was wrong; see the entry above.
 
-**Verified:** the projection itself. Rendered over the real Mapbox image for
-`20261030-113701`, the trajectory follows the road for the full 2.9 km with no visible
-offset. The phone calls the same `WebMercator.toImagePixels`.
-**Not verified:** the phone's own part — scaling the image into the view rect, the
-28-pixel margin matching on both sides, and `unproject` turning a touch into ground
-position. A projection error does not throw; it draws the line a confident few metres
-from where you rode. Rows 8 and 12 of the pre-trackday check.
+**Not verified either way:** `unproject` turning a touch into a ground position. It is
+unit-tested and has never been tapped, and it is how a start/finish gets placed at a
+new venue. Row 12 of the pre-trackday check.
 
 **2026-10-30: reading a session on the phone had never once worked, and nothing said
 so.** `LogReader` used `InputStream.readNBytes` — Java 9, Android API 33 — on an API 31
-device, since the first commit of the project. `MainActivity` caught the
-`NoSuchMethodError` and printed it into the Logs tab, where it read as a log line
-rather than as a feature that did not exist. Fixed, and **`:core` and `:format` now
-compile against the Java 8 API surface** so this class of defect is a compile error
-here rather than a `NoSuchMethodError` on a motorcycle
-([ADR 0009](decisions/0009-core-and-format-compile-against-androids-api-surface.md)).
-Android lint never looked at those two modules — it reports them as external
-dependencies and skips them — which is why the guard that caught the last two
-API-level crashes was blind to this one.
+device, since the first commit. `MainActivity` caught the `NoSuchMethodError` and
+printed it into the Logs tab, where it read as a log line rather than as a feature that
+did not exist. Fixed, and **`:core` and `:format` now compile against the Java 8 API
+surface** ([ADR 0009](decisions/0009-core-and-format-compile-against-androids-api-surface.md)).
+Android lint skips those two modules as external dependencies, which is why the guard
+that caught the last two API-level crashes was blind to this one.
 
 **2026-10-30: two commutes recorded perfectly and the app said they had not.**
 `20261030-102245` holds 706,190 records and 416 fixes, `20261030-113701` holds 581,490
 and 419, both dual-band with valid carrier phase, both **READY for TDCP**. Every
-debrief now opens with **THIS SESSION RECORDED** before any mention of laps; the map no
-longer frames a track 15 km away (`MapScene.TRACK_TOO_FAR_M`); both screens log their
-exceptions rather than putting them in a `TextView` nobody can pull off the phone. The
-deeper cause is the entry above.
+debrief now opens with **THIS SESSION RECORDED**; the map no longer frames a track
+15 km away (`MapScene.TRACK_TOO_FAR_M`); both screens log their exceptions. The deeper
+cause is the entry above.
 
 **Phase 8 is nearly done, and the screens have never been seen on a phone.** The
 debrief (Layers 1–3), the map, and placing a start/finish by touching the map all run
@@ -141,17 +172,20 @@ practice by the phase 8 review above, which covers the same screens plus the new
 
 **On the phone, next time it is picked up:**
 
-0. **[reviews/pre-trackday.md](reviews/pre-trackday.md), before Aruani.** Ten minutes.
+0. **Actions → *Download track maps*, at home, on wi-fi, before Aruani.** It must say
+   `✓ 1 on this phone: Aruani`. The Android fetch has never once completed on the
+   device, so this is also the first proof that it works at all.
+1. **[reviews/pre-trackday.md](reviews/pre-trackday.md), before Aruani.** Ten minutes.
    Row 8 — whether the trajectory lands *on* the road in the satellite image — is the
    one that fails silently and matters most.
-1. **Walk [reviews/phase8-screens.md](reviews/phase8-screens.md).** This is the
+2. **Walk [reviews/phase8-screens.md](reviews/phase8-screens.md).** This is the
    highest-value hour available and it needs no trackday.
-2. **Record two minutes outdoors**, then *Check last session*. `tdb inspect` should say
+3. **Record two minutes outdoors**, then *Check last session*. `tdb inspect` should say
    **READY** where every previous session says NOT READY — that proves `GNSS_STATUS`
    and `GNSS_CLOCK` actually arrive on the Note 10, which phase 2 depends on.
-3. **Check reported distance against a known 200 m.** The distance method changed on
+4. **Check reported distance against a known 200 m.** The distance method changed on
    2026-10-29 and is only verified against a simulator. Three minutes of walking.
-4. **A road loop with RaceChrono running alongside.** See
+5. **A road loop with RaceChrono running alongside.** See
    [14-road-testing.md](14-road-testing.md). One ride unblocks phase 2, four accuracy
    gates and the comparison harness.
 
