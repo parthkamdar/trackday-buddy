@@ -5,6 +5,7 @@ import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.CornerSummary
 import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.metric.MetricTable
+import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.track.TrackMatch
 import java.util.Locale
 
@@ -45,6 +46,25 @@ public sealed interface DebriefScreen {
         public val trackName: String,
         /** Empty unless the nearest track is implausibly far from the first fix. */
         public val trackWarning: String,
+        /**
+         * Did it record? Always shown, always first.
+         *
+         * A rider's first question after a ride is whether the thing in their pocket
+         * actually worked, and no other number on this page answers it. A screen that
+         * opens on "0 of 0 laps" for a 13 MB session full of good fixes has told them
+         * their capture failed, which is a lie — and it is the lie this app can most
+         * easily tell, because the two look identical.
+         */
+        public val capture: Capture,
+        /**
+         * Why there are no laps, when the reason is the track rather than the ride.
+         *
+         * Empty when laps were found, or when the track is right and the laps simply
+         * are not there. "We have no track for where you rode" and "your ride has no
+         * laps in it" need different answers from the rider, so they get different
+         * sentences.
+         */
+        public val noTrackHere: String,
         /** Layer 1. At most three, already ranked. */
         public val things: List<Thing>,
         /**
@@ -62,6 +82,20 @@ public sealed interface DebriefScreen {
         /** Footnotes: what this session could not be told, and why. */
         public val limitations: List<String>,
     ) : DebriefScreen
+
+    /**
+     * Proof the session recorded, in the rider's terms.
+     *
+     * [isGood] is deliberately generous: a session with fixes and a duration recorded,
+     * whatever else is true of it. Dropouts and poor accuracy are reported in [detail]
+     * rather than downgrading the verdict, because "it recorded, here is what was
+     * imperfect" and "it did not record" are different news.
+     */
+    public data class Capture(
+        public val headline: String,
+        public val detail: String,
+        public val isGood: Boolean,
+    )
 
     /** One of the three things. [detail] is Layer 2's backing for it. */
     public data class Thing(
@@ -105,12 +139,15 @@ public sealed interface DebriefScreen {
             sessionName: String,
             match: TrackMatch.Match,
             result: DebriefPipeline.Result,
+            session: Session,
         ): Ready {
             val debrief = result.debrief
             return Ready(
                 sessionName = sessionName,
                 trackName = match.track.name,
                 trackWarning = match.warning,
+                capture = capture(session),
+                noTrackHere = noTrackHere(match, debrief.card.totalLaps),
                 things = debrief.findings.map { Thing(it.headline, it.detail) },
                 nothingToShow = if (debrief.findings.isEmpty()) nothingToShow(debrief) else "",
                 card = card(debrief),
@@ -127,6 +164,60 @@ public sealed interface DebriefScreen {
             )
         }
 
+        /** Did it record, in the terms a rider cares about. */
+        private fun capture(session: Session): Capture {
+            val fixes = session.usableFixes.size
+            val minutes = (session.durationSeconds / 60).toInt()
+            val seconds = (session.durationSeconds % 60).toInt()
+            if (fixes == 0) {
+                return Capture(
+                    headline = "No GPS fixes recorded",
+                    detail = "The sensors may have recorded, but without position there " +
+                        "is nothing to time. Was the phone under open sky?",
+                    isGood = false,
+                )
+            }
+            val dropouts = session.ingest.gaps.size
+            return Capture(
+                headline = "Recorded %dm %02ds, %d GPS fixes".format(minutes, seconds, fixes),
+                detail = buildString {
+                    val rejected = session.ingest.totalFixes - session.ingest.usableFixes
+                    if (rejected > 0) append("$rejected poor fixes dropped. ")
+                    if (dropouts > 0) {
+                        append("$dropouts GPS dropout${if (dropouts == 1) "" else "s"}.")
+                    } else {
+                        append("No dropouts.")
+                    }
+                }.trim(),
+                isGood = true,
+            )
+        }
+
+        /**
+         * Why there are no laps, when it is the track's fault and not the ride's.
+         *
+         * The rider is 16 km from the only circuit we hold. That is not a lap-detection
+         * failure, it is a missing track — and we can say exactly what to do about it,
+         * because placing a start/finish by hand is a thing this app does.
+         */
+        private fun noTrackHere(match: TrackMatch.Match, laps: Int): String {
+            if (laps > 0) return ""
+            return if (!match.isPlausible) {
+                // Parenthesised deliberately: `.format` binds tighter than `+`, so on
+                // a concatenation it formats only the last literal and the earlier
+                // placeholders reach the rider as "%.0f". Third time this has bitten.
+                (
+                    "Your ride recorded fine — there is just no track here to time it " +
+                        "against. The nearest one we hold is ${match.track.name}, " +
+                        "%.0f km away. Open the map and place a start/finish on your " +
+                        "own loop to get lap times."
+                    ).format(Locale.ROOT, match.distanceKm)
+            } else {
+                "No laps: you never crossed ${match.track.name}'s start/finish line. " +
+                    "Open the map to check the line is where you think it is."
+            }
+        }
+
         /**
          * The sentence shown where the three things would be.
          *
@@ -137,6 +228,10 @@ public sealed interface DebriefScreen {
             debrief.withheld.isNotEmpty() -> debrief.note.ifBlank {
                 "Findings were made and none may be shown yet."
             }
+            debrief.card.totalLaps == 0 ->
+                // The reason lives in noTrackHere, which is more specific than
+                // anything that can be said from the debrief alone.
+                ""
             debrief.card.cleanLaps < 2 ->
                 "Two clean laps are needed before anything can be compared."
             else ->

@@ -103,7 +103,7 @@ public class DebriefActivity : Activity() {
                 "${match.track.name} has no start/finish line, so it has no laps.",
             )
 
-        return DebriefScreen.of(file.name, match, result)
+        return DebriefScreen.of(file.name, match, result, session)
     }
 
 
@@ -132,8 +132,28 @@ public class DebriefActivity : Activity() {
             content.addView(body(screen.trackWarning, Color.rgb(255, 190, 90), SMALL))
         }
 
+        // Did it record? First, before anything else, and in green when it did. A
+        // rider who has just come off a session wants this answered before they are
+        // told about corners.
+        content.addView(heading("THIS SESSION RECORDED"))
+        content.addView(
+            body(
+                screen.capture.headline,
+                if (screen.capture.isGood) GOOD else FAILED,
+                LARGE,
+            ),
+        )
+        if (screen.capture.detail.isNotBlank()) {
+            content.addView(body(screen.capture.detail, Color.GRAY, SMALL))
+        }
+
+        if (screen.noTrackHere.isNotBlank()) {
+            content.addView(heading("NO LAP TIMES, AND WHY"))
+            content.addView(body(screen.noTrackHere, Color.rgb(255, 190, 90)))
+        }
+
         content.addView(heading("THREE THINGS"))
-        if (screen.things.isEmpty()) {
+        if (screen.things.isEmpty() && screen.nothingToShow.isNotBlank()) {
             content.addView(body(screen.nothingToShow, Color.GRAY))
         }
         for ((i, thing) in screen.things.withIndex()) {
@@ -217,6 +237,9 @@ public class DebriefActivity : Activity() {
 
         private const val PAD = 32
         private const val LABEL_WIDTH = 300
+
+        private val GOOD = Color.rgb(120, 230, 150)
+        private val FAILED = Color.rgb(255, 120, 120)
 
         // Readable at arm's length in sunlight, which is where this gets used.
         private const val LARGE = 17f

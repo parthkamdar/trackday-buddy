@@ -12,6 +12,14 @@ import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.metric.MetricId
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.SuppressionReason
+import com.trackdaybuddy.core.geo.EnuFrame
+import com.trackdaybuddy.core.geo.GeoPoint
+import com.trackdaybuddy.core.geo.Vec3
+import com.trackdaybuddy.core.gnss.FixQuality
+import com.trackdaybuddy.core.session.FixSample
+import com.trackdaybuddy.core.session.FixGap
+import com.trackdaybuddy.core.session.IngestReport
+import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.track.TrackDefinition
 import com.trackdaybuddy.format.track.TrackLine
@@ -29,6 +37,106 @@ import org.junit.jupiter.api.Test
  * JVM, because the alternative is finding out on a phone in a paddock.
  */
 class DebriefScreenTest {
+
+    @Test
+    fun `no format placeholder ever reaches this screen`() {
+        // A concatenated format string formats only its last literal, so "%.0f" in an
+        // earlier one goes out verbatim. It has now happened three times — in the CLI
+        // debrief, in the lap-scatter headline, and here. Every screen gets this test.
+        for (screen in listOf(
+            screen(),
+            screen(laps = 0, distanceKm = 16.4),
+            screen(laps = 0, distanceKm = 0.2),
+            screen(fixes = 0),
+            screen(dropouts = 5),
+        )) {
+            val everything = listOf(
+                screen.capture.headline, screen.capture.detail, screen.noTrackHere,
+                screen.nothingToShow, screen.trackWarning,
+            ) + screen.card.map { it.value } + screen.corners.map { it.geometry }
+
+            for (text in everything) {
+                assertFalse(text.contains("%."), "unformatted placeholder: '$text'")
+                assertFalse(text.contains("%s"), "unformatted placeholder: '$text'")
+                assertFalse(text.contains("%d"), "unformatted placeholder: '$text'")
+            }
+        }
+    }
+
+    // ---- did it record? ----------------------------------------------------------------
+
+    @Test
+    fun `a session that recorded says so, first, whatever else is true of it`() {
+        // 2026-10-30: two commutes recorded 706k and 581k records with 416 and 419 GPS
+        // fixes, and the screen opened on "0 of 0 laps clean" because the only bundled
+        // track was 16 km away. Parth reported the app as broken and the capture as
+        // lost. Neither was true. This is that bug.
+        val screen = screen(laps = 0, distanceKm = 16.4)
+
+        assertTrue(screen.capture.isGood, "a good capture reported itself as bad")
+        assertTrue(screen.capture.headline.contains("419 GPS fixes"), screen.capture.headline)
+        assertTrue(screen.capture.headline.contains("7m 00s"), screen.capture.headline)
+    }
+
+    @Test
+    fun `a session with no fixes is the one case that reports a bad capture`() {
+        val screen = screen(fixes = 0)
+
+        assertFalse(screen.capture.isGood)
+        assertTrue(screen.capture.headline.contains("No GPS fixes"), screen.capture.headline)
+        assertTrue(screen.capture.detail.contains("open sky"), screen.capture.detail)
+    }
+
+    @Test
+    fun `dropouts are reported without downgrading the verdict`() {
+        // "It recorded, here is what was imperfect" and "it did not record" are
+        // different news and must not render alike.
+        val screen = screen(dropouts = 5)
+
+        assertTrue(screen.capture.isGood)
+        assertTrue(screen.capture.detail.contains("5 GPS dropouts"), screen.capture.detail)
+    }
+
+    @Test
+    fun `a clean capture says there were no dropouts rather than staying silent`() {
+        assertTrue(screen().capture.detail.contains("No dropouts"), screen().capture.detail)
+    }
+
+    // ---- no laps, and whose fault it is ---------------------------------------------------
+
+    @Test
+    fun `no track within range reads as a missing track, not a failed ride`() {
+        val screen = screen(laps = 0, distanceKm = 16.4)
+
+        assertTrue(screen.noTrackHere.contains("recorded fine"), screen.noTrackHere)
+        assertTrue(screen.noTrackHere.contains("16 km"), screen.noTrackHere)
+        assertTrue(
+            screen.noTrackHere.contains("place a start/finish"),
+            "the rider is not told what to do about it: ${screen.noTrackHere}",
+        )
+    }
+
+    @Test
+    fun `no laps at the right track is a different sentence`() {
+        // The track is correct and the line was never crossed. That needs the rider to
+        // check the line, not to make a new track.
+        val screen = screen(laps = 0, distanceKm = 0.2)
+
+        assertTrue(screen.noTrackHere.contains("never crossed"), screen.noTrackHere)
+        assertFalse(screen.noTrackHere.contains("place a start/finish"), screen.noTrackHere)
+    }
+
+    @Test
+    fun `a session with laps explains nothing, because there is nothing to explain`() {
+        assertEquals("", screen().noTrackHere)
+    }
+
+    @Test
+    fun `a lapless session does not also claim it needs two clean laps`() {
+        // Two sentences for one situation is one sentence too many, and the vaguer of
+        // the two was the one being shown.
+        assertEquals("", screen(laps = 0, distanceKm = 16.4).nothingToShow)
+    }
 
     @Test
     fun `the three things keep the ranking they arrived in`() {
@@ -181,6 +289,9 @@ class DebriefScreenTest {
         card: SessionCard = card(),
         limitations: List<String> = emptyList(),
         distanceKm: Double = 0.2,
+        laps: Int? = null,
+        fixes: Int = 419,
+        dropouts: Int = 0,
     ): DebriefScreen.Ready = DebriefScreen.of(
         sessionName = "2026-10-30T09-15.tdblog",
         match = TrackMatch.Match(track(), distanceKm),
@@ -194,7 +305,7 @@ class DebriefScreenTest {
             debrief = Debrief(
                 findings = findings,
                 withheld = withheld,
-                card = card,
+                card = if (laps == null) card else card.copy(totalLaps = laps, cleanLaps = laps, laps = emptyList()),
                 note = if (withheld.isNotEmpty()) {
                     "${withheld.size} findings were made and none may be shown: no metric " +
                         "has been checked against a reference at a track yet"
@@ -204,6 +315,7 @@ class DebriefScreenTest {
             ),
             limitations = limitations,
         ),
+        session = session(fixes, dropouts),
     )
 
     private fun finding(corner: String, cost: Double) = Finding(
@@ -247,6 +359,43 @@ class DebriefScreenTest {
         leftRightAsymmetry = Metric.suppressed(SuppressionReason.NOT_VALIDATED),
         note = "",
     )
+
+    /** Seven minutes of riding with [fixes] usable fixes and [dropouts] gaps. */
+    private fun session(fixes: Int, dropouts: Int): Session {
+        val samples = (0 until fixes).map {
+            FixSample(
+                tNanos = it * 1_000_000_000L,
+                geo = GeoPoint(12.877388, 77.743318, 900.0),
+                enu = Vec3(it * 20.0, 0.0, 0.0),
+                speedMps = 20.0,
+                speedAccuracyMps = 0.4,
+                bearingDeg = 90.0,
+                bearingAccuracyDeg = 10.0,
+                horizontalAccuracyM = 8.0,
+                satellitesUsed = 22,
+                quality = FixQuality.GOOD,
+            )
+        }
+        // 7m 00s regardless of the fix count, so the duration assertion is stable.
+        val stretched = if (samples.isEmpty()) {
+            samples
+        } else {
+            samples.dropLast(1) + samples.last().copy(tNanos = 420_000_000_000L)
+        }
+        return Session(
+            manifest = null,
+            frame = EnuFrame(GeoPoint(12.877388, 77.743318, 900.0)),
+            fixes = stretched,
+            ingest = IngestReport(
+                totalFixes = fixes,
+                usableFixes = fixes,
+                rejectedFixes = emptyMap(),
+                outOfOrderDropped = 0,
+                gaps = (0 until dropouts).map { FixGap(it * 1_000_000_000L, 12.0) },
+                frameOriginFixIndex = 0,
+            ),
+        )
+    }
 
     private fun track() = TrackDefinition(
         id = "aruani-grid",

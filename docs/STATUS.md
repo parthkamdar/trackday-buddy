@@ -47,6 +47,18 @@ problem being re-done.
 
 ## Now
 
+**2026-10-30: two commutes recorded perfectly and the app said they had not.** Parth
+reported the capture as broken. It was not — `20261030-102245` holds 706,190 records
+and 416 fixes, `20261030-113701` holds 581,490 and 419, both dual-band with valid
+carrier phase, both **READY for TDCP**. The debrief opened on `0 of 0 laps clean`
+because the only bundled track is Aruani, 16 km from his office route, and nothing on
+the screen distinguished "no track here" from "your capture failed".
+
+Fixed: every debrief now opens with **THIS SESSION RECORDED** — duration, fix count,
+dropouts — before any mention of laps, and a lapless session says whether it is the
+track's fault or the ride's, with what to do about it. 9 new tests, including a
+placeholder guard after `.format()` binding bit for the third time.
+
 **Phase 8 is nearly done, and three screens have never been seen on a phone.** The
 debrief (Layers 1–3), the map, and placing a start/finish by touching the map all run
 on the Note 10 in principle. 412 tests say the arithmetic is right; not one says a
