@@ -101,6 +101,14 @@ hours, direct sun, a rigid mount and 100+ km/h. See **What the ride data showed*
 for the two findings that change design, and **Open questions** for the one piece of
 metadata this dataset is missing.
 
+**Three phone screens are waiting on your eyes:
+[docs/reviews/phase8-screens.md](reviews/phase8-screens.md)**, 34 rows, about twenty
+minutes on the Note 10. The debrief, the map and the placing flow have never been seen
+on a phone — 412 tests say the arithmetic is right and not one says a thumb can hit
+the buttons. Three rows are flagged in the file as the ones most likely to fail: the
+corner table wrapping, the map's hard-coded pixel sizes on a 400 dpi screen, and the
+tap target having no finger-size tolerance.
+
 **Phase 8: §2.6 is done, and the phone can now make a track.** The debrief (Layers
 1–3), the map, and **placing a start/finish by touching the map** all run on the Note
 10. Touch a spot, and the line is faced along the direction of travel, sized from the
