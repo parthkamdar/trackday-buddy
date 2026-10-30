@@ -39,7 +39,7 @@ public class LogReader private constructor(
 
     init {
         val header = ByteArray(LogFormat.HEADER_SIZE)
-        val n = input.readNBytes(header, 0, header.size)
+        val n = input.readFully(header, header.size)
         if (n < LogFormat.HEADER_SIZE) {
             throw LogFormatException("file is shorter than a ${LogFormat.HEADER_SIZE}-byte header")
         }
@@ -72,7 +72,7 @@ public class LogReader private constructor(
         }
 
         val frame = ByteArray(len)
-        val got = input.readNBytes(frame, 0, len)
+        val got = input.readFully(frame, len)
         if (got < len) {
             truncated = true
             return null
@@ -211,4 +211,27 @@ public class LogReader private constructor(
 
         public fun open(input: InputStream): LogReader = LogReader(input)
     }
+}
+
+/**
+ * Fill [into] with up to [count] bytes, returning how many arrived.
+ *
+ * This is `InputStream.readNBytes(byte[], int, int)`, which we used until it threw
+ * `NoSuchMethodError` on the primary capture device. **It is Java 9; Android did not
+ * get it until API 33, and the Note 10 is API 31.** It compiled, every JVM test
+ * passed, and reading a session on the phone had never once worked
+ * (ADR 0009).
+ *
+ * A single `read` is not a substitute: it is allowed to return fewer bytes than asked
+ * for at any time, and on a 34 MB file over a `BufferedInputStream` it regularly does.
+ * Looping until the stream is exhausted is the whole point.
+ */
+private fun java.io.InputStream.readFully(into: ByteArray, count: Int): Int {
+    var filled = 0
+    while (filled < count) {
+        val n = read(into, filled, count - filled)
+        if (n < 0) break
+        filled += n
+    }
+    return filled
 }

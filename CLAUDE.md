@@ -61,7 +61,10 @@ validates them.
 :app     Android — capture service, Compose UI, debrief. Calls :core.
 ```
 
-`:core` and `:format` must never gain an Android dependency; CI enforces it.
+`:core` and `:format` must never gain an Android dependency; CI enforces it. They also
+compile against the **Java 8 API surface**, because they run on the phone and Android
+lint does not analyse them — a Java 9+ call is a compile error here rather than a
+`NoSuchMethodError` on the bike ([ADR 0009](docs/decisions/0009-core-and-format-compile-against-androids-api-surface.md)).
 Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Conventions

@@ -47,6 +47,18 @@ problem being re-done.
 
 ## Now
 
+**2026-10-30: reading a session on the phone had never once worked, and nothing said
+so.** `LogReader` used `InputStream.readNBytes` — Java 9, Android API 33 — on an API 31
+device, since the first commit of the project. `MainActivity` caught the
+`NoSuchMethodError` and printed it into the Logs tab, where it read as a log line
+rather than as a feature that did not exist. Fixed, and **`:core` and `:format` now
+compile against the Java 8 API surface** so this class of defect is a compile error
+here rather than a `NoSuchMethodError` on a motorcycle
+([ADR 0009](decisions/0009-core-and-format-compile-against-androids-api-surface.md)).
+Android lint never looked at those two modules — it reports them as external
+dependencies and skips them — which is why the guard that caught the last two
+API-level crashes was blind to this one.
+
 **2026-10-30: two commutes recorded perfectly and the app said they had not.** Parth
 reported the capture as broken. It was not — `20261030-102245` holds 706,190 records
 and 416 fixes, `20261030-113701` holds 581,490 and 419, both dual-band with valid
