@@ -83,7 +83,7 @@ class ExportBuilderTest {
         val rows = ExportBuilder.build(session(), laps(), frame(), "road.tdblog", null).rows
         val numbers = rows.mapNotNull { it.lapNumber }.distinct()
 
-        assertEquals(listOf(1), numbers, "lap numbering did not start at 1")
+        assertEquals(listOf(1, 2), numbers, "lap numbering did not start at 1")
     }
 
     @Test
@@ -201,13 +201,27 @@ class ExportBuilderTest {
         quality = quality,
     )
 
+    /**
+     * Two laps, so the numbering is testable.
+     *
+     * One lap cannot tell `Lap.index` apart from a list position, and the two agree
+     * only because `LapDetector` ends with `mapIndexed { i, lap -> copy(index = i+1) }`.
+     * A second lap means a change to that would be caught here.
+     */
     private fun laps() = LapSet(
         laps = listOf(
             Lap(
                 index = 1,
                 startTNanos = 3_000_000_000L,
+                endTNanos = 4_000_000_000L,
+                distanceM = 130.0,
+                validity = LapValidity.CLEAN,
+            ),
+            Lap(
+                index = 2,
+                startTNanos = 4_000_000_000L,
                 endTNanos = 5_000_000_000L,
-                distanceM = 260.0,
+                distanceM = 130.0,
                 validity = LapValidity.CLEAN,
             ),
         ),

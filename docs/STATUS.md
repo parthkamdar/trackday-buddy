@@ -284,10 +284,12 @@ the CSV/VBO export out with the executor as packet 0003.
   an empty page — a debrief showing nothing would otherwise be indistinguishable from
   a session with nothing wrong in it. On the synthetic Aruani session: 11 findings
   made, 11 withheld, all waiting on a fixture.
-  **Two bugs the real run caught that the tests had not.** A concatenated format string
-  formats only its last literal, so `%.2f` reached the page verbatim; and laps were
-  numbered from `Lap.index`, which the detector counts from the crossing that opened
-  the lap, so the first lap printed as lap 2. Both now have tests.
+  **A bug the real run caught that the tests had not.** A concatenated format string
+  formats only its last literal, so `%.2f` reached the page verbatim. It has a test now.
+  An earlier version of this entry also blamed `Lap.index` for laps printing from 2;
+  that was wrong. `LapDetector` ends with `mapIndexed { i, lap -> lap.copy(index = i + 1) }`,
+  so `Lap.index` has always been the 1-based position a rider counts. Numbering the
+  debrief by list position is the same thing by another route.
 
 - **Phase 8, Layers 1–3: the debrief on the phone.** `DebriefActivity`, opened from a
   Debrief button on each session row. The three things, the session card, every lap
@@ -363,6 +365,22 @@ the CSV/VBO export out with the executor as packet 0003.
   **A clean simulator cannot find that class of bug**, which is worth remembering:
   with no position noise every fix lands exactly on the path and a 1 m gate times a
   session perfectly. The test had to inject 8 m of noise before the failure existed.
+
+- **Session export (packet 0003).** `tdb export <session> --format csv|vbo [--track
+  <t>] [-o <out>]`. CSV is ours — SI units, the unit in every column name, `Locale.ROOT`,
+  and an **empty cell** where a value does not exist, because a zero in `s_m` reads as
+  the start/finish line. VBO is Racelogic's, which is what Circuit Tools, Track Attack
+  and most overlay tools import, and is the cheapest way for a rider's data to leave
+  this app.
+  **The trap was the coordinate convention.** VBO stores minutes and counts longitude
+  **positive west**, so every longitude in an Indian session comes out negative. An
+  exporter writing signed decimal degrees produces a file every tool loads without
+  complaint and draws mirrored, sixty times too small, in the wrong hemisphere. Six
+  tests on that one sign, and the implementation got it right.
+  **Only usable fixes are exported**, with the rejected count in the file's own notes:
+  ingest already decided a 96 m fix is not a position, and the receiving tool has no
+  way to know. UTC comes from the manifest's two-clock link; GPS time from `GnssClock`
+  would be better and is deliberately not in this packet.
 
 ## What the ride data showed
 
@@ -503,16 +521,18 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
 
 ## In flight
 
-**Packet 0003 — session export, CSV and Racelogic VBO — is out.** Branch
-`packet/0003-session-export`, contract tagged `packet-0003-base`, 52 tests of which 51
-fail on `TODO("packet 0003")`. One passes by design and `BRIEF.md` names it, so the
-executor does not stop on it. It builds `tdb export <session> --format csv|vbo`.
-**What the tests are really about:** VBO stores coordinates in minutes and counts
-longitude **positive west**, so an east longitude comes out negative. An exporter that
-writes signed decimal degrees produces a file every tool loads without complaint and
-draws mirrored, sixty times too small, in the wrong hemisphere — six tests on that one
-sign. The `export` subcommand is registered in `Main.kt` on the packet branch, so this
-packet and the `:app` work never touch the same file.
+**Packet 0003 — session export — came back and is merged.** `tdb export <session>
+--format csv|vbo` works; a real Aruani session exports 359 rows of VBO with latitude
+772.6 minutes north and longitude −4664.5 minutes, which is 77.74 **east** written the
+way VBOX wants it. Gates all green, diff entirely inside the allowlist, and `RESULT.md`
+declared three guesses of which all three were sound — including the half-open lap
+interval `start <= t < end`, which is the one that keeps a fix out of two laps at once.
+**Two things fixed on `main` afterwards, neither the executor's fault.** `Export.kt`
+hand-rolled its own positional-argument scan, because `replay/Args.kt` landed on `main`
+after the packet branched; it now uses the shared parser, with a test that the command
+cannot be made to treat a `--track` value as the session. And an earlier entry in this
+file wrongly blamed `Lap.index` for a lap-numbering bug — the executor read the code
+instead and got it right.
 
 **Packet 0002 — the comparison harness — came back and is merged** (`635f4a2`).
 Guard clean, 30 tests green, full check green, diff inside the allowlist. `RESULT.md`

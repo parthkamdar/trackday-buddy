@@ -36,6 +36,17 @@ class ExportCommandTest {
     }
 
     @Test
+    fun `an option's value is not mistaken for the session path`() {
+        // The defect that ate a track file: a positional scan that takes the value of
+        // the first option. Here it would try to export the track file as a session.
+        assertEquals(
+            2,
+            Export.run(listOf("--track", "/no/such/t.tdbtrack", "--format", "csv")),
+            "no session path was given, so this must fail rather than export a track file",
+        )
+    }
+
+    @Test
     fun `the summary names the file, the format and the row count`() {
         val out = Export.summary("/tmp/road.csv", "csv", 1294, emptyList())
 

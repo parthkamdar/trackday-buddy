@@ -26,13 +26,8 @@ import java.io.File
 internal object Export {
 
     fun run(args: List<String>): Int {
-        // Argument handling follows the same pattern as Laps.run — the closest prior
-        // art. Positional: first arg that is not a flag or a flag-value.
-        val positional = args.filterIndexed { i, a ->
-            !a.startsWith("--") && !a.startsWith("-") &&
-                (i == 0 || (!args[i - 1].startsWith("--") && !args[i - 1].startsWith("-")))
-        }
-        val path = positional.firstOrNull()
+        val parsed = Args.parse(args, valued = setOf("--format", "--track", "-o"))
+        val path = parsed.first()
         if (path == null) {
             System.err.println("export needs a path to a .tdblog file")
             return 2
@@ -43,7 +38,7 @@ internal object Export {
             return 2
         }
 
-        val format = args.indexOf("--format").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val format = parsed.value("--format")
         if (format == null) {
             System.err.println("export needs --format csv|vbo")
             return 2
@@ -54,7 +49,7 @@ internal object Export {
         }
 
         // --track is optional; without it, lap, s and n are empty.
-        val trackPath = args.indexOf("--track").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val trackPath = parsed.value("--track")
         val track: TrackDefinition? = if (trackPath != null) {
             val trackFile = File(trackPath)
             if (!trackFile.isFile) {
@@ -67,7 +62,7 @@ internal object Export {
         }
 
         // -o sets the output path; without it, write next to the session.
-        val outputPath = args.indexOf("-o").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val outputPath = parsed.value("-o")
 
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
 
