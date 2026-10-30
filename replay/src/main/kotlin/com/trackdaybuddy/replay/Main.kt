@@ -105,20 +105,24 @@ private fun inspect(args: List<String>): Int {
 }
 
 private fun synth(args: List<String>): Int {
-    val path = args.firstOrNull { !it.startsWith("--") }
+    val parsed = Args.parse(args, valued = setOf("--track", "--laps", "--hz", "--noise"))
+    val path = parsed.first()
     if (path == null) {
         System.err.println("synth needs an output path")
         return 2
     }
-    val laps = args.indexOf("--laps").takeIf { it >= 0 }
-        ?.let { args.getOrNull(it + 1)?.toIntOrNull() }
-        ?: 6
+    val laps = parsed.int("--laps") ?: 6
 
     val file = File(path)
+    // `tdb synth --track tracks/aruani-grid.tdbtrack out.tdblog` once wrote a session
+    // log straight over that track file, because the positional scan took the option's
+    // value. The parser above is the fix; this is the second line of defence, because
+    // what synth does to a path it has been handed is overwrite it.
+    refuseToClobber(file)?.let { System.err.println(it); return 2 }
 
     // Riding a real centreline tests the pipeline against the shape of an actual
     // circuit — a hairpin, a start/finish on a curve — which a circle never produces.
-    val trackPath = args.indexOf("--track").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+    val trackPath = parsed.value("--track")
     if (trackPath != null) {
         val trackFile = File(trackPath)
         if (!trackFile.isFile) {
@@ -133,10 +137,8 @@ private fun synth(args: List<String>): Int {
         // --hz exists to separate the simulator's error from the pipeline's: raising
         // the sample rate must shrink the lap-time spread, and if it does not then the
         // spread is coming from somewhere else.
-        val hz = args.indexOf("--hz").takeIf { it >= 0 }
-            ?.let { args.getOrNull(it + 1)?.toIntOrNull() } ?: 1
-        val noise = args.indexOf("--noise").takeIf { it >= 0 }
-            ?.let { args.getOrNull(it + 1)?.toDoubleOrNull() } ?: 0.0
+        val hz = parsed.int("--hz") ?: 1
+        val noise = parsed.double("--noise") ?: 0.0
         val records = TrackLapSession.write(
             file, track, laps, seed = 1, gnssHz = hz, positionNoiseM = noise,
         )
@@ -147,12 +149,12 @@ private fun synth(args: List<String>): Int {
     val records = SyntheticSession.write(
         target = file,
         laps = laps,
-        injectGnssGap = "--gnss-gap" in args,
-        injectDroppedSamples = "--drop-samples" in args,
+        injectGnssGap = parsed.has("--gnss-gap"),
+        injectDroppedSamples = parsed.has("--drop-samples"),
         seed = 1,
     )
 
-    if ("--truncate" in args) {
+    if (parsed.has("--truncate")) {
         // Simulate a dead battery: lop off part of the final frame.
         val bytes = file.readBytes()
         file.writeBytes(bytes.copyOfRange(0, bytes.size - 9))
@@ -161,4 +163,19 @@ private fun synth(args: List<String>): Int {
     println("wrote ${file.path}: $records records, ${file.length() / 1024} KiB")
     println("NOTE: synthetic data. Plumbing tests only - never an accuracy claim.")
     return 0
+}
+
+/**
+ * Why [target] must not be written to, or null if it may be.
+ *
+ * `synth` writes a `.tdblog`. If it has been pointed at an existing file of any other
+ * kind, the path is wrong — and the cost of being wrong is a destroyed file, since the
+ * first thing that happens is a truncating write. A committed track definition was
+ * lost this way; `git checkout` brought it back, and nothing should need to.
+ */
+internal fun refuseToClobber(target: File): String? {
+    if (!target.exists()) return null
+    if (target.extension.equals("tdblog", ignoreCase = true)) return null
+    return "refusing to overwrite ${target.path}: synth writes .tdblog files, and that " +
+        "is a .${target.extension} — check the argument order"
 }

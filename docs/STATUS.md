@@ -101,6 +101,11 @@ hours, direct sun, a rigid mount and 100+ km/h. See **What the ride data showed*
 for the two findings that change design, and **Open questions** for the one piece of
 metadata this dataset is missing.
 
+**Phase 8 has started, and it is the phone's first rider-facing screen.** Layers 1–3
+of the debrief run on the Note 10, off the main thread, from a Debrief button on each
+session. What remains of phase 8 is the map view, the progress view, and the CSV/VBO
+export that is out with the executor as packet 0003.
+
 ## Done
 
 - Scope and plan — [00](00-principles.md), [10](10-product-spec.md),
@@ -281,6 +286,39 @@ metadata this dataset is missing.
   numbered from `Lap.index`, which the detector counts from the crossing that opened
   the lap, so the first lap printed as lap 2. Both now have tests.
 
+- **Phase 8, Layers 1–3: the debrief on the phone.** `DebriefActivity`, opened from a
+  Debrief button on each session row. The three things, the session card, every lap
+  with its reason, and the corner table — the first screen in this app a rider reads
+  rather than operates. What it shows is decided in `app/ui/DebriefScreen.kt`, which
+  has no Android types and has 16 JVM tests; the activity turns that into views and
+  does nothing else. The pipeline runs on a background thread, because a 20-minute
+  session is 1.5 million records and an ANR in the paddock is the worst place for one.
+  **One wiring, three callers.** `core/debrief/DebriefPipeline.kt` holds the stage
+  order — laps, frame, segmentation, trace, corner table, sectors, findings — and
+  `tdb debrief`, `tdb corners` and the phone all call it. They used to assemble it
+  separately, which is exactly how a phone and a harness come to disagree about the
+  same session.
+  **`TrackMatch` moved into `:core`** for the same reason: the proximity arithmetic
+  that picks which track a session was ridden at existed twice, once in `MainActivity`
+  and once at the command line, and neither copy was tested.
+  **A suppressed metric renders as a dash, not as its sentence.** Every corner metric
+  is currently suppressed for the same reason; printing that reason thirty-six times
+  down a page buries the two things that *are* known. The footnote carries it once.
+  **An empty debrief distinguishes three cases** that would otherwise render alike:
+  nothing was measured, everything measured was withheld, and everything measured was
+  fine. A rider who rode six identical laps is told so.
+
+- **`tdb synth --track X out.tdblog` wrote a session log over `X`.** Every command in
+  the CLI found its input with `args.firstOrNull { !it.startsWith("--") }`, which takes
+  the *value of the first option* whenever an option comes first — so the track file
+  became the output path, and the first thing `synth` does to an output path is
+  truncate it. It destroyed `tracks/aruani-grid.tdbtrack`; `git checkout` brought it
+  back. Two fixes: `replay/Args.kt`, a parser that is told which options take a value
+  (there is no way to infer it — `--satellite out.svg` and `--track out.svg` are the
+  same two tokens), now used by `synth`, `corners`, `debrief`, `track`, `fixes` and
+  `imu`; and `refuseToClobber`, which stops `synth` writing over any existing file that
+  is not a `.tdblog`. 15 tests, the first of which is that exact command line.
+
 ## What the ride data showed
 
 Analysed with `tdb inspect`, `tdb fixes` and `tdb imu` over both sessions.
@@ -419,6 +457,17 @@ This is the clearest evidence yet for the project's premise, and it sharpens two
   and here it is in the wild.
 
 ## In flight
+
+**Packet 0003 — session export, CSV and Racelogic VBO — is out.** Branch
+`packet/0003-session-export`, contract tagged `packet-0003-base`, 52 tests of which 51
+fail on `TODO("packet 0003")`. One passes by design and `BRIEF.md` names it, so the
+executor does not stop on it. It builds `tdb export <session> --format csv|vbo`.
+**What the tests are really about:** VBO stores coordinates in minutes and counts
+longitude **positive west**, so an east longitude comes out negative. An exporter that
+writes signed decimal degrees produces a file every tool loads without complaint and
+draws mirrored, sixty times too small, in the wrong hemisphere — six tests on that one
+sign. The `export` subcommand is registered in `Main.kt` on the packet branch, so this
+packet and the `:app` work never touch the same file.
 
 **Packet 0002 — the comparison harness — came back and is merged** (`635f4a2`).
 Guard clean, 30 tests green, full check green, diff inside the allowlist. `RESULT.md`
@@ -758,12 +807,13 @@ validating are now separate tracks. The phase table with per-phase state and blo
 
 1. **Phase 10, the comparison harness.** `tdb compare --ours X --racechrono Y`.
    Build it before the next trip, not after, and shake it down on the road loop.
-2. **Phase 8, the UI.** Debrief layers, map view, export. Needs no real data and decides
-   whether the findings teach anything.
-3. **Phase 3, then 4, then 5** — sectors, corners and metrics, every metric shipped
-   `Suppressed("not validated against a track fixture")` with a test that says so.
-4. **The fixture-completeness check.** A CI test asserting the log schema carries every
+2. **Phase 8, the rest of it.** Layers 1–3 are done; the map view and the progress
+   view are not. Export is out as packet 0003.
+3. **The fixture-completeness check.** A CI test asserting the log schema carries every
    field every later phase needs, run before the phone leaves the house.
+4. **A braking model in `tdb synth --track`.** Its rider takes speed straight from
+   curvature and therefore brakes *in* the corner, which makes every corner fixture
+   less useful than it could be.
 
 **Then Aruani**, for the five things only a circuit gives — listed in
 [11 §7](11-engineering.md). Run RaceChrono alongside and glance at its lap list before

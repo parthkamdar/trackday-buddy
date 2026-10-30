@@ -38,6 +38,16 @@
             </intent-filter>
         </activity>
 
+        <!--
+            The first screen a rider reads rather than operates. Not exported: it is
+            opened from the session list, and a session path from outside the app is
+            a file we have no reason to trust.
+        -->
+        <activity
+            android:name=".DebriefActivity"
+            android:exported="false"
+            android:label="Debrief" />
+
         <service
             android:name=".CaptureService"
             android:exported="false"

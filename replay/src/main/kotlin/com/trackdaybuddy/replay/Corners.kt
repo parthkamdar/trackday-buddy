@@ -1,14 +1,11 @@
 package com.trackdaybuddy.replay
 
-import com.trackdaybuddy.core.lap.LapDetector
+import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.CornerMetrics
 import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.MetricValidation
 import com.trackdaybuddy.core.session.SessionIngest
-import com.trackdaybuddy.core.track.AutoSectors
-import com.trackdaybuddy.core.track.TrackFrame
-import com.trackdaybuddy.core.track.TrackTraceBuilder
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
@@ -30,7 +27,8 @@ internal object Corners {
     private const val MPS_TO_KPH = 3.6
 
     fun run(args: List<String>): Int {
-        val path = args.firstOrNull { !it.startsWith("--") }
+        val parsed = Args.parse(args, valued = setOf("--track"))
+        val path = parsed.first()
         if (path == null) {
             System.err.println("corners needs a path to a .tdblog file")
             return 2
@@ -40,7 +38,7 @@ internal object Corners {
             System.err.println("not a file: $path")
             return 2
         }
-        val trackPath = args.indexOf("--track").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val trackPath = parsed.value("--track")
         if (trackPath == null) {
             System.err.println(
                 "corners needs --track <file.tdbtrack>: a corner is a piece of a track, " +
@@ -55,16 +53,17 @@ internal object Corners {
         }
 
         val track = TrackDefinition.fromJson(trackFile.readText())
-        val startFinish = track.startFinish
-        if (startFinish == null) {
+        if (track.startFinish == null) {
             System.err.println("${track.name} has no start/finish line, so it has no laps")
             return 1
         }
 
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
-        val laps = LapDetector.detect(session, startFinish)
-        val frame = TrackFrame.of(track, session.frame)
-        if (frame == null) {
+        // One wiring of the stages, shared with `tdb debrief` and with the phone. The
+        // three used to assemble it separately, which is how they come to disagree
+        // about the same session.
+        val result = DebriefPipeline.run(session, track) ?: return 1
+        if (result.frame == null) {
             System.err.println(
                 "${track.name} has no centreline, so the corners are unknown. " +
                     "Add one with: tdb import-osm",
@@ -72,12 +71,8 @@ internal object Corners {
             return 1
         }
 
-        val segmentation = AutoSectors.segment(frame)
-        val trace = TrackTraceBuilder.build(session, laps, frame)
-        val table = CornerMetrics.build(trace, segmentation)
-
-        print(render(table, track.name, file.name, trace.laps.size))
-        return if (table.rows.isEmpty()) 1 else 0
+        print(render(result.table, track.name, file.name, result.trace?.laps?.size ?: 0))
+        return if (result.table.rows.isEmpty()) 1 else 0
     }
 
     fun render(

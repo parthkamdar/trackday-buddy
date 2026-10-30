@@ -20,7 +20,8 @@ internal object Fixes {
             "hAccM,speedAccMps,bearingAccDeg,vAccM,satellitesUsed"
 
     fun run(args: List<String>): Int {
-        val path = args.firstOrNull { !it.startsWith("--") }
+        val parsed = Args.parse(args)
+        val path = parsed.first()
         if (path == null) {
             System.err.println("fixes needs a path to a .tdblog file")
             return 2

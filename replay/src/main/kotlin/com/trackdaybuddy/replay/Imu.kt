@@ -20,7 +20,8 @@ internal object Imu {
     private const val HEADER = "tSeconds,channel,x,y,z,magnitude"
 
     fun run(args: List<String>): Int {
-        val path = args.firstOrNull { !it.startsWith("--") }
+        val parsed = Args.parse(args, valued = setOf("--every"))
+        val path = parsed.first()
         if (path == null) {
             System.err.println("imu needs a path to a .tdblog file")
             return 2
@@ -30,8 +31,7 @@ internal object Imu {
             System.err.println("not a file: $path")
             return 2
         }
-        val every = args.indexOf("--every").takeIf { it >= 0 }
-            ?.let { args.getOrNull(it + 1)?.toIntOrNull() }
+        val every = parsed.int("--every")
             ?: 1
         if (every < 1) {
             System.err.println("--every needs a positive count")

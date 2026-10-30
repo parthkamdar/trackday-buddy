@@ -22,7 +22,8 @@ import kotlin.math.roundToInt
 internal object TrackReport {
 
     fun run(args: List<String>): Int {
-        val path = args.firstOrNull { !it.startsWith("--") }
+        val parsed = Args.parse(args, valued = setOf("--sectors"))
+        val path = parsed.first()
         if (path == null) {
             System.err.println("track needs a path to a .tdbtrack file")
             return 2
@@ -32,8 +33,7 @@ internal object TrackReport {
             System.err.println("not a file: $path")
             return 2
         }
-        val sectorCount = args.indexOf("--sectors").takeIf { it >= 0 }
-            ?.let { args.getOrNull(it + 1)?.toIntOrNull() }
+        val sectorCount = parsed.int("--sectors")
             ?: AutoSectors.TARGET_SECTORS
 
         val track = TrackDefinition.fromJson(file.readText())

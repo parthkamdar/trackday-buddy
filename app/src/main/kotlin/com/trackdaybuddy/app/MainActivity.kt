@@ -23,6 +23,7 @@ import android.widget.TextView
 import com.trackdaybuddy.app.ui.StepState
 import com.trackdaybuddy.app.ui.elapsedLabel
 import com.trackdaybuddy.core.lap.LapDetector
+import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.lap.MicroSectors
 import com.trackdaybuddy.core.session.SessionCatalog
@@ -569,6 +570,14 @@ public class MainActivity : Activity() {
             row.setOnClickListener {
                 openSession(entry, rowStatus)
             }
+            // Tapping the row dumps raw output into the Logs tab, which is a developer
+            // tool. The debrief is the screen a rider reads, so it gets a button of its
+            // own rather than being something you discover.
+            row.addView(
+                button("Debrief") { openDebrief(entry) }.apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                },
+            )
         }
 
         return row
@@ -597,6 +606,16 @@ public class MainActivity : Activity() {
                 showTab(1) // Switch to Logs so the output is visible
             }
         }.start()
+    }
+
+    /** Opens the rider-facing debrief for a session. The work happens in there. */
+    private fun openDebrief(entry: SessionEntry) {
+        startActivity(
+            Intent(this, DebriefActivity::class.java).putExtra(
+                DebriefActivity.EXTRA_SESSION_PATH,
+                File(sessionsDir(), entry.fileName).absolutePath,
+            ),
+        )
     }
 
     // ── Button helpers ────────────────────────────────────────────────────────────────
@@ -792,32 +811,18 @@ public class MainActivity : Activity() {
         val first = session.usableFixes.firstOrNull()
             ?: return "  no usable GNSS fixes — nothing to time"
 
-        val track = bundledTracks()
-            .filter { it.startFinish != null }
-            .minByOrNull { t ->
-                val sf = t.startFinish!!
-                val dLat = (sf.centerLatDeg - first.geo.latDeg) * 111_320
-                val dLon = (sf.centerLonDeg - first.geo.lonDeg) * 111_320 *
-                    kotlin.math.cos(Math.toRadians(first.geo.latDeg))
-                dLat * dLat + dLon * dLon
-            }
-            ?: return "  no bundled track has a start/finish line"
-
         // Proximity picks the nearest, which is wrong if you are nowhere near any of
         // them — so say which was chosen and how far away it was, rather than quietly
-        // timing a session against a circuit in another city.
-        val sf = track.startFinish!!
-        val dLat = (sf.centerLatDeg - first.geo.latDeg) * 111_320
-        val dLon = (sf.centerLonDeg - first.geo.lonDeg) * 111_320 *
-            kotlin.math.cos(Math.toRadians(first.geo.latDeg))
-        val distanceKm = kotlin.math.sqrt(dLat * dLat + dLon * dLon) / 1000
+        // timing a session against a circuit in another city. The choosing lives in
+        // :core, because the phone and the replay harness have to agree about it.
+        val match = TrackMatch.nearest(bundledTracks(), first.geo)
+            ?: return "  no bundled track has a start/finish line"
+        val track = match.track
 
         return buildString {
-            appendLine("  track: ${track.name} (%.1f km from your first fix)".format(distanceKm))
-            if (distanceKm > NEAREST_TRACK_WARN_KM) {
-                appendLine("  That is a long way off — this session is probably not at that track.")
-            }
-            val result = LapDetector.detect(session, sf)
+            appendLine("  track: ${track.name} (%.1f km from your first fix)".format(match.distanceKm))
+            if (match.warning.isNotBlank()) appendLine("  ${match.warning}")
+            val result = LapDetector.detect(session, track.startFinish!!)
             if (result.laps.isEmpty()) {
                 appendLine("  no laps: ${result.note.ifBlank { "never crossed the line" }}")
                 appendLine("  %.2f km ridden".format(result.sessionDistanceM / 1000))
@@ -946,9 +951,6 @@ public class MainActivity : Activity() {
 
         /** A cold GNSS start outdoors can take a minute. Give it two. */
         const val PROBE_FIX_TIMEOUT_SECONDS = 120
-
-        /** Beyond this, the nearest bundled track is probably not where you rode. */
-        const val NEAREST_TRACK_WARN_KM = 5.0
 
         /** How long a pre-flight warning stays overridable by tapping Record again. */
         const val PREFLIGHT_OVERRIDE_MS = 10_000L

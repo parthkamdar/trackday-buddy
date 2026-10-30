@@ -1,15 +1,9 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.debrief.Debrief
-import com.trackdaybuddy.core.debrief.DebriefBuilder
-import com.trackdaybuddy.core.lap.LapDetector
-import com.trackdaybuddy.core.metric.CornerMetrics
+import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.session.SessionIngest
-import com.trackdaybuddy.core.track.AutoSectors
-import com.trackdaybuddy.core.track.SectorTiming
-import com.trackdaybuddy.core.track.TrackFrame
-import com.trackdaybuddy.core.track.TrackTraceBuilder
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
@@ -27,53 +21,33 @@ import java.util.Locale
 internal object DebriefReport {
 
     fun run(args: List<String>): Int {
-        val path = args.firstOrNull { !it.startsWith("--") }
+        val parsed = Args.parse(args, valued = setOf("--track"))
+        val path = parsed.first()
             ?: return fail("debrief needs a path to a .tdblog file")
         val file = File(path)
         if (!file.isFile) return fail("not a file: $path")
 
-        val trackPath = args.indexOf("--track").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val trackPath = parsed.value("--track")
             ?: return fail("debrief needs --track <file.tdbtrack>")
         val trackFile = File(trackPath)
         if (!trackFile.isFile) return fail("not a file: $trackPath")
 
         val track = TrackDefinition.fromJson(trackFile.readText())
-        val startFinish = track.startFinish
-            ?: return fail("${track.name} has no start/finish line, so it has no laps")
+        if (track.startFinish == null) {
+            return fail("${track.name} has no start/finish line, so it has no laps")
+        }
 
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
-        val laps = LapDetector.detect(session, startFinish)
-
-        val frame = TrackFrame.of(track, session.frame)
-        val segmentation = frame?.let { AutoSectors.segment(it) }
-        val trace = frame?.let { TrackTraceBuilder.build(session, laps, it) }
-        val table = if (trace != null && segmentation != null) {
-            CornerMetrics.build(trace, segmentation)
-        } else {
-            null
-        }
-        val sectors = if (trace != null && segmentation != null) {
-            SectorTiming.analyse(trace, AutoSectors.sectors(segmentation))
-        } else {
-            null
-        }
-
-        if (table == null) {
+        // One wiring of the stages, shared with `tdb corners` and with the phone's
+        // DebriefActivity. The three used to assemble it separately, which is how they
+        // come to disagree about the same session.
+        val result = DebriefPipeline.run(session, track) ?: return fail("nothing to debrief")
+        if (result.frame == null) {
             println("${track.name} has no centreline, so there are no corners to report on.")
             println("  Lap times still work. Add a centreline with: tdb import-osm")
         }
+        val debrief = result.debrief
 
-        val debrief = DebriefBuilder.build(
-            laps,
-            table ?: com.trackdaybuddy.core.metric.MetricTable(
-                emptyList(), emptyList(),
-                Metric.suppressed(
-                    com.trackdaybuddy.core.metric.SuppressionReason.CORNER_NOT_SEGMENTED,
-                ),
-                "no centreline",
-            ),
-            sectors,
-        )
         print(render(debrief, track.name, file.name))
         return 0
     }
