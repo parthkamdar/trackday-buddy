@@ -47,10 +47,9 @@ problem being re-done.
 
 ## Now
 
-**→ Aruani this morning. Before leaving the house, on wi-fi: Actions tab →
-*Download track maps*.** It must report `✓ 1 on this phone: Aruani`. Without it there
-is no satellite backdrop at the circuit, and nothing at the circuit can fix that.
-Then [reviews/pre-trackday.md](reviews/pre-trackday.md), ten minutes.
+**→ Aruani this morning. The checklist is in the app**: Actions tab → *Trackday
+checklist*, 24 items, ticks saved as you go. The imagery is already downloaded.
+[reviews/pre-trackday.md](reviews/pre-trackday.md) is the ten-minute check behind it.
 
 **2026-10-31: the backdrop cache had never cached anything, and the reason was the
 framing.** The image was requested at the *view's* size, so the cache key depended on
@@ -69,12 +68,24 @@ its own reckoning, so the desktop and the phone framed the same ride differently
 only one could be checked against the ground
 ([ADR 0012](decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)).
 
-**Verified:** the framing, against the ground. `tdb map --satellite` over
-`road-bangalore-pocket` with the new `cover` sizing — 946x520 at zoom 17 — puts the
-line on the roads for the full 1.8 km.
-**Not verified:** the Android fetch itself. The phone has had no network all evening,
-so `Backdrop.fetch` has still never completed on the device, and nor has the cache
-write. The *Download track maps* button is the thing to watch.
+**Verified end to end on the Note 10**, once wi-fi came back. *Download track maps*
+reports `✓ 1 on this phone: Aruani` and writes
+`satellite-v9_12.87680_77.74268_z19_865x739.jpg` — the circuit is only ~160 x 190 m
+across, so it frames at zoom 19. Opening a session there draws the imagery with the
+track ribbon on the tarmac and the footer reading *(cached on this phone)*. That is
+the paddock case proved, not argued.
+**Still unverified:** `unproject` over imagery — tapping to place a line. Row 12.
+
+**2026-10-31: the trackday checklist is in the app.** Actions → *Trackday checklist*:
+24 instructions in five sections, from the night before to before you drive home,
+ticked as you go and saved against stable ids so rewording one does not wipe a rider's
+place. Instructions only — the reasoning stays in
+[reviews/pre-trackday.md](reviews/pre-trackday.md) and ADR 0008. A test holds every
+line to 37 characters so none of them wraps, and fails on "because" or "so that".
+
+Adding it found that **the Actions tab had never been scrollable.** Step 4 pushed its
+own status line off the bottom of a Note 10, so there was no way to tell whether the
+download had worked. It is a `ScrollView` now.
 
 **2026-10-31: the debrief has two tabs, and a lap has a page.** **Lap data** opens on
 four tiles (best lap, clean laps, top speed, distance ridden) and a table — lap, time,
@@ -172,9 +183,8 @@ practice by the phase 8 review above, which covers the same screens plus the new
 
 **On the phone, next time it is picked up:**
 
-0. **Actions → *Download track maps*, at home, on wi-fi, before Aruani.** It must say
-   `✓ 1 on this phone: Aruani`. The Android fetch has never once completed on the
-   device, so this is also the first proof that it works at all.
+0. **Actions → *Trackday checklist*.** 24 items, in order, ticks saved. Aruani's
+   imagery is already on the phone.
 1. **[reviews/pre-trackday.md](reviews/pre-trackday.md), before Aruani.** Ten minutes.
    Row 8 — whether the trajectory lands *on* the road in the satellite image — is the
    one that fails silently and matters most.

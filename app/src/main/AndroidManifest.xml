@@ -72,6 +72,12 @@
             android:exported="false"
             android:label="Lap" />
 
+        <!-- Opened from the Actions tab. -->
+        <activity
+            android:name=".ChecklistActivity"
+            android:exported="false"
+            android:label="Trackday checklist" />
+
         <service
             android:name=".CaptureService"
             android:exported="false"

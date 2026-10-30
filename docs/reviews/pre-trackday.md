@@ -9,18 +9,15 @@ park; the imagery cannot, because downloading it needs signal and Aruani has non
 cd ~/Projects/trackday-buddy && ./gradlew :app:assembleDebug :app:lintDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb shell dumpsys package com.trackdaybuddy.app | grep versionName
 ```
 
-## 0 — Download the track maps. **On wi-fi, before you leave.**
+## 0 — Already done
 
-Actions tab → **Download track maps**.
+**Actions → Download track maps** ran on 2026-10-30 at 23:49 and reported
+`✓ 1 on this phone: Aruani`. The image is on the phone and a session there draws it
+offline, footer reading *(cached on this phone)*. Nothing to do unless you reinstall
+over it.
 
-| | What to look for | Why it matters |
-|---|---|---|
-| 0 | it reports `✓ 1 on this phone: Aruani` | this is the only chance. Framed on the track rather than on the session, so one download covers every session of the day ([ADR 0012](../decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)) |
-
-**The Android fetch has never once completed on this phone.** The cache directory was
-created and stayed empty; the map reported `Unable to resolve host "api.mapbox.com"`
-because the device had no network all evening. If this button fails, tell me what it
-says — the failure text is written to be useful.
+**The day's instructions are in the app now**: Actions → **Trackday checklist**.
+This document is the reasoning behind it; that one is the list.
 
 ## 1 — Record two minutes outdoors, moving
 

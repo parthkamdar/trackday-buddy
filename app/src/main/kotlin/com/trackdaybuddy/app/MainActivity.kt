@@ -77,7 +77,14 @@ public class MainActivity : Activity() {
 
     // ── Tab containers ────────────────────────────────────────────────────────────────
 
-    private lateinit var actionsContainer: LinearLayout
+    /**
+     * Scrollable, which it was not until step 4 pushed it past the bottom of a Note 10.
+     *
+     * The tab is four steps and two buttons now, and a button a rider cannot reach is
+     * a feature that does not exist — the status line under *Download track maps* was
+     * off screen, so there was no way to tell whether it had worked.
+     */
+    private lateinit var actionsContainer: ScrollView
     private lateinit var logsContainer: ScrollView
     private lateinit var sessionsContainer: LinearLayout
     private lateinit var sessionsListView: LinearLayout
@@ -209,7 +216,7 @@ public class MainActivity : Activity() {
         root.addView(tabRow)
 
         // Tab content
-        actionsContainer = buildActionsTab()
+        actionsContainer = ScrollView(this).apply { addView(buildActionsTab()) }
         logsContainer = buildLogsTab()
         sessionsContainer = buildSessionsTab()
 
@@ -318,6 +325,21 @@ public class MainActivity : Activity() {
                 "signal; once this has run the map works there anyway. Do it on wi-fi.",
             mapsButtonView, mapsStatusView,
         ))
+
+        tab.addView(
+            button("Trackday checklist") {
+                startActivity(Intent(this, ChecklistActivity::class.java))
+            },
+        )
+        tab.addView(
+            TextView(this).apply {
+                text = "What to do at the track, in order. Tick as you go."
+                setTextColor(Color.GRAY)
+                setTypeface(Typeface.MONOSPACE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, 8)
+            },
+        )
 
         tab.addView(divider())
 
