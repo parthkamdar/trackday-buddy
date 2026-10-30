@@ -85,9 +85,13 @@ compiled in from the gitignored `.mapbox-token`, `INTERNET` added to the manifes
 this and nothing else. Every failure path leaves the map exactly as it was
 ([ADR 0011](decisions/0011-the-phone-draws-a-satellite-backdrop.md)).
 
-**Not verified on a phone:** the overlay registration. A projection error does not
-throw — it draws the line a confident few metres from where you rode. Row 8 of the
-pre-trackday check.
+**Verified:** the projection itself. Rendered over the real Mapbox image for
+`20261030-113701`, the trajectory follows the road for the full 2.9 km with no visible
+offset. The phone calls the same `WebMercator.toImagePixels`.
+**Not verified:** the phone's own part — scaling the image into the view rect, the
+28-pixel margin matching on both sides, and `unproject` turning a touch into ground
+position. A projection error does not throw; it draws the line a confident few metres
+from where you rode. Rows 8 and 12 of the pre-trackday check.
 
 **2026-10-30: reading a session on the phone had never once worked, and nothing said
 so.** `LogReader` used `InputStream.readNBytes` — Java 9, Android API 33 — on an API 31

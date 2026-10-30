@@ -31,13 +31,22 @@ session**.
 | | What to look for | Why it matters |
 |---|---|---|
 | 7 | **a satellite photograph appears behind your line** | never seen on a phone; needs signal the first time |
-| 8 | your line sits **on the road you were actually on**, not beside it | the one failure that does not throw. A few metres of offset means the Mercator registration is wrong |
+| 8 | your line sits **on the road you were actually on**, not beside it | the one failure that does not throw. See the note below — the projection itself is confirmed; what is not is how the phone scales the image into the view |
 | 9 | the footer credits Mapbox / OpenStreetMap / Maxar | `attribution=false` is only lawful because this is drawn |
 | 10 | turn flight mode on, kill the app, reopen the map | the cache. If the photo comes back offline, the paddock is covered |
 | 11 | the line is still readable against the photo | it is dimmed for this reason; say if it is not enough |
 
 **If row 8 fails, tell me before you ride.** A map that puts your line in the wrong
 place is worse than no map, because it looks authoritative.
+
+What has been checked, so you know what you are actually testing: the Web Mercator
+projection was rendered over the real Mapbox image for `20261030-113701` on the
+desktop, and the trajectory follows the road for the full 2.9 km with no visible
+offset — fast down the main straight, slowing into the office car park. The phone
+calls the same `WebMercator.toImagePixels`. **What that does not cover** is the
+phone's own part: scaling the image into the view rectangle, the 28-pixel margin
+matching on both sides, and `unproject` turning a touch back into ground position
+(unit-tested, never tapped). Those are rows 8 and 12.
 
 ## 3 — Place a start/finish
 
