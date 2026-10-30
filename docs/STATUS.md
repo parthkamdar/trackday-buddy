@@ -54,10 +54,16 @@ carrier phase, both **READY for TDCP**. The debrief opened on `0 of 0 laps clean
 because the only bundled track is Aruani, 16 km from his office route, and nothing on
 the screen distinguished "no track here" from "your capture failed".
 
-Fixed: every debrief now opens with **THIS SESSION RECORDED** — duration, fix count,
-dropouts — before any mention of laps, and a lapless session says whether it is the
-track's fault or the ride's, with what to do about it. 9 new tests, including a
-placeholder guard after `.format()` binding bit for the third time.
+Three fixes. Every debrief now opens with **THIS SESSION RECORDED** — duration, fix
+count, dropouts — before any mention of laps, and a lapless session says whether it is
+the track's fault or the ride's, with what to do about it. **The map no longer frames a
+distant track**: 15 km from Aruani produced a scene 11.8 km across, where the whole
+ride is a 140-pixel squiggle and the map reads as blank; past
+`MapScene.TRACK_TOO_FAR_M` the ride is drawn alone and a note says why. And **both
+screens now log their exceptions** rather than putting a message in a `TextView` that
+nobody can pull off the phone — ADR 0007's lesson applied to a screen instead of a
+capture. 13 new tests, including a placeholder guard after `.format()` binding bit for
+the third time.
 
 **Phase 8 is nearly done, and three screens have never been seen on a phone.** The
 debrief (Layers 1–3), the map, and placing a start/finish by touching the map all run

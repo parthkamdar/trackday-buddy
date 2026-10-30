@@ -63,6 +63,18 @@ public data class MapScene(
             "dots are fixes; the line between them is drawn, not measured"
 
         /**
+         * How far a track may sit from the ride before drawing both is useless.
+         *
+         * Bounding the track and the ride together is right when they are tens of
+         * metres apart — a gate in the infield is exactly what a rider opens the map
+         * to find. It is catastrophic when they are kilometres apart: a commute 15 km
+         * from the nearest circuit produced a scene 11.8 km across, where on a phone
+         * the whole ride is a 140-pixel squiggle beside a 70-pixel blob and the map
+         * reads as blank. Past this, the ride is drawn alone and a note says why.
+         */
+        public const val TRACK_TOO_FAR_M: Double = 3_000.0
+
+        /**
          * @param fixes in time order, as recorded.
          * @param frame the session frame. Everything is projected into it, including
          *   the track, so the two cannot be a lever arm apart.
@@ -74,7 +86,16 @@ public data class MapScene(
             paddingM: Double = 20.0,
         ): MapScene {
             val points = fixes.map { frame.toEnu(GeoPoint(it.latDeg, it.lonDeg)) }
-            val centreline = track?.centerline.orEmpty()
+
+            // A track kilometres from where the rider went is not context, it is a
+            // second subject — and framing both shrinks the one they came to look at
+            // until it is invisible. Drop it, and say so.
+            val rideCentre = centreOf(points)
+            val farAwayM = track?.let { distanceToRide(it, frame, rideCentre) }
+            val tooFar = farAwayM != null && farAwayM > TRACK_TOO_FAR_M
+            val drawnTrack = if (tooFar) null else track
+
+            val centreline = drawnTrack?.centerline.orEmpty()
                 .map { frame.toEnu(GeoPoint(it.latDeg, it.lonDeg)) }
 
             // The top speed in THIS session, never an absolute scale: a slow session
@@ -84,19 +105,25 @@ public data class MapScene(
                 ?: MIN_MEANINGFUL_TOP_SPEED_MPS
 
             val lines = buildList {
-                track?.startFinish?.let {
+                drawnTrack?.startFinish?.let {
                     add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = true))
                 }
-                track?.sectors.orEmpty().forEach {
+                drawnTrack?.sectors.orEmpty().forEach {
                     add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = false))
                 }
-                track?.unclassifiedLines.orEmpty().forEach {
+                drawnTrack?.unclassifiedLines.orEmpty().forEach {
                     add(MapLine(TrackMap.lineGeometry(it, frame), isStartFinish = false))
                 }
             }
 
             val notes = buildList {
                 add(SAMPLING_NOTE)
+                if (tooFar) {
+                    add(
+                        ("%s is %.0f km away, so only your own line is drawn")
+                            .format(track?.name ?: "the nearest track", farAwayM!! / 1000.0),
+                    )
+                }
                 if (centreline.size < 2) {
                     add("no centreline for this track, so only your own line is drawn")
                 } else {
@@ -129,10 +156,29 @@ public data class MapScene(
                 },
                 timingLines = lines,
                 topSpeedMps = top,
-                trackName = track?.name,
-                attribution = track?.attribution.orEmpty(),
+                trackName = drawnTrack?.name,
+                attribution = drawnTrack?.attribution.orEmpty(),
                 notes = notes,
             )
+        }
+
+        private fun centreOf(points: List<Vec3>): Vec3 =
+            if (points.isEmpty()) {
+                Vec3(0.0, 0.0, 0.0)
+            } else {
+                Vec3(points.sumOf { it.x } / points.size, points.sumOf { it.y } / points.size, 0.0)
+            }
+
+        /** Nearest part of the track to the middle of the ride, metres. */
+        private fun distanceToRide(
+            track: TrackDefinition,
+            frame: EnuFrame,
+            rideCentre: Vec3,
+        ): Double? {
+            val anchors = track.centerline.map { GeoPoint(it.latDeg, it.lonDeg) } +
+                listOfNotNull(track.startFinish).map { GeoPoint(it.centerLatDeg, it.centerLonDeg) }
+            if (anchors.isEmpty()) return null
+            return anchors.minOf { (frame.toEnu(it) - rideCentre).horizontalNorm }
         }
 
         /**

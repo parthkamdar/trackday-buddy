@@ -77,6 +77,68 @@ class MapSceneTest {
     }
 
     @Test
+    fun `a track kilometres from the ride is dropped, not framed alongside it`() {
+        // 2026-10-30: a commute 15 km from Aruani produced a scene 11.8 km across. On
+        // a phone that is the whole ride as a 140-pixel squiggle beside a 70-pixel
+        // blob, with empty black between them — the map read as blank, and Parth
+        // reported it as not drawing. It was drawing; it was drawing two subjects.
+        val faraway = trackWithCentreline().copy(
+            startFinish = startFinish().copy(centerLatDeg = originLat + 0.14),
+            centerline = trackWithCentreline().centerline.map {
+                it.copy(latDeg = it.latDeg + 0.14)
+            },
+        )
+        val scene = scene(track = faraway)
+
+        assertTrue(scene.centreline.isEmpty(), "the distant track was still drawn")
+        assertTrue(scene.timingLines.isEmpty(), "its gates were still drawn")
+        assertTrue(
+            scene.bounds.widthM < 1_000 && scene.bounds.heightM < 1_000,
+            "the scene is still framed on the track: " +
+                "${scene.bounds.widthM.toInt()} x ${scene.bounds.heightM.toInt()} m",
+        )
+    }
+
+    @Test
+    fun `dropping a distant track says which track and how far`() {
+        val faraway = trackWithCentreline().copy(
+            centerline = trackWithCentreline().centerline.map {
+                it.copy(latDeg = it.latDeg + 0.14)
+            },
+            startFinish = startFinish().copy(centerLatDeg = originLat + 0.14),
+        )
+        val notes = scene(track = faraway).notes
+
+        assertTrue(notes.any { it.contains("Aruani Grid") }, notes.toString())
+        assertTrue(notes.any { it.contains("km away") }, notes.toString())
+        assertTrue(notes.any { it.contains("only your own line") }, notes.toString())
+    }
+
+    @Test
+    fun `a track at the circuit is kept, however the ride wandered`() {
+        // The threshold must not fire on the ordinary case: a rider in the paddock, or
+        // one who rode out of the gate and back, is still at that track.
+        val scene = scene()
+
+        assertTrue(scene.centreline.isNotEmpty(), "the real track was dropped")
+        assertTrue(scene.notes.none { it.contains("km away") }, scene.notes.toString())
+    }
+
+    @Test
+    fun `a gate off the track is still kept, which is the case this must not break`() {
+        // Aruani's import carries a trap 24.7 m off the circuit. Dropping distant
+        // things must not drop that — finding it is why the map exists.
+        val stray = startFinish().copy(
+            name = "New trap (1)",
+            centerLatDeg = originLat + 0.0002,
+            centerLonDeg = originLon + 0.0002,
+        )
+        val scene = scene(track = trackWithCentreline().copy(unclassifiedLines = listOf(stray)))
+
+        assertTrue(scene.timingLines.any { it.geometry.name == "New trap (1)" })
+    }
+
+    @Test
     fun `an assumed track width is stated as an assumption`() {
         val notes = scene().notes
         assertTrue(

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
@@ -117,8 +118,12 @@ public class MapActivity : Activity() {
                 built
                     .onSuccess { show(it) }
                     .onFailure {
+                        // Same reasoning as DebriefActivity: a message on screen is
+                        // not evidence anyone can pull off the phone.
+                        Log.e(TAG, "map failed for ${file.name}", it)
                         caption.text = "Could not draw ${file.name}"
-                        notes.text = it.message ?: it::class.simpleName
+                        notes.text = "${it::class.simpleName}: ${it.message ?: "no message"}\n" +
+                            "Pull the detail with: adb logcat -s $TAG"
                         notes.setTextColor(FAILED)
                     }
             }
@@ -264,6 +269,8 @@ public class MapActivity : Activity() {
 
     public companion object {
         public const val EXTRA_SESSION_PATH: String = "session_path"
+
+        private const val TAG = "tdb.map"
 
         private const val PLACE = "Place start/finish"
         private const val BACKGROUND = 0xff111318.toInt()

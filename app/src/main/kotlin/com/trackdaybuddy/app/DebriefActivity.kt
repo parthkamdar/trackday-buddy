@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
@@ -64,10 +65,17 @@ public class DebriefActivity : Activity() {
         render(DebriefScreen.Loading(file.name))
         worker = thread(name = "debrief") {
             val screen = runCatching { buildScreen(file) }.getOrElse {
+                // Logged, not just shown. A message in a TextView cannot be pulled off
+                // the phone, and the one time this fired the stack trace was gone —
+                // the whole lesson of ADR 0007 applied to a screen instead of a
+                // capture: a failure that cannot be diagnosed is a failure that
+                // repeats.
+                Log.e(TAG, "debrief failed for ${file.name}", it)
                 DebriefScreen.Failed(
                     file.name,
-                    "That session could not be read: ${it.message ?: it::class.simpleName}",
-                    "If it was the session that was interrupted, the log may be truncated.",
+                    "That session could not be read.",
+                    "${it::class.simpleName}: ${it.message ?: "no message"}\n" +
+                        "Pull the detail with: adb logcat -s $TAG",
                 )
             }
             runOnUiThread { if (!isFinishing) render(screen) }
@@ -234,6 +242,8 @@ public class DebriefActivity : Activity() {
 
     public companion object {
         public const val EXTRA_SESSION_PATH: String = "session_path"
+
+        private const val TAG = "tdb.debrief"
 
         private const val PAD = 32
         private const val LABEL_WIDTH = 300
