@@ -130,6 +130,15 @@ validated; hold your own answers to the same rule.
 Short, plain words. Lists and tables over paragraphs. No essays — if an analysis runs
 long, it goes in a doc in this repo and the chat gets two or three lines pointing at it.
 
+**A `bash` code block is a thing Parth will run as written.** His client puts a Run
+button on them and he clicks it. So never put a placeholder, a `<path>`, or a line
+needing a hand-edit in one — give a command that works as typed, or do not give a
+command.
+
+**Report what happened, not what should have happened.** If tests failed, say so with
+the output. If a step was skipped, say that. If something is done and verified, say it
+plainly without hedging.
+
 ## Where product context lives
 
 **This repo holds engineering only** — principles, requirements the code is cited
