@@ -62,7 +62,7 @@ internal object Corners {
         // One wiring of the stages, shared with `tdb debrief` and with the phone. The
         // three used to assemble it separately, which is how they come to disagree
         // about the same session.
-        val result = DebriefPipeline.run(session, track) ?: return 1
+        val result = DebriefPipeline.run(session, track)
         if (result.frame == null) {
             System.err.println(
                 "${track.name} has no centreline, so the corners are unknown. " +

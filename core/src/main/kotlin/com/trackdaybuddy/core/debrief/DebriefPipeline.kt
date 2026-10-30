@@ -7,6 +7,7 @@ import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.SuppressionReason
 import com.trackdaybuddy.core.session.Session
+import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.track.AutoSectors
 import com.trackdaybuddy.core.track.SectorTimes
 import com.trackdaybuddy.core.track.SectorTiming
@@ -40,6 +41,16 @@ public object DebriefPipeline {
      */
     public data class Result(
         public val laps: LapSet,
+        /**
+         * What the ride contained, needing no laps at all.
+         *
+         * Always present, including when [laps] is empty. A session with no start/finish
+         * to time it against still happened, and the rider is entitled to know what was
+         * in it (ADR 0010).
+         */
+        public val digest: SessionDigest,
+        /** The same figures per lap, keyed by [com.trackdaybuddy.core.lap.Lap.index]. */
+        public val lapDigests: Map<Int, SessionDigest>,
         public val frame: TrackFrame?,
         public val segmentation: TrackSegmentation?,
         public val trace: TrackTrace?,
@@ -53,19 +64,37 @@ public object DebriefPipeline {
     /**
      * Run the whole thing.
      *
-     * @param track must carry a start/finish line; without one there are no laps and
-     *   there is nothing to debrief. [run] returns null in that case rather than
-     *   inventing a line, which is a rule the whole project turns on
-     *   (docs/00-principles.md P6).
+     * **Never returns null.** It used to, whenever the track carried no start/finish
+     * line, and that was the single decision that made a road ride look like a failed
+     * capture: no line meant no laps meant no pipeline meant an empty screen, for a
+     * session holding 700,000 good records. No line still means no laps — a line is
+     * never invented, which is a rule the whole project turns on (P6) — but a ride
+     * that happened is still described. What could not run is a null field and a
+     * sentence in [Result.limitations], and [Result.digest] is always there.
+     *
+     * @param track the matched track, or null when none is near. Both are ordinary
+     *   cases: the primary track-creation path is a rider arriving somewhere we have
+     *   never heard of (P6).
      */
-    public fun run(session: Session, track: TrackDefinition): Result? {
-        val startFinish = track.startFinish ?: return null
-
-        val laps = LapDetector.detect(session, startFinish)
+    public fun run(session: Session, track: TrackDefinition?): Result {
+        val startFinish = track?.startFinish
         val limitations = mutableListOf<String>()
 
-        val frame = TrackFrame.of(track, session.frame)
-        if (frame == null) {
+        val laps = if (startFinish != null) {
+            LapDetector.detect(session, startFinish)
+        } else {
+            limitations += if (track == null) {
+                "There is no track here, so nothing times this ride into laps. " +
+                    "Place a start/finish on the map to get lap times."
+            } else {
+                "${track.name} has no start/finish line, so it cannot time laps. " +
+                    "Place one on the map."
+            }
+            LapSet(emptyList(), emptyList(), 0.0, "no start/finish line")
+        }
+
+        val frame = track?.let { TrackFrame.of(it, session.frame) }
+        if (track != null && frame == null) {
             limitations += "This track has no centreline, so there is nothing to say " +
                 "about corners. Lap and sector times still work."
         }
@@ -83,7 +112,7 @@ public object DebriefPipeline {
             null
         }
 
-        if (laps.cleanLaps.isEmpty()) {
+        if (startFinish != null && laps.cleanLaps.isEmpty()) {
             limitations += if (laps.laps.isEmpty()) {
                 "No laps: ${laps.note.ifBlank { "the start/finish line was never crossed" }}."
             } else {
@@ -94,8 +123,16 @@ public object DebriefPipeline {
         val debrief = DebriefBuilder.build(laps, table, sectors)
         if (debrief.note.isNotBlank()) limitations += "${debrief.note}."
 
+        val fixes = session.usableFixes
+        val digest = SessionDigest.of(fixes, session)
+        val lapDigests = laps.laps.associate { lap ->
+            lap.index to SessionDigest.forSpan(fixes, lap.startTNanos, lap.endTNanos)
+        }
+
         return Result(
             laps = laps,
+            digest = digest,
+            lapDigests = lapDigests,
             frame = frame,
             segmentation = segmentation,
             trace = trace,

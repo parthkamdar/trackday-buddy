@@ -3,6 +3,7 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.core.debrief.Debrief
 import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
@@ -41,7 +42,7 @@ internal object DebriefReport {
         // One wiring of the stages, shared with `tdb corners` and with the phone's
         // DebriefActivity. The three used to assemble it separately, which is how they
         // come to disagree about the same session.
-        val result = DebriefPipeline.run(session, track) ?: return fail("nothing to debrief")
+        val result = DebriefPipeline.run(session, track)
         if (result.frame == null) {
             println("${track.name} has no centreline, so there are no corners to report on.")
             println("  Lap times still work. Add a centreline with: tdb import-osm")
@@ -49,6 +50,7 @@ internal object DebriefReport {
         val debrief = result.debrief
 
         print(render(debrief, track.name, file.name))
+        print(renderRide(result.digest))
         return 0
     }
 
@@ -111,6 +113,16 @@ internal object DebriefReport {
             }
         }
     }
+
+    /**
+     * The lap-free half of the debrief.
+     *
+     * Printed after the findings because at a circuit it is context, not the headline.
+     * It is the same [SessionDigest] `tdb ride` prints on its own for a road session,
+     * so the two cannot disagree about one ride.
+     */
+    fun renderRide(digest: SessionDigest): String =
+        "\n" + RideReport.render(digest, "").trimStart('\n')
 
     /** A metric as a rider would see it: the number, or the sentence saying why not. */
     private fun describe(metric: Metric, unit: String): String = when (metric) {

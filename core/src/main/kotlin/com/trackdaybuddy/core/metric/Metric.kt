@@ -39,6 +39,23 @@ public sealed interface Metric {
         public fun known(value: Double, uncertainty: Double): Metric =
             Known(value, uncertainty)
 
+        /**
+         * A value, unless its uncertainty has swallowed it.
+         *
+         * The honest constructor for anything differentiated from a noisy channel.
+         * [SuppressionReason.UNCERTAIN] carries the reasoning; the short version is
+         * that a rider skims the number and not the tolerance, so a figure we do not
+         * actually know must not be printed in the shape of one we do.
+         *
+         * @param detail what was being measured, for the sentence the rider reads.
+         */
+        public fun meaningful(value: Double, uncertainty: Double, detail: String = ""): Metric =
+            if (!value.isFinite() || !uncertainty.isFinite() || uncertainty >= kotlin.math.abs(value)) {
+                Suppressed(SuppressionReason.UNCERTAIN, detail)
+            } else {
+                Known(value, uncertainty)
+            }
+
         public fun suppressed(reason: SuppressionReason, detail: String = ""): Metric =
             Suppressed(reason, detail)
     }
@@ -67,6 +84,31 @@ public enum class SuppressionReason(public val riderFacing: String) {
      */
     NOT_VALIDATED("not checked against a reference at a track yet"),
     NOT_YET_IMPLEMENTED("not built yet"),
+
+    /**
+     * The ride does not contain enough of itself to answer this.
+     *
+     * Distinct from [POOR_SIGNAL_QUALITY], which says the fixes were bad, and from
+     * [INSUFFICIENT_LAPS], which says the ride was fine and there was not enough of
+     * it to compare. This one says the question cannot be put to these samples at
+     * all — two fixes cannot show a rate of change, and a bike that never moved has
+     * no average speed.
+     */
+    NOT_ENOUGH_DATA("not enough of the ride was recorded to work this out"),
+
+    /**
+     * Computed, and the error bar came out wider than the number.
+     *
+     * "0.23 g ±1.55" is not a measurement of anything. It is the receiver saying it
+     * does not know, written in a format that looks like it does — and a rider
+     * reading the page quickly sees 0.23 g. P4 says a value ships with its
+     * uncertainty; the corollary nobody had written down is that when the
+     * uncertainty swallows the value there is nothing left to ship.
+     *
+     * Hit first by the lateral-acceleration figure on a commute: at 1 Hz, a bearing
+     * accurate to a few degrees differentiates into a turn rate that is mostly noise.
+     */
+    UNCERTAIN("measured, but the error bar came out wider than the number"),
 }
 
 /** Folds a metric to a value, or to a fallback when suppressed. Keeps call sites honest. */

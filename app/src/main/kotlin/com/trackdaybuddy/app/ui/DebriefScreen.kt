@@ -6,6 +6,7 @@ import com.trackdaybuddy.core.metric.CornerSummary
 import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.session.Session
+import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.track.TrackMatch
 import java.util.Locale
 
@@ -74,6 +75,25 @@ public sealed interface DebriefScreen {
          * which is the most misleading thing this screen could show.
          */
         public val nothingToShow: String,
+        /**
+         * What the ride contained, whether or not it was laps.
+         *
+         * Distance, top speed, time moving, hardest braking. None of it needs a
+         * track, a start/finish line or a second lap to compare against, and all of
+         * it was unavailable on the phone until ADR 0010 — not because anyone decided
+         * a rider should not see it, but because a lap had become the unit of
+         * everything. It is above the lap card deliberately: on a road ride it is the
+         * whole screen, and on a track day it is the context the lap times sit in.
+         */
+        public val ride: List<Line>,
+        /**
+         * What must be read alongside [ride] for it not to mislead.
+         *
+         * Kept apart from [limitations], which is about what the *pipeline* could not
+         * do. These are about what the *receiver* saw, and they belong beside the
+         * figures they qualify rather than in a footer four screens down.
+         */
+        public val rideNotes: List<String>,
         /** Layer 2, label and value, in reading order. */
         public val card: List<Line>,
         public val laps: List<LapLine>,
@@ -105,12 +125,21 @@ public sealed interface DebriefScreen {
 
     public data class Line(public val label: String, public val value: String)
 
+    /**
+     * One lap, with its own absolute figures beside its time.
+     *
+     * [topSpeed] and [distance] are the lap's own, not the session's. A comparison
+     * between laps tells a rider whether they improved; an absolute tells them what
+     * they actually did, and is there from the first lap rather than the third.
+     */
     public data class LapLine(
         public val number: Int,
         public val time: String,
         public val isClean: Boolean,
         /** Why it is not clean, or why it is worth noticing. Empty for an ordinary lap. */
         public val note: String,
+        public val topSpeed: String = UNKNOWN,
+        public val distance: String = UNKNOWN,
     )
 
     /**
@@ -135,33 +164,70 @@ public sealed interface DebriefScreen {
         /** Shown in a metric's place while nothing has been validated. */
         public const val UNKNOWN: String = "—"
 
+        /**
+         * @param match the nearest track, or null when there is none. Null is an
+         *   ordinary case, not an error: a rider on a road, or at a venue nobody has
+         *   mapped, still rode and is still shown what they rode.
+         */
         public fun of(
             sessionName: String,
-            match: TrackMatch.Match,
+            match: TrackMatch.Match?,
             result: DebriefPipeline.Result,
             session: Session,
         ): Ready {
             val debrief = result.debrief
             return Ready(
                 sessionName = sessionName,
-                trackName = match.track.name,
-                trackWarning = match.warning,
+                trackName = match?.track?.name ?: "This ride",
+                trackWarning = match?.warning.orEmpty(),
                 capture = capture(session),
                 noTrackHere = noTrackHere(match, debrief.card.totalLaps),
                 things = debrief.findings.map { Thing(it.headline, it.detail) },
                 nothingToShow = if (debrief.findings.isEmpty()) nothingToShow(debrief) else "",
+                ride = ride(result.digest),
+                rideNotes = result.digest.notes,
                 card = card(debrief),
+                // The card decides which laps are clean and why; this reads that
+                // decision rather than making it again from the LapSet. Two places
+                // judging the same lap is two places that can disagree about it.
                 laps = debrief.card.laps.mapIndexed { position, lap ->
+                    val own = result.lapDigests[lap.index]
                     LapLine(
                         number = position + 1,
                         time = seconds(lap.seconds),
                         isClean = lap.isClean,
                         note = lap.reason,
+                        topSpeed = own?.let { kmh(it.topSpeedMps) } ?: UNKNOWN,
+                        distance = own?.let { metres(it.distanceM) } ?: UNKNOWN,
                     )
                 },
                 corners = corners(result.table),
                 limitations = result.limitations,
             )
+        }
+
+        /**
+         * What the ride contained.
+         *
+         * Every line here is an observation, not a coaching claim — the receiver's own
+         * channels restated, with the receiver's own accuracy as the uncertainty. That
+         * is why these show while the corner table stays suppressed
+         * ([com.trackdaybuddy.core.metric.MetricValidation.OBSERVATIONS], ADR 0010).
+         */
+        private fun ride(digest: SessionDigest): List<Line> = buildList {
+            add(Line("distance", metres(digest.distanceM)))
+            add(Line("top speed", kmh(digest.topSpeedMps)))
+            add(Line("moving", duration(digest.movingSeconds)))
+            add(Line("average", kmh(digest.meanMovingSpeedMps)))
+            add(Line("hardest brake", gForce(digest.hardestBrakingMps2)))
+            add(Line("hardest drive", gForce(digest.hardestAccelerationMps2)))
+            // Named for what it is. It is not lean angle and must never read as lean
+            // angle: a phone in a breast pocket cannot know the bike's attitude
+            // (docs/13-metrics-feasibility.md).
+            add(Line("hardest turn", gForce(digest.peakLateralMps2)))
+            digest.medianHorizontalAccuracyM?.let {
+                add(Line("GPS accuracy", "%.1f m typical".format(Locale.ROOT, it)))
+            }
         }
 
         /** Did it record, in the terms a rider cares about. */
@@ -200,8 +266,13 @@ public sealed interface DebriefScreen {
          * failure, it is a missing track — and we can say exactly what to do about it,
          * because placing a start/finish by hand is a thing this app does.
          */
-        private fun noTrackHere(match: TrackMatch.Match, laps: Int): String {
+        private fun noTrackHere(match: TrackMatch.Match?, laps: Int): String {
             if (laps > 0) return ""
+            if (match == null) {
+                return "We hold no track anywhere near here, so there is nothing to " +
+                    "time your laps against. Open the map and place a start/finish on " +
+                    "your own loop. Everything above was measured without one."
+            }
             return if (!match.isPlausible) {
                 // Parenthesised deliberately: `.format` binds tighter than `+`, so on
                 // a concatenation it formats only the last literal and the earlier
@@ -289,5 +360,52 @@ public sealed interface DebriefScreen {
 
         /** Lap times to hundredths, which is what the lap-time accuracy target supports. */
         private fun seconds(value: Double): String = "%.2f s".format(Locale.ROOT, value)
+
+        // ── rider units, applied here and nowhere earlier ─────────────────────────
+        // SI runs the whole way through :core; the conversion happens at this edge
+        // only (docs/11-engineering.md §6). A rider reads km/h and g, not m/s and m/s².
+
+        private fun kmh(metric: Metric): String = when (metric) {
+            is Metric.Known -> "%.0f km/h ±%.0f".format(
+                Locale.ROOT, metric.value * 3.6, metric.uncertainty * 3.6,
+            )
+            else -> UNKNOWN
+        }
+
+        /** Metres under a kilometre, kilometres above it. Nobody reads "11300 m". */
+        private fun metres(metric: Metric): String = when (metric) {
+            is Metric.Known ->
+                if (metric.value < 1_000.0) {
+                    "%.0f m ±%.0f".format(Locale.ROOT, metric.value, metric.uncertainty)
+                } else {
+                    "%.2f km ±%.2f".format(
+                        Locale.ROOT, metric.value / 1000.0, metric.uncertainty / 1000.0,
+                    )
+                }
+            else -> UNKNOWN
+        }
+
+        private fun duration(metric: Metric): String = when (metric) {
+            is Metric.Known -> "%dm %02ds".format(
+                Locale.ROOT, (metric.value / 60).toInt(), (metric.value % 60).toInt(),
+            )
+            else -> UNKNOWN
+        }
+
+        /**
+         * Acceleration in g.
+         *
+         * The unit a rider has a feel for. 1 g is about as hard as a sportbike stops
+         * on dry tarmac, so the number is readable as "most of the tyre" or "a
+         * fraction of it" without converting anything.
+         */
+        private fun gForce(metric: Metric): String = when (metric) {
+            is Metric.Known -> "%.2f g ±%.2f".format(
+                Locale.ROOT, metric.value / G, metric.uncertainty / G,
+            )
+            else -> UNKNOWN
+        }
+
+        private const val G = 9.80665
     }
 }

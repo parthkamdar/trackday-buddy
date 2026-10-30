@@ -98,18 +98,12 @@ public class DebriefActivity : Activity() {
                 "Check it recorded under open sky, and that the phone had a fix before you set off.",
             )
 
+        // A missing track is not a failure. It used to be — no track, or a track with
+        // no start/finish, short-circuited to an error screen, so two commutes holding
+        // 700,000 good records each read as if the capture had failed. Both are now
+        // ordinary: the pipeline describes the ride and says what it could not time.
         val match = TrackMatch.nearest(TrackStore(this).all(), first.geo)
-            ?: return DebriefScreen.Failed(
-                file.name,
-                "No track with a start/finish line is bundled with this build.",
-                "Create one on the desktop with tdb make-track, or import a circuit.",
-            )
-
-        val result = DebriefPipeline.run(session, match.track)
-            ?: return DebriefScreen.Failed(
-                file.name,
-                "${match.track.name} has no start/finish line, so it has no laps.",
-            )
+        val result = DebriefPipeline.run(session, match?.track)
 
         return DebriefScreen.of(file.name, match, result, session)
     }
@@ -155,33 +149,57 @@ public class DebriefActivity : Activity() {
             content.addView(body(screen.capture.detail, Color.GRAY, SMALL))
         }
 
+        // What the ride contained, before any mention of laps. On a road ride this is
+        // the whole screen; at a circuit it is the context the lap times sit in.
+        content.addView(heading("WHAT YOU RODE"))
+        for (line in screen.ride) content.addView(row(line.label, line.value))
+        for (note in screen.rideNotes) {
+            content.addView(body("·  $note", Color.GRAY, SMALL))
+        }
+
         if (screen.noTrackHere.isNotBlank()) {
             content.addView(heading("NO LAP TIMES, AND WHY"))
             content.addView(body(screen.noTrackHere, Color.rgb(255, 190, 90)))
         }
 
-        content.addView(heading("THREE THINGS"))
-        if (screen.things.isEmpty() && screen.nothingToShow.isNotBlank()) {
-            content.addView(body(screen.nothingToShow, Color.GRAY))
-        }
-        for ((i, thing) in screen.things.withIndex()) {
-            content.addView(body("${i + 1}.  ${thing.headline}", Color.WHITE, LARGE))
-            content.addView(body("      ${thing.detail}", Color.GRAY, SMALL))
+        if (screen.things.isNotEmpty() || screen.nothingToShow.isNotBlank()) {
+            content.addView(heading("THREE THINGS"))
+            if (screen.things.isEmpty()) {
+                content.addView(body(screen.nothingToShow, Color.GRAY))
+            }
+            for ((i, thing) in screen.things.withIndex()) {
+                content.addView(body("${i + 1}.  ${thing.headline}", Color.WHITE, LARGE))
+                content.addView(body("      ${thing.detail}", Color.GRAY, SMALL))
+            }
         }
 
-        content.addView(heading("SESSION"))
-        for (line in screen.card) content.addView(row(line.label, line.value))
+        if (screen.laps.isNotEmpty()) {
+            content.addView(heading("SESSION"))
+            for (line in screen.card) content.addView(row(line.label, line.value))
+        }
 
-        content.addView(heading("LAPS"))
-        for (lap in screen.laps) {
-            val note = if (lap.note.isBlank()) "" else "   ${lap.note}"
-            content.addView(
-                row(
-                    "%2d".format(lap.number),
-                    lap.time + note,
-                    if (lap.isClean) Color.WHITE else Color.rgb(255, 190, 90),
-                ),
-            )
+        if (screen.laps.isNotEmpty()) {
+            content.addView(heading("LAPS"))
+            for (lap in screen.laps) {
+                content.addView(
+                    row(
+                        "%2d".format(lap.number),
+                        lap.time,
+                        if (lap.isClean) Color.WHITE else Color.rgb(255, 190, 90),
+                    ),
+                )
+                // Each lap's own absolutes, under its time. A lap time says whether
+                // you improved; these say what you actually did, and they are there
+                // from lap one rather than lap three.
+                content.addView(
+                    body(
+                        "     top ${lap.topSpeed}   ${lap.distance}" +
+                            if (lap.note.isBlank()) "" else "   ${lap.note}",
+                        Color.GRAY,
+                        SMALL,
+                    ),
+                )
+            }
         }
 
         if (screen.corners.isNotEmpty()) {

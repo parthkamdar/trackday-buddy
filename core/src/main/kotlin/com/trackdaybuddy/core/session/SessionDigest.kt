@@ -1,0 +1,365 @@
+package com.trackdaybuddy.core.session
+
+import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.SuppressionReason
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * What a ride contained, without needing it to be laps.
+ *
+ * Everything else in this project is hung off a [com.trackdaybuddy.core.lap.LapSet]:
+ * `TrackTraceBuilder.build` takes laps, `CornerPhases.analyse` takes a lap, and the
+ * metric table is a table of corners seen repeatedly. That is correct for the metrics
+ * it was built for — left/right asymmetry and brake-point scatter are *spreads across
+ * repetitions*, and a single pass through a corner has no spread to measure.
+ *
+ * It was never correct for the rest. How far you rode, how fast you went and how hard
+ * you braked need one pass, not ten, and they were unavailable on the phone only
+ * because a lap had quietly become the unit of everything. Nobody decided that. This
+ * undoes it: a digest is computed from fixes alone, so it works on a commute, on an
+ * out lap, and on a session at a circuit nobody has mapped.
+ *
+ * **These are observations, not coaching claims**, and that distinction is what lets
+ * them ship while the metric table stays suppressed — see
+ * [com.trackdaybuddy.core.metric.MetricValidation.OBSERVATIONS] and ADR 0010. Each
+ * figure restates what the receiver reported, and carries the receiver's own stated
+ * accuracy as its uncertainty. A rider can check every one of them against something
+ * they already know, which is the whole point: a trackday comes round once a week and a
+ * commute comes round twice a day, so the frequent ride is the instrument the rare one
+ * is eventually validated with.
+ */
+public data class SessionDigest(
+    public val fixCount: Int,
+    /** First usable fix to last, including however long the bike stood still. */
+    public val wallSeconds: Double,
+    public val movingSeconds: Metric,
+    public val distanceM: Metric,
+    public val topSpeedMps: Metric,
+    public val meanMovingSpeedMps: Metric,
+    /** Hardest sustained slowing, as a positive number. */
+    public val hardestBrakingMps2: Metric,
+    public val hardestAccelerationMps2: Metric,
+    /**
+     * Hardest change of direction, speed times rate of turn.
+     *
+     * This is the rider's *path* curving, which GNSS sees directly. It is not lean
+     * angle and must never be presented as lean angle: a pocket-carried phone cannot
+     * know the motorcycle's attitude (docs/13-metrics-feasibility.md), and the same
+     * lateral acceleration is reached at very different lean angles on different bikes.
+     */
+    public val peakLateralMps2: Metric,
+    public val medianHorizontalAccuracyM: Double?,
+    public val medianSpeedAccuracyMps: Double?,
+    public val dropouts: Int,
+    /** What a rider must be told for these figures not to mislead. */
+    public val notes: List<String>,
+) {
+
+    public companion object {
+
+        /**
+         * Speed must beat this many standard deviations of the receiver's own speed
+         * accuracy before the bike counts as moving.
+         *
+         * The same rule, and the same reason, as [com.trackdaybuddy.core.lap.LapDetector]:
+         * a stationary bike whose position noise walks it about is the failure that
+         * produced RaceChrono's 32-second "best lap" over five metres of travel.
+         */
+        public const val MOVING_SIGMAS: Double = 3.0
+
+        /** Floor for the moving test when the receiver reports no speed accuracy. */
+        public const val MIN_MOVING_SPEED_MPS: Double = 0.5
+
+        /**
+         * Intervals longer than this are not differentiated.
+         *
+         * A 40-second gap either side of a dropout divided into a speed change is not a
+         * braking event, it is two unrelated moments subtracted. Rates are only taken
+         * across intervals short enough for the rate to mean something.
+         */
+        public const val MAX_RATE_INTERVAL_SECONDS: Double = 2.5
+
+        /**
+         * Below this, reported bearing is too noisy to differentiate into a turn rate.
+         *
+         * The receiver's bearing accuracy degrades sharply as speed falls — at walking
+         * pace the direction of travel is mostly noise, and dividing noise by a short
+         * interval manufactures a cornering figure out of nothing.
+         */
+        public const val MIN_BEARING_SPEED_MPS: Double = 5.0
+
+        /**
+         * Single-sample maxima run high, so the top speed is taken from a 3-sample
+         * median.
+         *
+         * The maximum of a noisy series is biased upward by construction — it selects
+         * for the sample whose error was most positive. One spurious fix should not be
+         * allowed to become the headline number of a session. A median of three
+         * removes an isolated spike and leaves a genuinely sustained speed intact.
+         */
+        public const val TOP_SPEED_WINDOW: Int = 3
+
+        public fun of(session: Session): SessionDigest = of(session.usableFixes, session)
+
+        /**
+         * A digest of the fixes between two timestamps — one lap out of a session.
+         *
+         * Inclusive of both ends. A lap's own absolute figures are as useful as the
+         * comparison between laps and are available far sooner: a rider who completes
+         * one lap of a circuit has a benchmark to shoot at, and under the old wiring
+         * they were shown nothing until they had three.
+         */
+        public fun forSpan(
+            fixes: List<FixSample>,
+            startTNanos: Long,
+            endTNanos: Long,
+        ): SessionDigest = of(fixes.filter { it.tNanos in startTNanos..endTNanos })
+
+        /**
+         * A digest of any run of fixes — a whole session, or one lap out of it.
+         *
+         * @param context the session the fixes came from, for the dropout count and
+         *   the rejected-fix note. Null when digesting a slice, where those counts
+         *   belong to the session and not to the slice.
+         */
+        public fun of(fixes: List<FixSample>, context: Session? = null): SessionDigest {
+            val notes = mutableListOf<String>()
+            if (fixes.size < 2) {
+                return empty(fixes.size, notes + "Fewer than two usable fixes, so there is nothing to measure.")
+            }
+
+            val wall = (fixes.last().tNanos - fixes.first().tNanos) / 1e9
+
+            var distance = 0.0
+            var distanceVariance = 0.0
+            var moving = 0.0
+            var movingDistance = 0.0
+            var hardestBraking = 0.0
+            var brakingSigma = 0.0
+            var hardestAcceleration = 0.0
+            var accelerationSigma = 0.0
+            var peakLateral = 0.0
+            var lateralSigma = 0.0
+            var rateIntervals = 0
+            var bearingIntervals = 0
+
+            for (i in 0 until fixes.size - 1) {
+                val a = fixes[i]
+                val b = fixes[i + 1]
+                val dt = (b.tNanos - a.tNanos) / 1e9
+
+                val segment = PathLength.between(a, b)
+                distance += segment
+                val su = PathLength.uncertaintyBetween(a, b)
+                distanceVariance += su * su
+
+                val mean = (a.speedMps + b.speedMps) / 2.0
+                if (dt > 0.0 && mean > movingThreshold(a, b)) {
+                    moving += dt
+                    movingDistance += segment
+                }
+
+                if (dt <= 0.0 || dt > MAX_RATE_INTERVAL_SECONDS) continue
+                rateIntervals++
+
+                val rate = (b.speedMps - a.speedMps) / dt
+                val rateSigma = speedSigma(a, b) / dt
+                if (rate < -hardestBraking) {
+                    hardestBraking = -rate
+                    brakingSigma = rateSigma
+                }
+                if (rate > hardestAcceleration) {
+                    hardestAcceleration = rate
+                    accelerationSigma = rateSigma
+                }
+
+                if (mean < MIN_BEARING_SPEED_MPS) continue
+                val turn = bearingChangeDeg(a, b) ?: continue
+                bearingIntervals++
+                val lateral = abs(Math.toRadians(turn) / dt) * mean
+                if (lateral > peakLateral) {
+                    peakLateral = lateral
+                    lateralSigma = lateralSigma(a, b, dt, mean)
+                }
+            }
+
+            if (moving <= 0.0) {
+                notes += "The bike never demonstrably moved: every fix was within the " +
+                    "receiver's own speed noise of a standstill."
+            }
+            if (rateIntervals == 0) {
+                notes += "No two fixes were close enough together in time to measure a " +
+                    "rate of change between them."
+            }
+            if (bearingIntervals == 0) {
+                notes += "Nothing was ridden fast enough for the reported direction of " +
+                    "travel to be worth differentiating, so there is no cornering figure."
+            }
+            context?.let {
+                val rejected = it.ingest.totalFixes - it.ingest.usableFixes
+                if (rejected > 0) {
+                    notes += "$rejected fixes were too poor to use and are not counted here."
+                }
+            }
+            notes += "Distance and speed come from the receiver's Doppler channel, not " +
+                "from differencing positions. Check them against something you know."
+
+            val topFix = topSpeedFix(fixes)
+
+            return SessionDigest(
+                fixCount = fixes.size,
+                wallSeconds = wall,
+                movingSeconds = if (moving > 0.0) {
+                    // The clock is the one thing here with no meaningful error. What is
+                    // uncertain is the threshold, not the duration, so the uncertainty
+                    // is one sampling interval either side of the moving/stopped edge.
+                    Metric.known(moving, wall / fixes.size)
+                } else {
+                    notEnough("the bike was never clearly moving")
+                },
+                distanceM = Metric.meaningful(
+                    distance, sqrt(distanceVariance), "how far you rode",
+                ),
+                topSpeedMps = topFix
+                    ?.let { Metric.meaningful(it.first, it.second, "your top speed") }
+                    ?: notEnough("no fix carried a usable speed"),
+                meanMovingSpeedMps = if (moving > 0.0) {
+                    Metric.meaningful(
+                        movingDistance / moving,
+                        sqrt(distanceVariance) / moving,
+                        "your average speed",
+                    )
+                } else {
+                    notEnough("the bike was never clearly moving")
+                },
+                hardestBrakingMps2 = if (hardestBraking > 0.0) {
+                    Metric.meaningful(hardestBraking, brakingSigma, "your hardest braking")
+                } else {
+                    notEnough("no slowing was measured")
+                },
+                hardestAccelerationMps2 = if (hardestAcceleration > 0.0) {
+                    Metric.meaningful(
+                        hardestAcceleration, accelerationSigma, "your hardest acceleration",
+                    )
+                } else {
+                    notEnough("no acceleration was measured")
+                },
+                peakLateralMps2 = if (peakLateral > 0.0) {
+                    Metric.meaningful(
+                        peakLateral, lateralSigma, "your hardest change of direction",
+                    )
+                } else {
+                    notEnough("nothing was ridden fast enough to measure a turn rate")
+                },
+                medianHorizontalAccuracyM = median(fixes.map { it.horizontalAccuracyM }),
+                medianSpeedAccuracyMps = median(
+                    fixes.map { it.speedAccuracyMps }.filter { it.isFinite() && it >= 0.0 },
+                ),
+                dropouts = context?.ingest?.gaps?.size ?: 0,
+                notes = notes,
+            )
+        }
+
+        private fun empty(fixCount: Int, notes: List<String>): SessionDigest {
+            val none = notEnough("fewer than two usable fixes")
+            return SessionDigest(
+                fixCount = fixCount,
+                wallSeconds = 0.0,
+                movingSeconds = none,
+                distanceM = none,
+                topSpeedMps = none,
+                meanMovingSpeedMps = none,
+                hardestBrakingMps2 = none,
+                hardestAccelerationMps2 = none,
+                peakLateralMps2 = none,
+                medianHorizontalAccuracyM = null,
+                medianSpeedAccuracyMps = null,
+                dropouts = 0,
+                notes = notes,
+            )
+        }
+
+        private fun notEnough(detail: String): Metric =
+            Metric.suppressed(SuppressionReason.NOT_ENOUGH_DATA, detail)
+
+        /** Three sigma of the receiver's own speed accuracy, or walking pace. */
+        private fun movingThreshold(a: FixSample, b: FixSample): Double {
+            val sa = a.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 }
+            val sb = b.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 }
+            val worst = listOfNotNull(sa, sb).maxOrNull() ?: return MIN_MOVING_SPEED_MPS
+            return maxOf(MOVING_SIGMAS * worst, MIN_MOVING_SPEED_MPS)
+        }
+
+        private fun speedSigma(a: FixSample, b: FixSample): Double {
+            val sa = a.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            val sb = b.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            return sqrt(sa * sa + sb * sb)
+        }
+
+        /** Signed change in direction of travel, degrees, wrapped to ±180. Null if unreported. */
+        private fun bearingChangeDeg(a: FixSample, b: FixSample): Double? {
+            if (a.bearingAccuracyDeg < 0.0 || b.bearingAccuracyDeg < 0.0) return null
+            if (!a.bearingDeg.isFinite() || !b.bearingDeg.isFinite()) return null
+            var d = b.bearingDeg - a.bearingDeg
+            while (d > 180.0) d -= 360.0
+            while (d < -180.0) d += 360.0
+            return d
+        }
+
+        /**
+         * Lateral acceleration is speed times turn rate, so its error has both terms:
+         * the bearings that set the turn rate and the speeds that scale it.
+         */
+        private fun lateralSigma(a: FixSample, b: FixSample, dt: Double, mean: Double): Double {
+            val turnSigma = Math.toRadians(
+                sqrt(
+                    a.bearingAccuracyDeg * a.bearingAccuracyDeg +
+                        b.bearingAccuracyDeg * b.bearingAccuracyDeg,
+                ),
+            ) / dt
+            val speedPart = speedSigma(a, b) / 2.0
+            val turn = abs(Math.toRadians(bearingChangeDeg(a, b) ?: 0.0) / dt)
+            return sqrt((mean * turnSigma) * (mean * turnSigma) + (turn * speedPart) * (turn * speedPart))
+        }
+
+        /**
+         * The highest speed that survived a median of [TOP_SPEED_WINDOW], with the
+         * speed accuracy the receiver reported at the fix it came from.
+         */
+        private fun topSpeedFix(fixes: List<FixSample>): Pair<Double, Double>? {
+            val speeds = fixes.map { it.speedMps }
+            if (speeds.none { it.isFinite() }) return null
+            if (fixes.size < TOP_SPEED_WINDOW) {
+                val best = fixes.filter { it.speedMps.isFinite() }.maxByOrNull { it.speedMps }
+                    ?: return null
+                return best.speedMps to sigmaOf(best)
+            }
+            var bestValue = Double.NEGATIVE_INFINITY
+            var bestIndex = 0
+            for (i in 1 until fixes.size - 1) {
+                val window = listOf(speeds[i - 1], speeds[i], speeds[i + 1]).sorted()
+                if (window[1] > bestValue) {
+                    bestValue = window[1]
+                    bestIndex = i
+                }
+            }
+            if (!bestValue.isFinite()) return null
+            return bestValue to sigmaOf(fixes[bestIndex])
+        }
+
+        private fun sigmaOf(fix: FixSample): Double =
+            fix.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+
+        private fun median(values: List<Double>): Double? {
+            if (values.isEmpty()) return null
+            val sorted = values.sorted()
+            val middle = sorted.size / 2
+            return if (sorted.size % 2 == 1) {
+                sorted[middle]
+            } else {
+                (sorted[middle - 1] + sorted[middle]) / 2.0
+            }
+        }
+    }
+}

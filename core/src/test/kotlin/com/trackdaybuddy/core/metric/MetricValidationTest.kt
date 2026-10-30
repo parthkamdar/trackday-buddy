@@ -30,8 +30,12 @@ class MetricValidationTest {
     }
 
     @Test
-    fun `every metric is suppressed until it is validated`() {
-        for (id in MetricId.entries) {
+    fun `every coaching metric is suppressed until it is validated`() {
+        // Observations are exempt by design and are covered by their own test below.
+        // Everything else is a claim about how the motorcycle was ridden, assembled
+        // from a segmentation and a comparison across laps, and only a second timing
+        // system at a circuit can tell whether it is right.
+        for (id in MetricId.entries - MetricValidation.OBSERVATIONS) {
             val gated = MetricValidation.gate(id, Metric.known(1.0, 0.1))
             assertTrue(
                 gated is Metric.Suppressed,
@@ -39,6 +43,60 @@ class MetricValidationTest {
             )
             assertEquals(SuppressionReason.NOT_VALIDATED, (gated as Metric.Suppressed).reason)
         }
+    }
+
+    @Test
+    fun `an observation passes the gate, because it claims nothing about riding`() {
+        // ADR 0010. These restate the receiver's own channels and carry the
+        // receiver's own accuracy, and the rider can check every one of them against
+        // an odometer. Withholding them would cost the project its only frequent
+        // instrument and buy no honesty at all.
+        for (id in MetricValidation.OBSERVATIONS) {
+            val gated = MetricValidation.gate(id, Metric.known(1.0, 0.1))
+            assertTrue(gated is Metric.Known, "${id.name} was withheld; observations ship")
+        }
+    }
+
+    @Test
+    fun `the observation list cannot quietly grow to cover a coaching metric`() {
+        // The exemption is narrow on purpose. Anything that compares laps, ranks
+        // corners or turns a number into advice belongs behind a track fixture, and
+        // the cheapest way to erode P4 would be to add one of them to OBSERVATIONS
+        // because it was inconvenient to suppress.
+        val coaching = setOf(
+            MetricId.LAP_TIME,
+            MetricId.SECTOR_TIME,
+            MetricId.MICRO_SECTOR_DELTA,
+            MetricId.THEORETICAL_BEST,
+            MetricId.LAP_TIME_CONSISTENCY,
+            MetricId.MIN_CORNER_SPEED,
+            MetricId.CORNER_SPEED_CONSISTENCY,
+            MetricId.EXIT_SPEED,
+            MetricId.TOP_SPEED,
+            MetricId.LEFT_RIGHT_ASYMMETRY,
+            MetricId.BRAKE_POINT,
+            MetricId.BRAKE_POINT_CONSISTENCY,
+            MetricId.BRAKE_DISTANCE,
+            MetricId.MEAN_DECELERATION,
+        )
+        val leaked = MetricValidation.OBSERVATIONS.intersect(coaching)
+        assertTrue(
+            leaked.isEmpty(),
+            "$leaked are claims about how the bike was ridden and need a track fixture, " +
+                "not an exemption",
+        )
+    }
+
+    @Test
+    fun `a value whose error bar swallowed it is not a value`() {
+        // "0.23 g ±1.55" is the receiver saying it does not know, written in the shape
+        // of a number that does. A rider skims the figure, not the tolerance.
+        val gone = Metric.meaningful(0.23, 1.55, "cornering")
+        assertTrue(gone is Metric.Suppressed, "a number smaller than its own error survived")
+        assertEquals(SuppressionReason.UNCERTAIN, (gone as Metric.Suppressed).reason)
+
+        val kept = Metric.meaningful(19.8, 0.3, "top speed")
+        assertTrue(kept is Metric.Known, "a well-measured value was thrown away")
     }
 
     @Test

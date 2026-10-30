@@ -5,6 +5,7 @@ import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.LineGeometry
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.session.FixSample
+import com.trackdaybuddy.core.session.PathLength
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.format.track.TrackLine
 import kotlin.math.abs
@@ -201,18 +202,15 @@ public object LapDetector {
      * Falls back to the chord when the two disagree badly, which is what a GNSS glitch
      * looks like — the same guard the crossing interpolation uses, for the same reason.
      */
-    private fun pathLength(a: FixSample, b: FixSample): Double {
-        val chord = (b.enu - a.enu).horizontalNorm
-        val dt = (b.tNanos - a.tNanos) / 1e9
-        if (dt <= 0.0) return chord
-        val integrated = (a.speedMps + b.speedMps) / 2.0 * dt
-        // Only when the speed channel is dead does position get a say. Measured on a
-        // simulated Aruani lap, summing chords is out by -1.3% with perfect positions
-        // and by **+31% at the 8 m noise the Note 10 actually reports**, because noise
-        // does not cancel when lengths are summed: a random walk is longer than the line
-        // through it. Integrating speed held 0.1% at every noise level tested.
-        return if (integrated.isFinite() && integrated > 0.0) integrated else chord
-    }
+    /**
+     * Metres between two fixes.
+     *
+     * Delegates to [PathLength], which is where the method and the measurements behind
+     * it live. It moved there when the session digest needed the same answer: lap
+     * debounce and "how far did you ride" measuring distance differently would be two
+     * parts of this app disagreeing about one ride.
+     */
+    private fun pathLength(a: FixSample, b: FixSample): Double = PathLength.between(a, b)
 
     /**
      * Where, as a fraction along a→b, the path crosses the gate. Null if it does not.

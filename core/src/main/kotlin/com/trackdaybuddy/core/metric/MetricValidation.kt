@@ -24,6 +24,18 @@ public enum class MetricId(public val riderFacing: String) {
     BRAKE_POINT_CONSISTENCY("brake-point consistency"),
     BRAKE_DISTANCE("braking distance"),
     MEAN_DECELERATION("mean deceleration"),
+
+    // Session-scale observations. Everything above describes how a corner was ridden
+    // and needs the same corner ridden repeatedly; everything below describes what a
+    // single pass contained and needs no laps at all. They are listed in
+    // [MetricValidation.OBSERVATIONS], which is where the difference is argued.
+    DISTANCE_RIDDEN("distance ridden"),
+    MOVING_TIME("time moving"),
+    SESSION_TOP_SPEED("top speed"),
+    MEAN_MOVING_SPEED("average speed while moving"),
+    PEAK_DECELERATION("hardest braking"),
+    PEAK_ACCELERATION("hardest acceleration"),
+    PEAK_LATERAL_ACCELERATION("hardest change of direction"),
 }
 
 /**
@@ -51,6 +63,42 @@ public object MetricValidation {
      */
     public val VALIDATED: Set<MetricId> = emptySet()
 
+    /**
+     * Figures that restate what the receiver reported, rather than claiming anything
+     * about how the motorcycle was ridden.
+     *
+     * These pass [gate] without a track fixture, and the reasoning matters because it
+     * is the one hole deliberately left in P4's wall.
+     *
+     * A gated metric is an *inference*: "you carry 4 km/h less through your lefts" is
+     * a claim about the rider, assembled from a segmentation, a corner model and a
+     * comparison across laps, and every one of those steps can be wrong in a way no
+     * amount of internal consistency reveals. Only a second timing system at a circuit
+     * can catch it, so it waits for one.
+     *
+     * An observation is not assembled. "You rode 23.4 km" is the receiver's own
+     * Doppler channel integrated over time, carrying the receiver's own stated
+     * accuracy as its uncertainty, and a rider can check it against an odometer on the
+     * way home. Holding it back buys no safety and costs the thing the project most
+     * needs: **the frequent ride is the instrument the rare one gets validated with**
+     * (ADR 0010). A trackday comes round once a week. A commute comes round twice a
+     * day. If the app refuses to show what it measured on the road, nobody can tell
+     * whether what it measures is right, and the suppressed table never drains.
+     *
+     * The line is therefore drawn at claims about technique, not at numbers in
+     * general. Nothing here is ranked, compared across laps, or turned into advice.
+     */
+    public val OBSERVATIONS: Set<MetricId> = setOf(
+        MetricId.DISTANCE_RIDDEN,
+        MetricId.MOVING_TIME,
+        MetricId.SESSION_TOP_SPEED,
+        MetricId.MEAN_MOVING_SPEED,
+        MetricId.PEAK_DECELERATION,
+        MetricId.PEAK_ACCELERATION,
+        MetricId.PEAK_LATERAL_ACCELERATION,
+    )
+
+    /** Checked against a reference at a track. Observations are not, and never claim to be. */
     public fun isValidated(id: MetricId): Boolean = id in VALIDATED
 
     /**
@@ -64,6 +112,7 @@ public object MetricValidation {
     public fun gate(id: MetricId, computed: Metric): Metric = when {
         computed is Metric.Suppressed -> computed
         isValidated(id) -> computed
+        id in OBSERVATIONS -> computed
         else -> Metric.Suppressed(
             SuppressionReason.NOT_VALIDATED,
             "${id.riderFacing} is computed but has never been checked against a " +

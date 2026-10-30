@@ -297,6 +297,8 @@ class DebriefScreenTest {
         match = TrackMatch.Match(track(), distanceKm),
         result = DebriefPipeline.Result(
             laps = LapSet(emptyList(), emptyList(), 0.0, ""),
+            digest = com.trackdaybuddy.core.session.SessionDigest.of(session(fixes, dropouts)),
+            lapDigests = emptyMap(),
             frame = null,
             segmentation = null,
             trace = null,

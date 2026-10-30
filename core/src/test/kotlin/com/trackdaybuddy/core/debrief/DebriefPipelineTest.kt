@@ -38,7 +38,7 @@ class DebriefPipelineTest {
 
     @Test
     fun `a full track gives every stage`() {
-        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!
+        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())
 
         assertNotNull(result.frame)
         assertNotNull(result.segmentation)
@@ -53,7 +53,7 @@ class DebriefPipelineTest {
         // A rider who has placed a start/finish but never had the track learned gets
         // lap times. Returning nothing, or a debrief that silently omits corners,
         // would both be worse.
-        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithoutCentreline())!!
+        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithoutCentreline())
 
         assertNull(result.frame)
         assertNull(result.trace)
@@ -65,11 +65,45 @@ class DebriefPipelineTest {
     }
 
     @Test
-    fun `a track with no start finish line is refused rather than guessed at`() {
-        // P6: inferring a start/finish produces plausible lap times measured from the
-        // wrong place, and nothing downstream could detect it.
+    fun `a track with no start finish line gets no laps, and still gets a ride`() {
+        // Two rules at once, and they used to be in conflict.
+        //
+        // P6: a start/finish is never inferred. Inventing one produces entirely
+        // plausible lap times measured from the wrong place, and nothing downstream
+        // could detect it. So there are no laps, and there is no guess.
+        //
+        // ADR 0010: the ride still happened. Returning null here is what made two
+        // commutes holding 700,000 good records each read on the phone as if the
+        // capture had failed.
         val noLine = trackWithCentreline().copy(startFinish = null)
-        assertNull(DebriefPipeline.run(circle(laps = 5.0), noLine))
+        val result = DebriefPipeline.run(circle(laps = 5.0), noLine)
+
+        assertTrue(result.laps.laps.isEmpty(), "a lap was invented without a line")
+        assertTrue(
+            result.limitations.any { it.contains("start/finish") },
+            "nothing told the rider why there are no laps: ${result.limitations}",
+        )
+        assertTrue(
+            result.digest.distanceM is com.trackdaybuddy.core.metric.Metric.Known,
+            "the ride was measured away along with the laps",
+        )
+    }
+
+    @Test
+    fun `no track at all is an ordinary ride, not an error`() {
+        // The primary track-creation path is a rider arriving somewhere nobody has
+        // mapped (P6), and every road ride is this case. It has to describe the ride.
+        val result = DebriefPipeline.run(circle(laps = 5.0), null)
+
+        assertTrue(result.laps.laps.isEmpty())
+        assertTrue(
+            result.digest.topSpeedMps is com.trackdaybuddy.core.metric.Metric.Known,
+            "a ride with no track was given no top speed",
+        )
+        assertTrue(
+            result.limitations.any { it.contains("no track here") },
+            "nothing says why there are no laps: ${result.limitations}",
+        )
     }
 
     @Test
@@ -77,7 +111,7 @@ class DebriefPipelineTest {
         val elsewhere = trackWithCentreline().copy(
             startFinish = startFinish().copy(centerLatDeg = 13.5, centerLonDeg = 80.2),
         )
-        val result = DebriefPipeline.run(circle(laps = 5.0), elsewhere)!!
+        val result = DebriefPipeline.run(circle(laps = 5.0), elsewhere)
 
         assertTrue(result.laps.laps.isEmpty())
         assertTrue(
@@ -91,7 +125,7 @@ class DebriefPipelineTest {
         // Every metric is currently suppressed, so every finding is withheld. The
         // pipeline has to pass that sentence on, or the phone shows a blank page that
         // looks like a session with nothing wrong in it.
-        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!
+        val result = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())
 
         assertTrue(result.debrief.findings.isEmpty(), "a finding escaped the validation gate")
         assertTrue(result.debrief.withheld.isNotEmpty(), "no findings were made at all")
@@ -106,7 +140,7 @@ class DebriefPipelineTest {
         // Not a degenerate case to be worked around: it is the answer. A rider who
         // rode six identical laps is told so, and inventing a finding to fill the page
         // is how a debrief becomes noise.
-        val result = DebriefPipeline.run(circle(laps = 5.0, driftMpsPerLap = 0.0), trackWithCentreline())!!
+        val result = DebriefPipeline.run(circle(laps = 5.0, driftMpsPerLap = 0.0), trackWithCentreline())
 
         assertTrue(result.debrief.findings.isEmpty())
         assertTrue(
@@ -118,7 +152,7 @@ class DebriefPipelineTest {
 
     @Test
     fun `the session card survives the wiring`() {
-        val card = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!.debrief.card
+        val card = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline()).debrief.card
 
         assertTrue(card.totalLaps >= 3, "only ${card.totalLaps} laps from a five-lap session")
         assertEquals(card.totalLaps, card.laps.size)
@@ -127,7 +161,7 @@ class DebriefPipelineTest {
 
     @Test
     fun `a clean session has nothing to apologise for except the validation gate`() {
-        val limitations = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!.limitations
+        val limitations = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline()).limitations
 
         assertFalse(
             limitations.any { it.contains("centreline") || it.contains("No laps") },
@@ -140,8 +174,8 @@ class DebriefPipelineTest {
         // The whole Result cannot be compared: TrackFrame is not a data class, so two
         // frames built from the same track are not equal. What has to be reproducible
         // is what a rider is shown.
-        val a = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!
-        val b = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())!!
+        val a = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())
+        val b = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())
 
         assertEquals(a.debrief, b.debrief)
         assertEquals(a.limitations, b.limitations)
