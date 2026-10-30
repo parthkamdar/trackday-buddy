@@ -91,24 +91,37 @@ internal class MapView(context: Context) : View(context) {
         val metresPerPx: Double,
     )
 
+    /**
+     * Where the backdrop sits in the view: scale, and the offset of its top-left.
+     *
+     * **One scale, not two.** The image is shaped by the ground it covers, not by this
+     * rectangle, so the two shapes rarely agree — and stretching the image to fill the
+     * view would stretch one axis more than the other. The geometry would follow it and
+     * still land on the right tarmac, so nothing would look broken; the scale bar would
+     * simply be wrong in one direction and right in the other, which is the sort of
+     * error that survives for months. Fitting it isotropically costs two black bands
+     * and keeps every distance on the picture true.
+     */
+    private fun backdropFit(over: Overlay, w: Int, h: Int): Triple<Double, Double, Double> {
+        val scale = minOf(w.toDouble() / over.view.widthPx, h.toDouble() / over.view.heightPx)
+        val left = MARGIN + (w - over.view.widthPx * scale) / 2.0
+        val top = MARGIN + (h - over.view.heightPx * scale) / 2.0
+        return Triple(scale, left, top)
+    }
+
     private fun projection(scene: MapScene, w: Int, h: Int): Projection {
         val over = overlay
         if (over != null) {
-            // The image was requested at the content size, so one image pixel is one
-            // view pixel unless the view has been resized since.
-            val scaleX = w.toDouble() / over.view.widthPx
-            val scaleY = h.toDouble() / over.view.heightPx
+            val (scale, left, top) = backdropFit(over, w, h)
             return Projection(
                 toPixels = { p ->
                     val (ix, iy) = over.view.project(over.frame.toGeo(p))
-                    (ix * scaleX + MARGIN).toFloat() to (iy * scaleY + MARGIN).toFloat()
+                    (ix * scale + left).toFloat() to (iy * scale + top).toFloat()
                 },
                 toGround = { x, y ->
-                    over.frame.toEnu(
-                        over.view.unproject((x - MARGIN) / scaleX, (y - MARGIN) / scaleY),
-                    )
+                    over.frame.toEnu(over.view.unproject((x - left) / scale, (y - top) / scale))
                 },
-                metresPerPx = over.view.metresPerPixel / scaleX,
+                metresPerPx = over.view.metresPerPixel / scale,
             )
         }
         return Projection(
@@ -218,24 +231,20 @@ internal class MapView(context: Context) : View(context) {
      */
     private fun drawBackdrop(canvas: Canvas, w: Int, h: Int) {
         val over = overlay ?: return
+        val (scale, left, top) = backdropFit(over, w, h)
+        val dst = RectF(
+            left.toFloat(),
+            top.toFloat(),
+            (left + over.view.widthPx * scale).toFloat(),
+            (top + over.view.heightPx * scale).toFloat(),
+        )
         canvas.drawBitmap(
             over.bitmap,
             Rect(0, 0, over.bitmap.width, over.bitmap.height),
-            RectF(
-                MARGIN.toFloat(),
-                MARGIN.toFloat(),
-                (MARGIN + w).toFloat(),
-                (MARGIN + h).toFloat(),
-            ),
+            dst,
             imagery,
         )
-        canvas.drawRect(
-            MARGIN.toFloat(),
-            MARGIN.toFloat(),
-            (MARGIN + w).toFloat(),
-            (MARGIN + h).toFloat(),
-            dim,
-        )
+        canvas.drawRect(dst, dim)
     }
 
     /**
@@ -311,7 +320,7 @@ internal class MapView(context: Context) : View(context) {
             canvas.drawLine(ax, ay, bx, by, gate)
 
             label.color = gate.color
-            canvas.drawText(line.label, bx + 8f, by - 6f, label)
+            drawLabel(canvas, line.label, bx, by)
         }
     }
 
@@ -344,7 +353,21 @@ internal class MapView(context: Context) : View(context) {
         fixDot.color = Color.argb(190, 255, 255, 255)
 
         label.color = PROPOSED
-        canvas.drawText("placing", bx + 8f, by - 6f, label)
+        drawLabel(canvas, "placing", bx, by)
+    }
+
+    /**
+     * A gate's name, kept on screen.
+     *
+     * It used to be drawn to the right of the line unconditionally, so a start/finish
+     * near the right edge — which at a circuit is wherever the main straight happens to
+     * point — had its name running off the picture. The rider then sees an unlabelled
+     * line, which is the one thing a timing line must never be.
+     */
+    private fun drawLabel(canvas: Canvas, text: String, x: Float, y: Float) {
+        val width = label.measureText(text)
+        val left = if (x + 8f + width > this.width - MARGIN) x - 8f - width else x + 8f
+        canvas.drawText(text, left.coerceAtLeast(MARGIN.toFloat()), y - 6f, label)
     }
 
     private fun drawScaleBar(canvas: Canvas, metresPerPx: Double) {

@@ -23,6 +23,7 @@ import android.widget.TextView
 import com.trackdaybuddy.app.ui.StepState
 import com.trackdaybuddy.app.ui.elapsedLabel
 import com.trackdaybuddy.core.lap.LapDetector
+import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.lap.MicroSectors
@@ -34,6 +35,7 @@ import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogReader
 import java.io.File
 import java.time.ZoneId
+import kotlin.concurrent.thread
 
 /**
  * Phase 0's throwaway capture screen.
@@ -55,6 +57,9 @@ public class MainActivity : Activity() {
     private lateinit var logView: TextView
 
     // ── Actions tab widgets ───────────────────────────────────────────────────────────
+    private lateinit var mapsButtonView: Button
+    private lateinit var mapsStatusView: TextView
+    private var mapsWorker: Thread? = null
 
     private lateinit var mountField: EditText
 
@@ -304,6 +309,18 @@ public class MainActivity : Activity() {
 
         tab.addView(divider())
 
+        // Step 4 — Download the imagery, at home, where there is signal.
+        mapsButtonView = button("Download track maps") { downloadTrackMaps() }
+        mapsStatusView = statusLabel()
+        tab.addView(buildStepLayout(
+            "4", "Before you leave the house",
+            "Downloads the satellite picture behind each track's map. A paddock has no " +
+                "signal; once this has run the map works there anyway. Do it on wi-fi.",
+            mapsButtonView, mapsStatusView,
+        ))
+
+        tab.addView(divider())
+
         // Footer pointing at Sessions tab — not a button.
         tab.addView(
             TextView(this).apply {
@@ -318,6 +335,56 @@ public class MainActivity : Activity() {
         return tab
     }
 
+
+    /**
+     * Fetch and cache the satellite imagery for every track this phone holds.
+     *
+     * This is the one thing that has to happen *before* a trackday rather than at one.
+     * The backdrop comes over the network, and the circuits this app is for have a bar
+     * of signal at best — so the picture is only ever going to be there if it was
+     * downloaded somewhere else. Framing it on the track rather than on a session is
+     * what makes that possible at all: the file does not depend on which session is
+     * being looked at, so one fetch here covers every session of the day
+     * ([com.trackdaybuddy.core.map.BackdropFrame]).
+     */
+    private fun showMapsState(state: StepState) {
+        renderStepState(mapsButtonView, mapsStatusView, "Download track maps", state)
+    }
+
+    private fun downloadTrackMaps() {
+        if (mapsWorker?.isAlive == true) return
+        if (!Backdrop.hasToken()) {
+            showMapsState(StepState.Failed("This build has no Mapbox token."))
+            return
+        }
+        val tracks = TrackStore(this).all()
+            .mapNotNull { track -> BackdropFrame.trackBounds(track)?.let { track to it } }
+        if (tracks.isEmpty()) {
+            showMapsState(StepState.Failed("No track on this phone has a shape to draw yet."))
+            return
+        }
+
+        showMapsState(StepState.Running("Downloading"))
+        mapsWorker = thread(name = "track-maps") {
+            val done = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for ((track, bounds) in tracks) {
+                Backdrop.fetch(this, bounds)
+                    .onSuccess { done += track.name }
+                    .onFailure { failed += "${track.name}: ${it.message}" }
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                showMapsState(
+                    if (failed.isEmpty()) {
+                        StepState.Done("${done.size} on this phone: ${done.joinToString(", ")}")
+                    } else {
+                        StepState.Failed(failed.joinToString("\n"))
+                    },
+                )
+            }
+        }
+    }
 
     /**
      * Creates a status label for a step. Initially hidden; shown when the step is done or failed.

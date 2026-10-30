@@ -63,18 +63,23 @@ internal object Backdrop {
     fun hasToken(): Boolean = BuildConfig.MAPBOX_TOKEN.isNotBlank()
 
     /**
-     * The image for [bounds] at [widthPx] x [heightPx], from disk if it is there.
+     * The image covering [bounds], from disk if it is there.
+     *
+     * **The size is derived from the ground, not from the view it will be drawn in.**
+     * That is what makes the cache useful: a request framed on a screen depends on the
+     * phone, the orientation and the height of the caption above the map, so no two
+     * looks ask for the same file. Framed on the ground, a track's imagery is one file
+     * that is still there in a paddock with no signal
+     * ([com.trackdaybuddy.core.map.BackdropFrame]).
      *
      * Blocking. Call it off the main thread.
      */
-    fun fetch(context: Context, bounds: GeoBounds, widthPx: Int, heightPx: Int): Result<Image> {
-        val w = widthPx.coerceIn(1, MAX_SIDE_PX)
-        val h = heightPx.coerceIn(1, MAX_SIDE_PX)
-        val view = MercatorView.fit(bounds, w, h)
+    fun fetch(context: Context, bounds: GeoBounds): Result<Image> {
+        val view = MercatorView.cover(bounds, MAX_SIDE_PX)
 
         val cached = cacheFile(context, view)
         if (cached.isFile && System.currentTimeMillis() - cached.lastModified() < MAX_AGE_MS) {
-            BitmapFactory.decodeFile(cached.path)?.let {
+            BitmapFactory.decodeFile(cached.path, decodeOptions())?.let {
                 return Result.success(Image(it, view, fromCache = true))
             }
             // A truncated file from an interrupted write decodes to null. Drop it
@@ -98,7 +103,7 @@ internal object Backdrop {
             val tmp = File(cached.parentFile, cached.name + ".part")
             tmp.writeBytes(bytes)
             if (!tmp.renameTo(cached)) tmp.delete()
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions())
                 ?: error("Mapbox returned ${bytes.size} bytes that are not an image")
             Image(bitmap, view, fromCache = false)
         }.onFailure {
@@ -108,16 +113,25 @@ internal object Backdrop {
     }
 
     /**
-     * Whether an image for this view is already on the device.
+     * Whether the image covering [bounds] is already on the device.
      *
-     * Lets the map say "no signal and nothing cached" rather than spending fifteen
+     * Lets a screen say "no signal and nothing cached" rather than spending fifteen
      * seconds in a connect timeout before saying the same thing.
      */
-    fun isCached(context: Context, bounds: GeoBounds, widthPx: Int, heightPx: Int): Boolean {
-        val view = MercatorView.fit(
-            bounds, widthPx.coerceIn(1, MAX_SIDE_PX), heightPx.coerceIn(1, MAX_SIDE_PX),
-        )
-        return cacheFile(context, view).isFile
+    fun isCached(context: Context, bounds: GeoBounds): Boolean =
+        cacheFile(context, MercatorView.cover(bounds, MAX_SIDE_PX)).isFile
+
+    /**
+     * RGB_565, which halves what a backdrop costs in memory.
+     *
+     * The image is an opaque JPEG, so there is no alpha channel to keep, and at
+     * 1280x1280 fetched at @2x the bitmap is 2560 px on a side — 26 MB in ARGB_8888
+     * and 13 MB here. The map holds one of these while a lap detail screen may hold
+     * another, and a satellite photograph loses nothing a rider can see at 16-bit
+     * colour.
+     */
+    private fun decodeOptions() = BitmapFactory.Options().apply {
+        inPreferredConfig = Bitmap.Config.RGB_565
     }
 
     /**

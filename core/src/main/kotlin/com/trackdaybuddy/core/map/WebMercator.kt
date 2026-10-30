@@ -108,6 +108,19 @@ public data class GeoBounds(
     public val centerLonDeg: Double get() = (minLonDeg + maxLonDeg) / 2.0
     public val center: GeoPoint get() = GeoPoint(centerLatDeg, centerLonDeg)
 
+    /** Whether [point] is inside the box. Used to decide whether an image still frames a ride. */
+    public fun contains(point: GeoPoint): Boolean =
+        point.latDeg in minLatDeg..maxLatDeg && point.lonDeg in minLonDeg..maxLonDeg
+
+    /** The same box grown by [fraction] of its own span on every side. */
+    public fun padded(fraction: Double): GeoBounds {
+        val padLat = (maxLatDeg - minLatDeg) * fraction
+        val padLon = (maxLonDeg - minLonDeg) * fraction
+        return GeoBounds(
+            minLatDeg - padLat, minLonDeg - padLon, maxLatDeg + padLat, maxLonDeg + padLon,
+        )
+    }
+
     public companion object {
         public fun of(points: List<GeoPoint>, padFraction: Double = 0.06): GeoBounds {
             require(points.isNotEmpty()) { "cannot bound an empty set of points" }

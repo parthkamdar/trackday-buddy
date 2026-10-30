@@ -2,7 +2,7 @@ package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.map.GeoBounds
-import com.trackdaybuddy.core.map.WebMercator
+import com.trackdaybuddy.core.map.MercatorView
 import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
@@ -34,39 +34,40 @@ internal object Satellite {
     private const val TOKEN_ENV = "MAPBOX_TOKEN"
     private const val TOKEN_FILE = ".mapbox-token"
 
-    data class Request(
-        val url: String,
-        val center: GeoPoint,
-        val zoom: Int,
-        val widthPx: Int,
-        val heightPx: Int,
-    )
+    data class Request(val url: String, val view: MercatorView) {
+        val center: GeoPoint get() = view.center
+        val zoom: Int get() = view.zoom
+        val widthPx: Int get() = view.widthPx
+        val heightPx: Int get() = view.heightPx
+    }
 
     data class Image(val request: Request, val dataUri: String, val bytes: Int)
 
     /**
-     * Builds the request for a view that contains [bounds].
+     * Builds the request for the image covering [bounds].
      *
      * Centre-and-zoom, not a bounding box. A bbox request is fitted to the image's aspect
      * ratio by the server, which may widen the area it returns — and the overlay would
      * then be drawn for the box we asked for rather than the one we got, so the
      * trajectory would sit beside the track instead of on it, with nothing to indicate
      * anything went wrong. Centre and zoom are exactly reproducible on our side.
+     *
+     * The size comes from [MercatorView.cover], which is the same function the phone
+     * calls. It used to be 1000x700 here and the view's own size there, so the two
+     * renderers framed the same ride differently and only one of them could be checked
+     * against the ground. One decision, in `:core`, for the same reason [MapScene] is.
      */
-    fun request(bounds: GeoBounds, widthPx: Int, heightPx: Int, token: String): Request {
-        val w = widthPx.coerceAtMost(MAX_SIDE_PX)
-        val h = heightPx.coerceAtMost(MAX_SIDE_PX)
-        val zoom = WebMercator.zoomToFit(bounds, w, h)
-        val c = bounds.center
+    fun request(bounds: GeoBounds, token: String): Request {
+        val view = MercatorView.cover(bounds, MAX_SIDE_PX)
         val url = buildString {
             append("https://api.mapbox.com/styles/v1/").append(STYLE).append("/static/")
-            append("%.6f,%.6f,%d".format(c.lonDeg, c.latDeg, zoom))
-            append("/").append(w).append("x").append(h).append("@2x")
+            append("%.6f,%.6f,%d".format(view.center.lonDeg, view.center.latDeg, view.zoom))
+            append("/").append(view.widthPx).append("x").append(view.heightPx).append("@2x")
             // attribution=false is only lawful when the credit appears elsewhere; the
             // renderer puts it in the footer of every map it draws.
             append("?attribution=false&logo=false&access_token=").append(token)
         }
-        return Request(url, c, zoom, w, h)
+        return Request(url, view)
     }
 
     /** Token from the environment, else a gitignored file, else null. Never from argv. */

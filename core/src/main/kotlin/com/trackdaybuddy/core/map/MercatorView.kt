@@ -70,5 +70,46 @@ public data class MercatorView(
                 widthPx = widthPx,
                 heightPx = heightPx,
             )
+
+        /**
+         * The smallest view that covers [bounds], at the largest zoom fitting in
+         * [maxSidePx].
+         *
+         * Unlike [fit], the image's shape comes from the subject rather than from
+         * whatever rectangle it is going to be drawn in, and that is the whole point.
+         * A view-shaped request makes the image depend on the phone, the orientation
+         * and the height of the caption above the map, so two looks at the same
+         * circuit ask for two different images and neither can be reused. A
+         * subject-shaped request is a pure function of the ground, so the imagery for
+         * a track is **one file, fetched once, and still there in a paddock with no
+         * signal** — which is the only condition under which a backdrop is worth
+         * having at all.
+         *
+         * The renderer is then responsible for fitting a differently-shaped image
+         * into its rectangle without distorting it.
+         */
+        public fun cover(bounds: GeoBounds, maxSidePx: Int): MercatorView {
+            val side = maxSidePx.coerceAtLeast(MIN_SIDE_PX)
+            val zoom = WebMercator.zoomToFit(bounds, side, side)
+            val world = WebMercator.worldPixels(zoom)
+            val wPx = kotlin.math.abs(
+                WebMercator.xFraction(bounds.maxLonDeg) - WebMercator.xFraction(bounds.minLonDeg),
+            ) * world
+            val hPx = kotlin.math.abs(
+                WebMercator.yFraction(bounds.minLatDeg) - WebMercator.yFraction(bounds.maxLatDeg),
+            ) * world
+            return MercatorView(
+                center = bounds.center,
+                zoom = zoom,
+                widthPx = ceilToInt(wPx).coerceIn(MIN_SIDE_PX, side),
+                heightPx = ceilToInt(hPx).coerceIn(MIN_SIDE_PX, side),
+            )
+        }
+
+        private fun ceilToInt(value: Double): Int =
+            if (value.isFinite()) kotlin.math.ceil(value).toInt() else MIN_SIDE_PX
+
+        /** Below this a static image is too small to be worth drawing, or to request. */
+        public const val MIN_SIDE_PX: Int = 64
     }
 }

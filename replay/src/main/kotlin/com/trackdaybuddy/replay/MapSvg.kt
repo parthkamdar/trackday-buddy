@@ -3,7 +3,7 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.geo.Vec3
-import com.trackdaybuddy.core.map.GeoBounds
+import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
@@ -96,8 +96,13 @@ internal object MapSvg {
             if (token == null) {
                 System.err.println(Satellite.missingTokenHelp())
             } else {
-                val bounds = GeoBounds.of(geoPoints + lineGeo)
-                val req = Satellite.request(bounds, 1000, 700, token)
+                // The same framing the phone uses: the track when the ride is a ride
+                // of it, so one download serves every session there, and the ride's own
+                // bounds otherwise (BackdropFrame).
+                val centrelineGeo = track?.centerline.orEmpty()
+                    .map { GeoPoint(it.latDeg, it.lonDeg) }
+                val bounds = BackdropFrame.of(geoPoints + lineGeo + centrelineGeo, track)
+                val req = Satellite.request(bounds, token)
                 Satellite.fetch(req)
                     .onSuccess { satellite = it }
                     .onFailure { System.err.println("satellite backdrop skipped: ${it.message}") }

@@ -11,11 +11,12 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Button
+import com.trackdaybuddy.app.ui.Backdrops
 import com.trackdaybuddy.app.ui.MapView
 import com.trackdaybuddy.app.ui.PlacementSummary
 import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
-import com.trackdaybuddy.core.map.GeoBounds
+import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
@@ -193,57 +194,29 @@ public class MapActivity : Activity() {
     // ── the satellite backdrop ────────────────────────────────────────────────────────
 
     /**
-     * Fetch the imagery for what is on screen, once the view knows how big it is.
+     * Fetch the imagery for what this map draws.
      *
-     * It has to wait for layout: the image is requested at the size it will be drawn
-     * at, so that one image pixel is one view pixel and the overlay cannot be
-     * resampled into a slight, invisible misregistration.
-     *
-     * Everything about this is best-effort. If it does not arrive, the map is the map
-     * it was before, and the footnote says why rather than leaving the rider to guess
-     * whether they are looking at a failure.
+     * It no longer waits for layout. The image used to be requested at the view's own
+     * size so that one image pixel was one view pixel — which was exact, and made the
+     * cached file depend on the phone's screen. At a circuit with no signal that is the
+     * same as having no cache at all, which is the only place the cache was ever for.
+     * The framing is now taken from the ground ([BackdropFrame]) and the renderer fits
+     * it, so the file for a track is the same file every time.
      */
     private fun requestBackdrop(drawn: Drawn) {
-        if (!Backdrop.hasToken()) {
-            appendNote("No satellite backdrop: this build has no Mapbox token.")
-            return
-        }
-        val fixes = drawn.session.usableFixes
-        if (fixes.isEmpty()) return
-
-        mapView.post {
-            val w = mapView.width - 2 * MAP_MARGIN
-            val h = mapView.height - 2 * MAP_MARGIN
-            if (w <= 0 || h <= 0) return@post
-
-            // Bound exactly what the scene draws, so the imagery frames the same
-            // thing the geometry does. A track dropped for being too far away
-            // (MapScene.TRACK_TOO_FAR_M) is absent from both.
-            val frame = drawn.session.frame
-            val geo = drawn.scene.trajectory.map { frame.toGeo(it.enu) } +
-                drawn.scene.centreline.map { frame.toGeo(it) }
-            if (geo.isEmpty()) return@post
-            val bounds = GeoBounds.of(geo)
-
-            backdropWorker = thread(name = "backdrop") {
-                val result = Backdrop.fetch(this, bounds, w, h)
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    result
-                        .onSuccess {
-                            mapView.overlay = MapView.Overlay(it.bitmap, it.view, frame)
-                            appendNote(
-                                "satellite © Mapbox © OpenStreetMap © Maxar" +
-                                    if (it.fromCache) " (cached on this phone)" else "",
-                            )
-                        }
-                        .onFailure { why ->
-                            Log.w(TAG, "no backdrop: ${why.message}")
-                            appendNote("No satellite backdrop: ${why.message}")
-                        }
-                }
-            }
-        }
+        val frame = drawn.session.frame
+        // Bound exactly what the scene draws: a track dropped for being too far away
+        // (MapScene.TRACK_TOO_FAR_M) is absent from the picture and from the imagery.
+        val geo = drawn.scene.trajectory.map { frame.toGeo(it.enu) } +
+            drawn.scene.centreline.map { frame.toGeo(it) }
+        backdropWorker = Backdrops.bind(
+            activity = this,
+            mapView = mapView,
+            ride = geo,
+            track = if (drawn.scene.centreline.isEmpty()) null else drawn.track,
+            frame = frame,
+            note = ::appendNote,
+        )
     }
 
     /** Adds a footnote without losing the ones the scene insisted on. */
@@ -346,9 +319,6 @@ public class MapActivity : Activity() {
         private const val TAG = "tdb.map"
 
         private const val PLACE = "Place start/finish"
-
-        /** Must match MapView's own margin, or the imagery lands off by that much. */
-        private const val MAP_MARGIN = 28
         private const val BACKGROUND = 0xff111318.toInt()
         private val FAILED = Color.rgb(255, 120, 120)
         private val WARNING = Color.rgb(255, 190, 90)
