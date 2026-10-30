@@ -11,6 +11,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!--
+        For the satellite backdrop behind the map, and for nothing else.
+
+        Capture never touches the network and never will: a session is written to local
+        storage and stays there (docs/00-principles.md derived rule 4 — no cloud, no
+        accounts). Recording works in a paddock in flight mode, and so does every number
+        in the debrief. Only the picture behind the map is fetched, it is cached to disk
+        the first time, and ADR 0006 requires that the map still works without it.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Android 12 (API 31) refuses sensor sampling above 200 Hz without this, and
          throws SecurityException rather than degrading. It is a normal permission:
          granted at install, no runtime request. Needed on any phone whose IMU can

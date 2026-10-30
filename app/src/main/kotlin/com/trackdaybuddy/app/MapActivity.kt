@@ -14,6 +14,8 @@ import android.widget.Button
 import com.trackdaybuddy.app.ui.MapView
 import com.trackdaybuddy.app.ui.PlacementSummary
 import com.trackdaybuddy.core.geo.EnuFrame
+import com.trackdaybuddy.core.geo.GeoPoint
+import com.trackdaybuddy.core.map.GeoBounds
 import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
@@ -38,8 +40,10 @@ import kotlin.concurrent.thread
  * can catch it.
  *
  * What it draws is a [MapScene] built in `:core`, the same one `tdb map` renders to
- * SVG. No tiles and no network: ADR 0006 permits a satellite backdrop later and
- * requires that no value a rider is shown depends on one.
+ * SVG. A satellite backdrop is fetched behind it when one can be had, and cached, so
+ * the second look needs no signal. ADR 0006's rule holds structurally: the scene, the
+ * timing lines and the placement all come from the log, the backdrop arrives
+ * afterwards and only ever changes the picture, and the map is complete without it.
  */
 public class MapActivity : Activity() {
 
@@ -49,6 +53,10 @@ public class MapActivity : Activity() {
     private lateinit var placeButton: Button
     private lateinit var saveButton: Button
     private var worker: Thread? = null
+    private var backdropWorker: Thread? = null
+
+    /** The footnotes the scene requires, kept so placement text can be put back. */
+    private var baseNotes: String = ""
 
     /** Kept so a tap can be turned into a placement without re-reading the log. */
     private var session: Session? = null
@@ -133,6 +141,7 @@ public class MapActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         worker?.interrupt()
+        backdropWorker?.interrupt()
     }
 
     private class Drawn(
@@ -173,10 +182,74 @@ public class MapActivity : Activity() {
         session = drawn.session
         matchedTrack = drawn.track
         caption.text = drawn.caption
-        notes.text = buildString {
+        baseNotes = buildString {
             append(drawn.scene.notes.joinToString("\n"))
             if (drawn.scene.attribution.isNotBlank()) append("\n${drawn.scene.attribution}")
         }
+        notes.text = baseNotes
+        requestBackdrop(drawn)
+    }
+
+    // ── the satellite backdrop ────────────────────────────────────────────────────────
+
+    /**
+     * Fetch the imagery for what is on screen, once the view knows how big it is.
+     *
+     * It has to wait for layout: the image is requested at the size it will be drawn
+     * at, so that one image pixel is one view pixel and the overlay cannot be
+     * resampled into a slight, invisible misregistration.
+     *
+     * Everything about this is best-effort. If it does not arrive, the map is the map
+     * it was before, and the footnote says why rather than leaving the rider to guess
+     * whether they are looking at a failure.
+     */
+    private fun requestBackdrop(drawn: Drawn) {
+        if (!Backdrop.hasToken()) {
+            appendNote("No satellite backdrop: this build has no Mapbox token.")
+            return
+        }
+        val fixes = drawn.session.usableFixes
+        if (fixes.isEmpty()) return
+
+        mapView.post {
+            val w = mapView.width - 2 * MAP_MARGIN
+            val h = mapView.height - 2 * MAP_MARGIN
+            if (w <= 0 || h <= 0) return@post
+
+            // Bound exactly what the scene draws, so the imagery frames the same
+            // thing the geometry does. A track dropped for being too far away
+            // (MapScene.TRACK_TOO_FAR_M) is absent from both.
+            val frame = drawn.session.frame
+            val geo = drawn.scene.trajectory.map { frame.toGeo(it.enu) } +
+                drawn.scene.centreline.map { frame.toGeo(it) }
+            if (geo.isEmpty()) return@post
+            val bounds = GeoBounds.of(geo)
+
+            backdropWorker = thread(name = "backdrop") {
+                val result = Backdrop.fetch(this, bounds, w, h)
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    result
+                        .onSuccess {
+                            mapView.overlay = MapView.Overlay(it.bitmap, it.view, frame)
+                            appendNote(
+                                "satellite © Mapbox © OpenStreetMap © Maxar" +
+                                    if (it.fromCache) " (cached on this phone)" else "",
+                            )
+                        }
+                        .onFailure { why ->
+                            Log.w(TAG, "no backdrop: ${why.message}")
+                            appendNote("No satellite backdrop: ${why.message}")
+                        }
+                }
+            }
+        }
+    }
+
+    /** Adds a footnote without losing the ones the scene insisted on. */
+    private fun appendNote(line: String) {
+        baseNotes = if (baseNotes.isBlank()) line else "$baseNotes\n$line"
+        if (!placing) notes.text = baseNotes
     }
 
 
@@ -189,7 +262,7 @@ public class MapActivity : Activity() {
             pending = null
             mapView.proposed = null
             saveButton.isEnabled = false
-            notes.text = mapView.scene?.notes?.joinToString("\n").orEmpty()
+            notes.text = baseNotes
             notes.setTextColor(Color.GRAY)
         } else {
             notes.text = "Touch the map where the line goes. We will face it and size it for you."
@@ -273,6 +346,9 @@ public class MapActivity : Activity() {
         private const val TAG = "tdb.map"
 
         private const val PLACE = "Place start/finish"
+
+        /** Must match MapView's own margin, or the imagery lands off by that much. */
+        private const val MAP_MARGIN = 28
         private const val BACKGROUND = 0xff111318.toInt()
         private val FAILED = Color.rgb(255, 120, 120)
         private val WARNING = Color.rgb(255, 190, 90)

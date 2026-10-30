@@ -18,6 +18,23 @@ val gitStamp: String = providers.exec {
     commandLine("git", "describe", "--always", "--dirty", "--abbrev=7")
 }.standardOutput.asText.map { it.trim() }.orElse("nogit").get()
 
+/**
+ * The Mapbox token, for the satellite backdrop behind the map.
+ *
+ * Never committed and never passed on a command line. It comes from `MAPBOX_TOKEN` in
+ * the environment or from the gitignored `.mapbox-token` at the repository root — the
+ * same two places `tdb map --satellite` looks, so there is one token to manage.
+ *
+ * An empty string is a supported build. ADR 0006 requires that no value a rider is
+ * shown depends on a tile, so a build with no token draws the width ribbon and
+ * everything still works; the backdrop is the part that is missing, and the map says so.
+ */
+val mapboxToken: String = (
+    System.getenv("MAPBOX_TOKEN")
+        ?: rootProject.file(".mapbox-token").takeIf { it.isFile }?.readText()
+        ?: ""
+    ).trim()
+
 android {
     namespace = "com.trackdaybuddy.app"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -28,6 +45,9 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0-phase0+$gitStamp"
+
+        // Quoted, because buildConfigField writes the literal into generated Java.
+        buildConfigField("String", "MAPBOX_TOKEN", "\"$mapboxToken\"")
     }
 
     lint {
@@ -67,6 +87,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+if (mapboxToken.isEmpty()) {
+    logger.lifecycle(
+        "No Mapbox token: the map will draw without a satellite backdrop. " +
+            "Put one in .mapbox-token or MAPBOX_TOKEN to enable it.",
+    )
 }
 
 dependencies {

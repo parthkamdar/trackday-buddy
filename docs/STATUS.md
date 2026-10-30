@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-10-30 · Machine: ubuntu · Branch: main · 412 tests green
+Updated: 2026-10-30 · Machine: ubuntu · Branch: main · 442 tests green
 
 **This file is where the work is right now, and nothing else.** History is in
 `git log`. Measurements are in [16-what-we-measured.md](16-what-we-measured.md).
@@ -47,6 +47,48 @@ problem being re-done.
 
 ## Now
 
+**→ Aruani tomorrow morning. [reviews/pre-trackday.md](reviews/pre-trackday.md) is the
+ten minutes to spend first.** Two things shipped today that have never been seen on a
+phone, and one of them fails silently if it is wrong.
+
+**2026-10-30: a lap had become the unit of everything, and it was never supposed to
+be.** Distance, top speed, time moving and peak braking need one pass through a
+corner, not ten — but `TrackTraceBuilder.build` takes laps, `CornerPhases.analyse`
+takes a lap, and `DebriefPipeline.run` returned **null** when a track had no
+start/finish line. So a commute holding 700,000 good records showed a rider nothing.
+Nobody decided that; it fell out of building the track case first.
+
+Now: the pipeline never returns null and takes a nullable track, `SessionDigest`
+computes from fixes alone, and `SessionDigest.forSpan` gives each lap its own
+absolutes so one lap is a benchmark instead of three. **Observations ship while
+coaching metrics stay suppressed** — the line is drawn at claims about technique, not
+at numbers, and a test fails if a coaching metric is ever added to the exemption
+([ADR 0010](decisions/0010-the-road-ride-is-the-instrument.md)). `Metric.meaningful`
+suppresses anything whose error bar came out wider than its value: "0.23 g ±1.55" is
+the receiver saying it does not know, written in the shape of a number that does. New
+command: **`tdb ride <session>`**, which asks for a log and nothing else.
+
+The reason this is an ADR and not a commit: a trackday comes round once a week and a
+commute twice a day, so **the frequent ride is the instrument the rare one gets
+validated with** — and a pipeline that shows nothing without a track cannot be checked
+on the road.
+
+**2026-10-30: the phone finally draws the backdrop ADR 0006 chose.** `tdb map
+--satellite` has had it since the day before `MapView` existed; `MapView` got only the
+degraded fallback, and its
+own KDoc said "No tiles, no backdrop, no network" as though that were the design. With
+imagery the geometry projects through Web Mercator (`MercatorView` in `:core`, with
+its inverse, because the rider *touches* the map to place a line) — at 13° north the
+scale factor is 1.027, so ENU metres drawn straight onto a tile would stretch a 1 km
+track by 27 m, growing outward from the centre. Cached to disk on first fetch, token
+compiled in from the gitignored `.mapbox-token`, `INTERNET` added to the manifest for
+this and nothing else. Every failure path leaves the map exactly as it was
+([ADR 0011](decisions/0011-the-phone-draws-a-satellite-backdrop.md)).
+
+**Not verified on a phone:** the overlay registration. A projection error does not
+throw — it draws the line a confident few metres from where you rode. Row 8 of the
+pre-trackday check.
+
 **2026-10-30: reading a session on the phone had never once worked, and nothing said
 so.** `LogReader` used `InputStream.readNBytes` — Java 9, Android API 33 — on an API 31
 device, since the first commit of the project. `MainActivity` caught the
@@ -59,25 +101,15 @@ Android lint never looked at those two modules — it reports them as external
 dependencies and skips them — which is why the guard that caught the last two
 API-level crashes was blind to this one.
 
-**2026-10-30: two commutes recorded perfectly and the app said they had not.** Parth
-reported the capture as broken. It was not — `20261030-102245` holds 706,190 records
-and 416 fixes, `20261030-113701` holds 581,490 and 419, both dual-band with valid
-carrier phase, both **READY for TDCP**. The debrief opened on `0 of 0 laps clean`
-because the only bundled track is Aruani, 16 km from his office route, and nothing on
-the screen distinguished "no track here" from "your capture failed".
+**2026-10-30: two commutes recorded perfectly and the app said they had not.**
+`20261030-102245` holds 706,190 records and 416 fixes, `20261030-113701` holds 581,490
+and 419, both dual-band with valid carrier phase, both **READY for TDCP**. Every
+debrief now opens with **THIS SESSION RECORDED** before any mention of laps; the map no
+longer frames a track 15 km away (`MapScene.TRACK_TOO_FAR_M`); both screens log their
+exceptions rather than putting them in a `TextView` nobody can pull off the phone. The
+deeper cause is the entry above.
 
-Three fixes. Every debrief now opens with **THIS SESSION RECORDED** — duration, fix
-count, dropouts — before any mention of laps, and a lapless session says whether it is
-the track's fault or the ride's, with what to do about it. **The map no longer frames a
-distant track**: 15 km from Aruani produced a scene 11.8 km across, where the whole
-ride is a 140-pixel squiggle and the map reads as blank; past
-`MapScene.TRACK_TOO_FAR_M` the ride is drawn alone and a note says why. And **both
-screens now log their exceptions** rather than putting a message in a `TextView` that
-nobody can pull off the phone — ADR 0007's lesson applied to a screen instead of a
-capture. 13 new tests, including a placeholder guard after `.format()` binding bit for
-the third time.
-
-**Phase 8 is nearly done, and three screens have never been seen on a phone.** The
+**Phase 8 is nearly done, and the screens have never been seen on a phone.** The
 debrief (Layers 1–3), the map, and placing a start/finish by touching the map all run
 on the Note 10 in principle. 412 tests say the arithmetic is right; not one says a
 thumb can hit the buttons or that any of it reads in sunlight.
@@ -105,6 +137,9 @@ practice by the phase 8 review above, which covers the same screens plus the new
 
 **On the phone, next time it is picked up:**
 
+0. **[reviews/pre-trackday.md](reviews/pre-trackday.md), before Aruani.** Ten minutes.
+   Row 8 — whether the trajectory lands *on* the road in the satellite image — is the
+   one that fails silently and matters most.
 1. **Walk [reviews/phase8-screens.md](reviews/phase8-screens.md).** This is the
    highest-value hour available and it needs no trackday.
 2. **Record two minutes outdoors**, then *Check last session*. `tdb inspect` should say
@@ -126,6 +161,11 @@ practice by the phase 8 review above, which covers the same screens plus the new
    curvature and therefore brakes *in* the corner, which makes every corner fixture
    weaker than it should be.
 4. **Phase 2 (TDCP)** the moment a session with carrier phase exists.
+
+**At Aruani, one thing added by today's work:** note the bike's own trip meter at the
+start and end of each session. It is the only independent check on the distance figure
+that exists, it costs nothing, and it is what turns `DISTANCE_RIDDEN` from an
+observation into a validated metric.
 
 **Then Aruani**, for the five things only a circuit gives — listed in
 [11 §7](11-engineering.md). Run RaceChrono alongside and glance at its lap list before

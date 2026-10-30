@@ -1,14 +1,19 @@
 package com.trackdaybuddy.app.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
+import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
+import com.trackdaybuddy.core.map.MercatorView
 import com.trackdaybuddy.core.map.SpeedScale
 import kotlin.math.roundToInt
 
@@ -20,10 +25,12 @@ import kotlin.math.roundToInt
  * picture on the phone and the picture on the desktop cannot drift apart
  * (docs/10-product-spec.md §2.6).
  *
- * No tiles, no backdrop, no network. ADR 0006 allows a satellite layer later and
- * requires that nothing a rider is shown depends on one — this is that requirement
- * taken literally: the width ribbon is the whole map, and it works in a paddock with
- * no signal.
+ * A satellite backdrop is drawn when one is available and the map is complete without
+ * it. That is ADR 0006's rule, and it is structural here rather than a promise: with a
+ * backdrop the geometry is projected through Web Mercator so it lands on the imagery;
+ * without one it is projected through the scene's own ENU bounds. Both paths draw the
+ * same [MapScene], the second needs no network, and no number anywhere in this app is
+ * computed from a tile.
  */
 internal class MapView(context: Context) : View(context) {
 
@@ -45,8 +52,78 @@ internal class MapView(context: Context) : View(context) {
             invalidate()
         }
 
+    /**
+     * The satellite image behind the geometry, and the frame it is registered in.
+     *
+     * [frame] is the *session's* frame — the one the scene's ENU points were built in.
+     * Making a new one here would shift every point by the distance between the two
+     * origins, which on a map looks like a plausible ride in the wrong place.
+     */
+    class Overlay(
+        val bitmap: Bitmap,
+        val view: MercatorView,
+        val frame: EnuFrame,
+    )
+
+    var overlay: Overlay? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** Called with the ground position of a tap, when the scene can place one. */
     var onTap: ((Vec3) -> Unit)? = null
+
+    /**
+     * How a ground position becomes a pixel, and back.
+     *
+     * Two of these exist and the difference matters. Over a backdrop, points go
+     * through Web Mercator, because that is the projection the imagery is in — at 13°
+     * north the Mercator scale factor is 1.027, so drawing ENU metres straight onto a
+     * satellite tile would stretch a 1 km track by about 27 m, growing with distance
+     * from the centre. That is exactly the look of a map that is subtly and
+     * invisibly wrong. Without a backdrop there is nothing to agree with, and the
+     * scene's own ENU bounds give a truer picture of the ground.
+     */
+    private class Projection(
+        val toPixels: (Vec3) -> Pair<Float, Float>,
+        val toGround: (Float, Float) -> Vec3,
+        val metresPerPx: Double,
+    )
+
+    private fun projection(scene: MapScene, w: Int, h: Int): Projection {
+        val over = overlay
+        if (over != null) {
+            // The image was requested at the content size, so one image pixel is one
+            // view pixel unless the view has been resized since.
+            val scaleX = w.toDouble() / over.view.widthPx
+            val scaleY = h.toDouble() / over.view.heightPx
+            return Projection(
+                toPixels = { p ->
+                    val (ix, iy) = over.view.project(over.frame.toGeo(p))
+                    (ix * scaleX + MARGIN).toFloat() to (iy * scaleY + MARGIN).toFloat()
+                },
+                toGround = { x, y ->
+                    over.frame.toEnu(
+                        over.view.unproject((x - MARGIN) / scaleX, (y - MARGIN) / scaleY),
+                    )
+                },
+                metresPerPx = over.view.metresPerPixel / scaleX,
+            )
+        }
+        return Projection(
+            toPixels = { p ->
+                val (x, y) = scene.bounds.project(p, w.toDouble(), h.toDouble())
+                (x + MARGIN).toFloat() to (y + MARGIN).toFloat()
+            },
+            toGround = { x, y ->
+                scene.bounds.unproject(
+                    (x - MARGIN).toDouble(), (y - MARGIN).toDouble(), w.toDouble(), h.toDouble(),
+                )
+            },
+            metresPerPx = scene.bounds.metresPerUnit(w.toDouble(), h.toDouble()),
+        )
+    }
 
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
@@ -60,14 +137,7 @@ internal class MapView(context: Context) : View(context) {
         if (w <= 0 || h <= 0) return false
 
         performClick()
-        handler(
-            scene.bounds.unproject(
-                (event.x - MARGIN).toDouble(),
-                (event.y - MARGIN).toDouble(),
-                w.toDouble(),
-                h.toDouble(),
-            ),
-        )
+        handler(projection(scene, w, h).toGround(event.x, event.y))
         return true
     }
 
@@ -111,6 +181,11 @@ internal class MapView(context: Context) : View(context) {
         typeface = android.graphics.Typeface.MONOSPACE
     }
 
+    private val imagery = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Holds the backdrop back so the rider's line stays the brightest thing drawn. */
+    private val dim = Paint().apply { color = Color.argb(96, 8, 10, 14) }
+
     private val path = Path()
 
     override fun onDraw(canvas: Canvas) {
@@ -122,17 +197,45 @@ internal class MapView(context: Context) : View(context) {
         val h = height - 2 * MARGIN
         if (w <= 0 || h <= 0) return
 
-        val metresPerPx = scene.bounds.metresPerUnit(w.toDouble(), h.toDouble())
-        fun project(p: Vec3): Pair<Float, Float> {
-            val (x, y) = scene.bounds.project(p, w.toDouble(), h.toDouble())
-            return (x + MARGIN).toFloat() to (y + MARGIN).toFloat()
-        }
+        val projection = projection(scene, w, h)
+        val metresPerPx = projection.metresPerPx
+        val project = projection.toPixels
 
-        drawTrack(canvas, scene, metresPerPx, ::project)
-        drawTrajectory(canvas, scene, ::project)
-        drawGates(canvas, scene, ::project)
-        proposed?.let { drawProposed(canvas, it, ::project) }
+        drawBackdrop(canvas, w, h)
+        drawTrack(canvas, scene, metresPerPx, project)
+        drawTrajectory(canvas, scene, project)
+        drawGates(canvas, scene, project)
+        proposed?.let { drawProposed(canvas, it, project) }
         drawScaleBar(canvas, metresPerPx)
+    }
+
+    /**
+     * The imagery, under everything.
+     *
+     * Dimmed, because the point of the picture is the rider's line and a satellite
+     * photograph at full brightness competes with it. A map where the data is harder
+     * to read than the backdrop has made itself prettier and less useful.
+     */
+    private fun drawBackdrop(canvas: Canvas, w: Int, h: Int) {
+        val over = overlay ?: return
+        canvas.drawBitmap(
+            over.bitmap,
+            Rect(0, 0, over.bitmap.width, over.bitmap.height),
+            RectF(
+                MARGIN.toFloat(),
+                MARGIN.toFloat(),
+                (MARGIN + w).toFloat(),
+                (MARGIN + h).toFloat(),
+            ),
+            imagery,
+        )
+        canvas.drawRect(
+            MARGIN.toFloat(),
+            MARGIN.toFloat(),
+            (MARGIN + w).toFloat(),
+            (MARGIN + h).toFloat(),
+            dim,
+        )
     }
 
     /**
@@ -148,6 +251,13 @@ internal class MapView(context: Context) : View(context) {
         project: (Vec3) -> Pair<Float, Float>,
     ) {
         if (scene.centreline.size < 2) return
+        // Over imagery the faint ribbon disappears into the photograph. It exists to
+        // show whether the rider used the track, so it has to stay readable.
+        ribbon.color = if (overlay != null) {
+            Color.argb(90, 255, 255, 255)
+        } else {
+            Color.argb(56, 255, 255, 255)
+        }
         path.reset()
         scene.centreline.forEachIndexed { i, p ->
             val (x, y) = project(p)
