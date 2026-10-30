@@ -44,6 +44,8 @@ usage:
                                   every metric is suppressed until a fixture validates it
   tdb track   <file.tdbtrack>     corners, straights and sectors, from the centreline
                                   [--sectors N]
+  tdb export  <session.tdblog>    CSV or Racelogic VBO, for any other tool
+                                  --format csv|vbo [--track <t.tdbtrack>] [-o <out>]
   tdb help
 
 """
@@ -67,6 +69,7 @@ public fun main(args: Array<String>) {
         "debrief" -> exitProcess(DebriefReport.run(args.drop(1)))
         "corners" -> exitProcess(Corners.run(args.drop(1)))
         "track" -> exitProcess(TrackReport.run(args.drop(1)))
+        "export" -> exitProcess(Export.run(args.drop(1)))
         "help", "--help", "-h" -> {
             println(USAGE.trim())
             exitProcess(0)
