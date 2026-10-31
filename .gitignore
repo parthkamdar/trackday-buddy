@@ -4,7 +4,8 @@ build/
 */build/
 !gradle/wrapper/gradle-wrapper.jar
 
-# The only machine-specific file in the repo
+# Machine-specific, and the two files a fresh clone needs before it works fully.
+# See docs/dev-setup.md.
 local.properties
 
 # IDE

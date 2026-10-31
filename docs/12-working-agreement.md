@@ -124,8 +124,13 @@ cost of stranded work is an evening.
 - **Gradle wrapper + version catalog.** Nobody installs a build tool by hand.
 - **JDK 17**, pinned. Record the exact version in `docs/dev-setup.md`; use SDKMAN on
   both machines so they match.
-- **Android SDK path** lives in `local.properties`, which is gitignored. The only
-  machine-specific file in the repo.
+- **Two gitignored files a fresh clone needs**, and nothing else is machine-specific:
+  - `local.properties` — the Android SDK path.
+  - `.mapbox-token` — a public `pk....` token. Without it the app builds and runs, the
+    map draws from geometry, and *Download track maps* fails with "this build has no
+    Mapbox token". Nothing breaks; the satellite backdrop is simply absent, which is
+    ADR 0006's rule holding. Put it in place before building an APK you intend to take
+    to a trackday.
 - **No absolute paths** anywhere in committed code or config.
 - **CI is the arbiter.** If it passes in GitHub Actions, the machines agree. Any
   "works on my machine" is a bug in the build, not a quirk to live with.

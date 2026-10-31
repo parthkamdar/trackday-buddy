@@ -77,6 +77,13 @@ has not been accepted. If nothing is listed, see **When it goes wrong** below.
 First run after a `git pull` takes a minute or two. After that it is seconds, because
 Gradle only rebuilds what changed.
 
+**On a machine that has never built this before**, put a public Mapbox token in
+`.mapbox-token` at the repository root first. It is gitignored, so it does not travel
+with the repo. Without it everything still builds and runs — the map draws from
+geometry and says why — but there is no satellite backdrop and *Download track maps*
+reports "this build has no Mapbox token". The build prints a line at configuration time
+when the token is missing, so you will not find out at the circuit.
+
 **Where the APK lands:**
 
 ```
