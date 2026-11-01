@@ -5,7 +5,8 @@ Metric feasibility is settled in [13-metrics-feasibility.md](13-metrics-feasibil
 against measured data; where this document and doc 13 disagree, doc 13 wins.
 
 **This was the v1 product spec. On 2026-10-30 the product half of it moved to Notion**
-(Track-buddy → Specs) and what stayed is the part source code cites by section number:
+([Track-buddy → Specs](https://app.notion.com/p/4078c80ae45381b6accce968bf3cb23d)) and
+what stayed is the part source code cites by section number:
 the metric set, the track model, the map view, and the non-functional requirements.
 Section numbers are unchanged for that reason — do not renumber them.
 
@@ -341,7 +342,7 @@ than no map, because it looks authoritative.
 | Thermal | Four hours of trackday at 40 °C ambient, phone inside a leather suit, with no throttling-induced sample loss | derived rule 5 — the most likely cause of total failure, and a zipped pocket is worse for heat than open air |
 | Battery | A full trackday — six sessions plus the standing time between them — on one charge, screen off throughout | the phone is inaccessible mid-session; there is no topping up |
 | Sample integrity | Zero dropped IMU or GNSS samples during capture; any drop is logged as a hard error and surfaced in the debrief | P4 — a silent gap corrupts the result and we must know |
-| Storage | < 150 MB per session raw | a full day must fit comfortably. Measured: 34 MB for 21.7 minutes, so ~95 MB for a 25-minute session |
+| Storage | < 150 MB per session raw | a full day must fit comfortably. Measured: 34 MB for 21.7 minutes, so **~39 MB** for a 25-minute session and ~235 MB for a day of six. (This cell read "~95 MB" until 2026-11-02; that was an arithmetic slip, not a different measurement.) |
 | Crash safety | A session interrupted by a crash, a dead battery or a force-kill is still fully processable up to the interruption | you will not get that session back |
 
 Debrief latency is no longer a requirement. It was ten seconds because the rider was

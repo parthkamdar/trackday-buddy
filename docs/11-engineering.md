@@ -52,9 +52,9 @@ with a test before it counts.
 | Module | Type | Contains |
 |---|---|---|
 | `:core` | Kotlin/JVM library, no Android deps | ENU geodesy, TDCP velocity, trajectory filter + RTS smoother, track model and map building, map-view geometry (projection and timing-line placement, shared by the phone's canvas and the harness's SVG), lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking |
-| `:format` | Kotlin/JVM | the raw log schema (protobuf), reader/writer, `.tdbtrack` JSON, CSV and VBO export |
+| `:format` | Kotlin/JVM | the raw log schema (a hand-rolled framed binary — [ADR 0002](decisions/0002-raw-log-format.md), not protobuf), reader/writer, `.tdbtrack` JSON, CSV and VBO export |
 | `:replay` | Kotlin/JVM CLI | runs `:core` over a recorded session, prints metrics, writes plots, used by tests and by us |
-| `:app` | Android | sensor capture service, UI (Compose), Room catalogue, calls `:core` for the debrief |
+| `:app` | Android | sensor capture service, UI in plain framework views (**no Compose** — see [STATUS](STATUS.md)), session and track files on disk, calls `:core` for the debrief |
 
 `:core` and `:format` must never gain an Android dependency. A CI check enforces this —
 it is the single most important structural rule in the repo.
@@ -77,10 +77,13 @@ it is the single most important structural rule in the repo.
 - **Threading:** capture callbacks on a dedicated `HandlerThread`; a lock-free ring
   buffer; a single writer thread doing sequential appends. Any ring-buffer overrun is a
   hard, logged, surfaced error — never a silent drop (non-functional requirement).
-- **Log format:** length-prefixed protobuf records, one file per session, plus a JSON
+- **Log format:** length-prefixed records, one file per session, plus a JSON
   manifest (device, sensor inventory, rates, app version, track id, calibration). Every
-  record carries its sensor id and raw timestamp, **uncorrected**. Protobuf because we
-  need schema evolution: a v1 session must still be readable by v3 code.
+  record carries its sensor id and raw timestamp, **uncorrected**. The format must
+  support schema evolution: a v1 session must still be readable by v3 code.
+  **The protobuf choice stated here is superseded by**
+  [ADR 0002](decisions/0002-raw-log-format.md) — it is a hand-rolled framed binary log,
+  for the reasons set out there.
 - **Durability:** append-and-flush at a bounded interval so a crash loses at most a
   second. The reader tolerates a truncated final record.
 - **Thermal and power:** no screen, no analysis, no video, no network during capture.
@@ -248,28 +251,37 @@ building the next thing puts a scarce resource on the critical path of work that
 needed it. The thing to maximise is **questions answered per trip**, not trips.
 
 **Phase numbers are names, not an order.** They are referenced from code comments and
-ADRs, so they do not get renumbered. The order to build in is the "Next" list in
-[STATUS.md](STATUS.md).
+ADRs, so they do not get renumbered. **What state each phase is in, what it is blocked
+on, and what order to build in are not here** — they are on the roadmap board in Notion
+([Roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02)), which is the
+source of truth for all three. A second status list in a git repo is a list that goes
+stale and that only engineers can see. The running order is mirrored under *Next* in
+[STATUS.md](STATUS.md) so a session can start without a Notion round-trip.
+
+What stays below is the part that does not change when work moves: **what each phase is
+and what it gives us.** The gates all of it is held to are in [§5](#5-accuracy-gates) —
+nine of them, run in CI on every commit, eight needing no trackday.
 
 ### Phases
 
-| # | Phase | What it gives us | State | Blocked on |
-|---|---|---|---|---|
-| **0** | Foundations | Four modules, CI, log format v2, `:replay` CLI, device capability probe, a capture service that records a clean session | **done** | — |
-| **1** | Ingest and laps | Raw log → ENU session, fix selection, lap detection against a placed line, `tdb laps` | **done**, accuracy not yet validated | — |
-| **7** | Track management | `.tdbtrack`, `tdb make-track` (learn from a ride), `import-osm`, `import-track`, `tdb map` | **done** for the tooling | the five bundled track files need rides |
-| **10** | Comparison harness | `tdb compare` — read another system's lap list, align by sequence, report the deviation against the §5 competitive-baseline gate | **done** (packet 0002) | a real RaceChrono session export, to validate against |
-| **2** | TDCP and smoother | Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream | **ready to go** | one outdoor session carrying ADR — a road ride, not a trackday |
-| **3** | Map and sectors | `(s,n)` track frame, curvature-driven corner/straight segmentation, auto sectors, sector times, `tdb track` | **done** | — |
-| **4** | Corners and metrics | Corner phases from the speed trace, the corner × lap table, Groups B and C shipped `Suppressed` until a fixture validates them, `tdb corners` | **done** | — |
-| **5** | Debrief | Ranking by time cost, Layer 1 (three things) and Layer 2 (session card), `tdb debrief` | **done** | — |
-| **8** | UI | Debrief Layers 1–3, map view, progress view, CSV and VBO export | **§2.6 and export done**: Layers 1–3, the map, placing the start/finish by hand, and `tdb export` (packet 0003). Sector markers and the progress view are not started | — |
-| **6** | Capture hardening | Thermal and battery behaviour, bounded blocking take in the writer loop, crash safety, integrity | partly done ([ADR 0007](decisions/0007-a-capture-that-stops-must-say-so.md), pre-flight check, thermal logging) | the gate needs four hours in sun |
-| **9** | Group D line scatter | Corner line scatter, if it validates at all | **blocked** | evidence that it is measurable from a pocket-carried phone |
+| # | Phase | What it gives us |
+|---|---|---|
+| **0** | Foundations | Four modules, CI, log format v2, `:replay` CLI, device capability probe, a capture service that records a clean session |
+| **1** | Ingest and laps | Raw log → ENU session, fix selection, lap detection against a placed line, `tdb laps` |
+| **2** | TDCP and smoother | Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream |
+| **3** | Map and sectors | `(s,n)` track frame, curvature-driven corner/straight segmentation, auto sectors, sector times, `tdb track` |
+| **4** | Corners and metrics | Corner phases from the speed trace, the corner × lap table, Groups B and C shipped `Suppressed` until a fixture validates them, `tdb corners` |
+| **5** | Debrief | Ranking by time cost, Layer 1 (three things) and Layer 2 (session card), `tdb debrief` |
+| **6** | Capture hardening | Thermal and battery behaviour, bounded blocking take in the writer loop, crash safety, integrity |
+| **7** | Track management | `.tdbtrack`, `tdb make-track` (learn from a ride), `import-osm`, `import-track`, `tdb map` |
+| **8** | UI | Debrief Layers 1–3, map view, progress view, CSV and VBO export |
+| **9** | Group D line scatter | Corner line scatter, if it validates at all |
+| **10** | Comparison harness | `tdb compare` — read another system's lap list, align by sequence, report the deviation against the §5 competitive-baseline gate |
 
-Phase 8 moved from last to early on purpose. It needs no real data, it is the only way
-to judge whether a finding teaches anything (P5: three findings beat forty charts), and
-it has to work on the phone *at* the trackday for the rider to know they captured well.
+Phase 8 was moved from last to early on purpose. It needs no real data, it is the only
+way to judge whether a finding teaches anything (P5: three findings beat forty charts),
+and it has to work on the phone *at* the trackday for the rider to know they captured
+well.
 
 ### What a trackday is actually for
 

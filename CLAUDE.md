@@ -40,9 +40,13 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md
 
 ## Roadmap
 
-**[11 §7](docs/11-engineering.md#7-build-order) is the roadmap** — every phase with a
-one-line goal, a state (done / ready to go / blocked) and what it is blocked on. The
-running order is under *Next* in [docs/STATUS.md](docs/STATUS.md).
+**The roadmap is the Notion board**
+([track-buddy-roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02)) —
+every item with its state, its priority and the measured reason it exists.
+[11 §7](docs/11-engineering.md#7-build-order) keeps the phases themselves: what each
+one is and what it has to achieve, not where it stands. *Next* in
+[docs/STATUS.md](docs/STATUS.md) mirrors the board's running order for anyone working
+from the repo alone.
 
 Building and validating are separate tracks
 ([ADR 0008](docs/decisions/0008-build-and-validation-are-separate-tracks.md)). Build
@@ -55,7 +59,8 @@ validates them.
 ```
 :core    pure Kotlin/JVM, ZERO Android deps — geo, TDCP+smoother, track, laps,
          corners, metrics, debrief.  One implementation of the maths.
-:format  raw log schema (protobuf), .tdbtrack JSON, CSV/VBO export
+:format  raw log schema (hand-rolled framed binary, ADR 0002 — not protobuf),
+         .tdbtrack JSON, CSV/VBO export
 :replay  JVM CLI — runs :core over recorded sessions. Phases 1-5 are developed here,
          not on a phone.
 :app     Android — capture service, debrief, map, checklist. Plain framework

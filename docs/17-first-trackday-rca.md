@@ -52,7 +52,7 @@ The same shape in all three sessions: ~26 satellites and 6–8 m while stopped, 
 satellites and 24–32 m while riding, recovery at the end. **The receiver loses roughly
 70 % of its satellites when the bike moves, and gets them back when it stops.**
 
-The 90-minute ride to the circuit that morning, **same phone, same pocket**, recorded
+The 34-minute ride to the circuit that morning, **same phone, same pocket**, recorded
 1998 fixes in 2025 s — 8 m median accuracy, 12 unusable fixes, 8 dropouts. So a
 trouser pocket is not fatal on the road.
 
