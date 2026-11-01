@@ -78,12 +78,42 @@ class MetricValidationTest {
             MetricId.BRAKE_POINT_CONSISTENCY,
             MetricId.BRAKE_DISTANCE,
             MetricId.MEAN_DECELERATION,
+            // ADR 0013. It is a derivative of a derivative, over a bearing channel the
+            // receiver frequently does not supply, and it was on the observation list
+            // for a day and a half. 2.65 g (17 F5) is what that cost.
+            MetricId.PEAK_LATERAL_ACCELERATION,
         )
         val leaked = MetricValidation.OBSERVATIONS.intersect(coaching)
         assertTrue(
             leaked.isEmpty(),
             "$leaked are claims about how the bike was ridden and need a track fixture, " +
                 "not an exemption",
+        )
+    }
+
+    @Test
+    fun `the observation list is exactly the six channels ADR 0013 argues for`() {
+        // Guard 1 of docs/decisions/0013. The ADR's own "Consequences" section says
+        // this guard is a sentence until someone writes the test, and the previous
+        // guard — that a *known* coaching metric cannot enter the list — would not
+        // have caught PEAK_LATERAL_ACCELERATION, because nobody had called it a
+        // coaching metric. So the list itself is pinned: a metric may only be in it if
+        // every input is a channel the log records directly and the receiver states an
+        // accuracy for, and adding anything else has to fail here and be argued in the
+        // ADR rather than in a commit nobody reads.
+        assertEquals(
+            setOf(
+                MetricId.DISTANCE_RIDDEN,
+                MetricId.MOVING_TIME,
+                MetricId.SESSION_TOP_SPEED,
+                MetricId.MEAN_MOVING_SPEED,
+                MetricId.PEAK_DECELERATION,
+                MetricId.PEAK_ACCELERATION,
+            ),
+            MetricValidation.OBSERVATIONS,
+            "the observation list changed. Every entry must restate one channel the " +
+                "receiver reports and states an accuracy for — see ADR 0013 before " +
+                "updating this test.",
         )
     }
 

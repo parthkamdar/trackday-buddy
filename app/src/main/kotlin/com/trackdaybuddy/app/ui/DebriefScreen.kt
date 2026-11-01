@@ -58,6 +58,16 @@ public sealed interface DebriefScreen {
          */
         public val capture: Capture,
         /**
+         * Whether anything timed on this page may be believed.
+         *
+         * Above the capture block when it has anything to say, and silent when it
+         * does not. The capture block answers "did it record", which is a rider's
+         * first question — but a session whose positions cannot carry a lap time has
+         * to be introduced by that fact and not by "Recorded 15m 30s, 706 GPS fixes"
+         * in green (docs/17-first-trackday-rca.md F6).
+         */
+        public val trust: Trust,
+        /**
          * Why there are no laps, when the reason is the track rather than the ride.
          *
          * Empty when laps were found, or when the track is right and the laps simply
@@ -124,6 +134,21 @@ public sealed interface DebriefScreen {
         public val headline: String,
         public val detail: String,
         public val isGood: Boolean,
+    )
+
+    /**
+     * How far the receiver's own numbers let this page be read.
+     *
+     * [headline] is empty on an ordinary session, which is what keeps this out of the
+     * way of every debrief that does not need it. [reasons] are the measured sentences
+     * behind it, and [mapWarning] is the one line the map has to carry — the trace is
+     * the most convincing thing in the app and the easiest to believe.
+     */
+    public data class Trust(
+        public val headline: String,
+        public val reasons: List<String>,
+        public val canTimeLaps: Boolean,
+        public val mapWarning: String,
     )
 
     /** One of the three things. [detail] is Layer 2's backing for it. */
@@ -224,7 +249,20 @@ public sealed interface DebriefScreen {
                 trackName = match?.track?.name ?: "This ride",
                 trackWarning = match?.warning.orEmpty(),
                 capture = capture(session),
-                noTrackHere = noTrackHere(match, debrief.card.totalLaps),
+                trust = Trust(
+                    headline = result.trust.headline,
+                    reasons = result.trust.reasons,
+                    canTimeLaps = result.trust.canTimeLaps,
+                    mapWarning = result.trust.mapWarning,
+                ),
+                // Only when timing was attempted. "You never crossed the start/finish
+                // line" is a false explanation for a session that was never timed, and
+                // it is the sentence this screen would otherwise have shown for it.
+                noTrackHere = if (result.trust.canTimeLaps) {
+                    noTrackHere(match, debrief.card.totalLaps)
+                } else {
+                    ""
+                },
                 things = debrief.findings.map { Thing(it.headline, it.detail) },
                 nothingToShow = if (debrief.findings.isEmpty()) nothingToShow(debrief) else "",
                 ride = ride(result.digest),

@@ -1,6 +1,8 @@
 package com.trackdaybuddy.core.session
 
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricId
+import com.trackdaybuddy.core.metric.MetricValidation
 import com.trackdaybuddy.core.metric.SuppressionReason
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -24,7 +26,14 @@ import kotlin.math.sqrt
  * them ship while the metric table stays suppressed — see
  * [com.trackdaybuddy.core.metric.MetricValidation.OBSERVATIONS] and ADR 0010. Each
  * figure restates what the receiver reported, and carries the receiver's own stated
- * accuracy as its uncertainty. A rider can check every one of them against something
+ * accuracy as its uncertainty.
+ *
+ * **Every figure here leaves through [MetricValidation.gate] and under a physical
+ * ceiling**, and neither of those was true until ADR 0013. The argument that these are
+ * observations was made in a document while the code shipped whatever it computed, so
+ * the day `PEAK_LATERAL_ACCELERATION` stopped being an observation nothing would have
+ * changed — it was never the list that let it through, it was the absence of any call
+ * to the gate. That is how **2.65 g** reached a rider at Aruani (17 F5). A rider can check every one of them against something
  * they already know, which is the whole point: a trackday comes round once a week and a
  * commute comes round twice a day, so the frequent ride is the instrument the rare one
  * is eventually validated with.
@@ -99,6 +108,35 @@ public data class SessionDigest(
          * removes an isolated spike and leaves a genuinely sustained speed intact.
          */
         public const val TOP_SPEED_WINDOW: Int = 3
+
+        /**
+         * Local gravity, measured rather than assumed.
+         *
+         * 9.780 m/s² at 12.98°N and 900 m, and the accelerometer agrees to ~0.02 %
+         * across settled 100 s blocks (docs/16 §2). Used only to express the ceiling
+         * below in g, which is the unit the rider reads it in.
+         */
+        public const val GRAVITY_MPS2: Double = 9.780
+
+        /**
+         * The hardest acceleration, in any direction, that may reach a rider.
+         *
+         * **1.5 g, and nothing above it is a measurement** — it is a broken input
+         * wearing the shape of one. A sports motorcycle tyre gives about **1.3 g**
+         * (17 F5); 1.5 g leaves headroom for a genuinely hard stop on good tarmac and
+         * still catches what Aruani produced, which was **2.65 g** from a bearing
+         * channel that was absent for 210 fixes and logged as `0°` (17 F4, F5).
+         *
+         * This is guard 2 of ADR 0013, and it applies to braking, acceleration and
+         * cornering alike. It is not a validation gate and does not replace one: it is
+         * the floor below the gate, catching the case where the number is not merely
+         * unchecked but impossible.
+         */
+        public const val MAX_RIDER_FACING_ACCELERATION_G: Double = 1.5
+
+        /** [MAX_RIDER_FACING_ACCELERATION_G] in SI, which is what everything here is in. */
+        public const val MAX_RIDER_FACING_ACCELERATION_MPS2: Double =
+            MAX_RIDER_FACING_ACCELERATION_G * GRAVITY_MPS2
 
         public fun of(session: Session): SessionDigest = of(session.usableFixes, session)
 
@@ -210,48 +248,77 @@ public data class SessionDigest(
             return SessionDigest(
                 fixCount = fixes.size,
                 wallSeconds = wall,
-                movingSeconds = if (moving > 0.0) {
-                    // The clock is the one thing here with no meaningful error. What is
-                    // uncertain is the threshold, not the duration, so the uncertainty
-                    // is one sampling interval either side of the moving/stopped edge.
-                    Metric.known(moving, wall / fixes.size)
-                } else {
-                    notEnough("the bike was never clearly moving")
-                },
-                distanceM = Metric.meaningful(
-                    distance, sqrt(distanceVariance), "how far you rode",
+                movingSeconds = gate(
+                    MetricId.MOVING_TIME,
+                    if (moving > 0.0) {
+                        // The clock is the one thing here with no meaningful error. What
+                        // is uncertain is the threshold, not the duration, so the
+                        // uncertainty is one sampling interval either side of the
+                        // moving/stopped edge.
+                        Metric.known(moving, wall / fixes.size)
+                    } else {
+                        notEnough("the bike was never clearly moving")
+                    },
                 ),
-                topSpeedMps = topFix
-                    ?.let { Metric.meaningful(it.first, it.second, "your top speed") }
-                    ?: notEnough("no fix carried a usable speed"),
-                meanMovingSpeedMps = if (moving > 0.0) {
-                    Metric.meaningful(
-                        movingDistance / moving,
-                        sqrt(distanceVariance) / moving,
-                        "your average speed",
-                    )
-                } else {
-                    notEnough("the bike was never clearly moving")
-                },
-                hardestBrakingMps2 = if (hardestBraking > 0.0) {
-                    Metric.meaningful(hardestBraking, brakingSigma, "your hardest braking")
-                } else {
-                    notEnough("no slowing was measured")
-                },
-                hardestAccelerationMps2 = if (hardestAcceleration > 0.0) {
-                    Metric.meaningful(
-                        hardestAcceleration, accelerationSigma, "your hardest acceleration",
-                    )
-                } else {
-                    notEnough("no acceleration was measured")
-                },
-                peakLateralMps2 = if (peakLateral > 0.0) {
-                    Metric.meaningful(
-                        peakLateral, lateralSigma, "your hardest change of direction",
-                    )
-                } else {
-                    notEnough("nothing was ridden fast enough to measure a turn rate")
-                },
+                distanceM = gate(
+                    MetricId.DISTANCE_RIDDEN,
+                    Metric.meaningful(distance, sqrt(distanceVariance), "how far you rode"),
+                ),
+                topSpeedMps = gate(
+                    MetricId.SESSION_TOP_SPEED,
+                    topFix
+                        ?.let { Metric.meaningful(it.first, it.second, "your top speed") }
+                        ?: notEnough("no fix carried a usable speed"),
+                ),
+                meanMovingSpeedMps = gate(
+                    MetricId.MEAN_MOVING_SPEED,
+                    if (moving > 0.0) {
+                        Metric.meaningful(
+                            movingDistance / moving,
+                            sqrt(distanceVariance) / moving,
+                            "your average speed",
+                        )
+                    } else {
+                        notEnough("the bike was never clearly moving")
+                    },
+                ),
+                hardestBrakingMps2 = gate(
+                    MetricId.PEAK_DECELERATION,
+                    withinPhysics(
+                        if (hardestBraking > 0.0) {
+                            Metric.meaningful(hardestBraking, brakingSigma, "your hardest braking")
+                        } else {
+                            notEnough("no slowing was measured")
+                        },
+                        "braking",
+                    ),
+                ),
+                hardestAccelerationMps2 = gate(
+                    MetricId.PEAK_ACCELERATION,
+                    withinPhysics(
+                        if (hardestAcceleration > 0.0) {
+                            Metric.meaningful(
+                                hardestAcceleration, accelerationSigma, "your hardest acceleration",
+                            )
+                        } else {
+                            notEnough("no acceleration was measured")
+                        },
+                        "acceleration",
+                    ),
+                ),
+                peakLateralMps2 = gate(
+                    MetricId.PEAK_LATERAL_ACCELERATION,
+                    withinPhysics(
+                        if (peakLateral > 0.0) {
+                            Metric.meaningful(
+                                peakLateral, lateralSigma, "your hardest change of direction",
+                            )
+                        } else {
+                            notEnough("nothing was ridden fast enough to measure a turn rate")
+                        },
+                        "cornering",
+                    ),
+                ),
                 medianHorizontalAccuracyM = median(fixes.map { it.horizontalAccuracyM }),
                 medianSpeedAccuracyMps = median(
                     fixes.map { it.speedAccuracyMps }.filter { it.isFinite() && it >= 0.0 },
@@ -282,6 +349,44 @@ public data class SessionDigest(
 
         private fun notEnough(detail: String): Metric =
             Metric.suppressed(SuppressionReason.NOT_ENOUGH_DATA, detail)
+
+        /**
+         * The validation gate, applied here rather than argued about in a comment.
+         *
+         * Six of these figures are in [MetricValidation.OBSERVATIONS] and pass
+         * through unchanged. The seventh is not, and must not
+         * (docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.md).
+         */
+        private fun gate(id: MetricId, computed: Metric): Metric =
+            MetricValidation.gate(id, computed)
+
+        /**
+         * Refuses any acceleration above [MAX_RIDER_FACING_ACCELERATION_G] g.
+         *
+         * Guard 2 of ADR 0013. A figure over the ceiling is not a hard-ridden
+         * motorcycle, it is a broken input — at Aruani, a bearing channel logged as
+         * `0°` when the receiver did not supply one — and the honest output is a
+         * suppression that names the ceiling, so that whoever reads it knows the number
+         * was computed and thrown away rather than never computed at all.
+         *
+         * @param what the channel, for the sentence the rider reads.
+         */
+        public fun withinPhysics(metric: Metric, what: String): Metric {
+            if (metric !is Metric.Known) return metric
+            if (abs(metric.value) <= MAX_RIDER_FACING_ACCELERATION_MPS2) return metric
+            return Metric.suppressed(
+                SuppressionReason.ABOVE_PHYSICAL_LIMIT,
+                (
+                    "%s came out at %.2f g, and no motorcycle exceeds about %.1f g, " +
+                        "so the input is wrong rather than the riding remarkable"
+                    ).format(
+                        java.util.Locale.ROOT,
+                        what,
+                        metric.value / GRAVITY_MPS2,
+                        MAX_RIDER_FACING_ACCELERATION_G,
+                    ),
+            )
+        }
 
         /** Three sigma of the receiver's own speed accuracy, or walking pace. */
         private fun movingThreshold(a: FixSample, b: FixSample): Double {

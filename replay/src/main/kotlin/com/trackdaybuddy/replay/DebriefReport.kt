@@ -5,6 +5,7 @@ import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.Metric
 import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.session.SessionIngest
+import com.trackdaybuddy.core.session.SessionTrust
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
@@ -49,7 +50,7 @@ internal object DebriefReport {
         }
         val debrief = result.debrief
 
-        print(render(debrief, track.name, file.name))
+        print(render(debrief, track.name, file.name, result.trust))
         print(renderRide(result.digest))
         return 0
     }
@@ -59,9 +60,27 @@ internal object DebriefReport {
         return 2
     }
 
-    fun render(debrief: Debrief, trackName: String, sessionName: String): String = buildString {
+    /**
+     * @param trust the session verdict, printed above everything when it has anything
+     *   to say. Null only in tests that are about the findings and not the session.
+     *   This block is first because on 2026-11-01 the same report printed three lap
+     *   times for a session that could not be timed (17 F6).
+     */
+    fun render(
+        debrief: Debrief,
+        trackName: String,
+        sessionName: String,
+        trust: SessionTrust? = null,
+    ): String = buildString {
         appendLine("$trackName — $sessionName")
         appendLine()
+
+        if (trust != null && trust.headline.isNotBlank()) {
+            appendLine(if (trust.canTimeLaps) "READ THIS FIRST" else "THIS SESSION CANNOT BE TIMED")
+            appendLine("  ${trust.headline}")
+            for (reason in trust.reasons) appendLine("  · $reason")
+            appendLine()
+        }
 
         appendLine("THREE THINGS")
         if (debrief.findings.isEmpty()) {

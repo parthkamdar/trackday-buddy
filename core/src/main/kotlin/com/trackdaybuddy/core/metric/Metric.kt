@@ -109,6 +109,22 @@ public enum class SuppressionReason(public val riderFacing: String) {
      * accurate to a few degrees differentiates into a turn rate that is mostly noise.
      */
     UNCERTAIN("measured, but the error bar came out wider than the number"),
+
+    /**
+     * Computed, and the answer is not physically possible.
+     *
+     * The app told a rider at Aruani his hardest change of direction was **2.65 g**
+     * (docs/17-first-trackday-rca.md F5). A sports tyre gives about 1.3 g, so the
+     * figure was not a remarkable lap, it was a broken bearing channel — absent for
+     * 210 fixes and logged as `0°` — differentiated into nonsense.
+     *
+     * Distinct from [UNCERTAIN], which says the error bar swallowed the value, and from
+     * [NOT_VALIDATED], which says nobody has checked it. This one says the value
+     * contradicts the physics of a motorcycle, so no amount of validation could rescue
+     * it: something upstream is wrong. It is guard 2 of
+     * docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.md.
+     */
+    ABOVE_PHYSICAL_LIMIT("higher than a motorcycle can physically do, so something upstream is wrong"),
 }
 
 /** Folds a metric to a value, or to a fallback when suppressed. Keeps call sites honest. */

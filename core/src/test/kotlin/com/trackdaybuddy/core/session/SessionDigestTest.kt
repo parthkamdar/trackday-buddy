@@ -141,16 +141,76 @@ class SessionDigestTest {
     }
 
     @Test
-    fun `a steady circle gives the lateral acceleration the geometry demands`() {
-        // v²/r, with no appeal to anything but the definition. 20 m/s around a 100 m
-        // radius is 4 m/s², about 0.41 g.
+    fun `the cornering figure is computed and then withheld, because it is not an observation`() {
+        // ADR 0013. 20 m/s round a 100 m radius is 4 m/s², and the arithmetic is right
+        // — but it is a derivative of a derivative, built on a bearing channel the
+        // receiver often does not supply, so it is not an observation and does not
+        // ship. The figure that reached a rider at Aruani was 2.65 g (17 F5).
         val digest = SessionDigest.of(circle(radiusM = 100.0, speedMps = 20.0, seconds = 40))
-        val lateral = digest.peakLateralMps2 as Metric.Known
+        val lateral = digest.peakLateralMps2
 
-        assertTrue(
-            abs(lateral.value - 4.0) < 0.6,
-            "a 100 m circle at 20 m/s gave ${lateral.value} m/s², not 4",
+        assertTrue(lateral is Metric.Suppressed, "lateral acceleration reached a rider: $lateral")
+        assertEquals(SuppressionReason.NOT_VALIDATED, (lateral as Metric.Suppressed).reason)
+    }
+
+    @Test
+    fun `the physical ceiling brackets the cornering arithmetic from both sides`() {
+        // The arithmetic can no longer be read off the metric, because the metric is
+        // suppressed either way — so it is pinned by *which* suppression comes back.
+        // 900/64 = 14.1 m/s² is 1.44 g, under the ceiling; 900/58 = 15.5 m/s² is
+        // 1.59 g, over it. Two circles whose geometric answers straddle 1.5 g by 5 %
+        // therefore pin v²/r to within 5 % without showing anybody the number.
+        val under = SessionDigest.of(circle(radiusM = 64.0, speedMps = 30.0, seconds = 40))
+            .peakLateralMps2 as Metric.Suppressed
+        val over = SessionDigest.of(circle(radiusM = 58.0, speedMps = 30.0, seconds = 40))
+            .peakLateralMps2 as Metric.Suppressed
+
+        assertEquals(
+            SuppressionReason.NOT_VALIDATED,
+            under.reason,
+            "1.44 g was called impossible, so the turn rate is over-reading",
         )
+        assertEquals(
+            SuppressionReason.ABOVE_PHYSICAL_LIMIT,
+            over.reason,
+            "1.59 g passed the ceiling, so the turn rate is under-reading",
+        )
+    }
+
+    @Test
+    fun `an impossible braking figure is refused by name, and the name says the ceiling`() {
+        // Guard 2 of ADR 0013, and the point of it: braking is an observation and does
+        // ship, so the ceiling is the only thing between a broken speed channel and a
+        // rider reading 1.8 g off his debrief. 40 m/s to 22 m/s in one second is
+        // -18 m/s², which no motorcycle does.
+        val fixes = straight(seconds = 10, speedMps = 30.0).mapIndexed { i, fix ->
+            when (i) {
+                4 -> fix.copy(speedMps = 40.0)
+                5 -> fix.copy(speedMps = 22.0)
+                else -> fix
+            }
+        }
+
+        val braking = SessionDigest.of(fixes).hardestBrakingMps2
+        assertTrue(braking is Metric.Suppressed, "1.8 g of braking was printed: $braking")
+        val suppressed = braking as Metric.Suppressed
+        assertEquals(SuppressionReason.ABOVE_PHYSICAL_LIMIT, suppressed.reason)
+        assertTrue(
+            suppressed.detail.contains("1.5 g"),
+            "the suppression does not say what the ceiling is: ${suppressed.detail}",
+        )
+    }
+
+    @Test
+    fun `braking a motorcycle can actually do is still shown`() {
+        // The ceiling must not quietly swallow hard riding. 30 m/s to 22 m/s in a
+        // second is -8 m/s², 0.82 g — a hard stop, and a real one.
+        val fixes = straight(seconds = 10, speedMps = 30.0).mapIndexed { i, fix ->
+            if (i >= 5) fix.copy(speedMps = 22.0) else fix
+        }
+
+        val braking = SessionDigest.of(fixes).hardestBrakingMps2 as Metric.Known
+        assertTrue(abs(braking.value - 8.0) < 0.5, "0.82 g came back as ${braking.value} m/s²")
     }
 
     @Test

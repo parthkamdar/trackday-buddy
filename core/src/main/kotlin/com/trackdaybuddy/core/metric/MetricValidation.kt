@@ -87,6 +87,23 @@ public object MetricValidation {
      *
      * The line is therefore drawn at claims about technique, not at numbers in
      * general. Nothing here is ranked, compared across laps, or turned into advice.
+     *
+     * **The test every entry has to pass** (ADR 0013): every input is a channel the log
+     * records directly and the receiver states an accuracy for. Distance, moving time,
+     * top speed and mean speed are the Doppler speed channel, integrated or
+     * thresholded. Peak acceleration and deceleration are its first derivative along
+     * the direction of travel, where the receiver's own speed accuracy still bounds the
+     * answer.
+     *
+     * `PEAK_LATERAL_ACCELERATION` was on this list and should never have been. It
+     * combines **two** channels, one of them bearing, which the receiver frequently
+     * does not supply at all and which capture logs as `0°` when it is absent
+     * (17 F4) — and it is a derivative of a derivative. That category error is how
+     * **2.65 g** reached a rider at Aruani on 2026-11-01 (17 F5), a figure twice what a
+     * motorcycle tyre can produce. It is suppressed until a fixture validates it, like
+     * every other inference, and [com.trackdaybuddy.core.session.SessionDigest] now
+     * also refuses any acceleration above a physical ceiling, whatever its validation
+     * status.
      */
     public val OBSERVATIONS: Set<MetricId> = setOf(
         MetricId.DISTANCE_RIDDEN,
@@ -95,7 +112,6 @@ public object MetricValidation {
         MetricId.MEAN_MOVING_SPEED,
         MetricId.PEAK_DECELERATION,
         MetricId.PEAK_ACCELERATION,
-        MetricId.PEAK_LATERAL_ACCELERATION,
     )
 
     /** Checked against a reference at a track. Observations are not, and never claim to be. */

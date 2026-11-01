@@ -8,6 +8,7 @@ import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.SuppressionReason
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionDigest
+import com.trackdaybuddy.core.session.SessionTrust
 import com.trackdaybuddy.core.track.AutoSectors
 import com.trackdaybuddy.core.track.SectorTimes
 import com.trackdaybuddy.core.track.SectorTiming
@@ -51,6 +52,14 @@ public object DebriefPipeline {
         public val digest: SessionDigest,
         /** The same figures per lap, keyed by [com.trackdaybuddy.core.lap.Lap.index]. */
         public val lapDigests: Map<Int, SessionDigest>,
+        /**
+         * Whether the receiver's own numbers say this session can be timed at all.
+         *
+         * Decided before any of the stages below run, and when it says no, [laps] is
+         * empty because lap detection was never asked — not because it failed. The
+         * sentence it leads with is the first entry in [limitations].
+         */
+        public val trust: SessionTrust,
         public val frame: TrackFrame?,
         public val segmentation: TrackSegmentation?,
         public val trace: TrackTrace?,
@@ -80,8 +89,21 @@ public object DebriefPipeline {
         val startFinish = track?.startFinish
         val limitations = mutableListOf<String>()
 
-        val laps = if (startFinish != null) {
+        // Before anything else, and ahead of lap detection rather than after it. A
+        // session whose positions cannot carry a gate crossing is not timed at all:
+        // 17 F6 is that the app had every number it needed to know that and printed
+        // three lap times anyway. "Shown unclean" was not enough — every lap on that
+        // screen was already flagged "0 clean of 3" and the times were read regardless.
+        val trust = SessionTrust.of(session)
+        if (!trust.canTimeLaps) {
+            limitations += trust.headline
+            limitations += trust.reasons
+        }
+
+        val laps = if (startFinish != null && trust.canTimeLaps) {
             LapDetector.detect(session, startFinish)
+        } else if (startFinish != null) {
+            LapSet(emptyList(), emptyList(), 0.0, "the position data is too poor to time this session")
         } else {
             limitations += if (track == null) {
                 "There is no track here, so nothing times this ride into laps. " +
@@ -112,7 +134,10 @@ public object DebriefPipeline {
             null
         }
 
-        if (startFinish != null && laps.cleanLaps.isEmpty()) {
+        // Only when timing was attempted. When it was not, the reason is the trust
+        // verdict already at the head of the list, and "you never crossed the line" or
+        // "no clean laps" would both be inventions on top of it.
+        if (startFinish != null && trust.canTimeLaps && laps.cleanLaps.isEmpty()) {
             limitations += if (laps.laps.isEmpty()) {
                 "No laps: ${laps.note.ifBlank { "the start/finish line was never crossed" }}."
             } else {
@@ -133,6 +158,7 @@ public object DebriefPipeline {
             laps = laps,
             digest = digest,
             lapDigests = lapDigests,
+            trust = trust,
             frame = frame,
             segmentation = segmentation,
             trace = trace,

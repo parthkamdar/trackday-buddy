@@ -198,14 +198,20 @@ public class DebriefActivity : Activity() {
         content.addView(title(screen.trackName))
         content.addView(body(screen.sessionName, Color.GRAY, SMALL))
 
+        renderTrust(screen)
+
         if (screen.tiles.isNotEmpty()) content.addView(tileRow(screen.tiles))
 
         if (screen.lapTable.isEmpty()) {
             content.addView(heading("NO LAPS HERE"))
             content.addView(
                 body(
+                    // In order of how much each one knows. The trust verdict is the
+                    // most specific thing that can be said when it has fired, and it
+                    // replaces the guess this screen used to make — "you never crossed
+                    // the start/finish line" — about a session nothing ever timed.
                     screen.noTrackHere.ifBlank {
-                        "Nothing timed this ride into laps."
+                        screen.trust.headline.ifBlank { "Nothing timed this ride into laps." }
                     },
                     Color.rgb(255, 190, 90),
                 ),
@@ -323,12 +329,43 @@ public class DebriefActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /**
+     * The trust verdict, above everything, or nothing at all.
+     *
+     * It goes before "THIS SESSION RECORDED" deliberately. A rider's first question is
+     * whether the phone worked, and on 2026-11-01 the answer to that question was yes
+     * — it recorded 706 fixes — while the lap times underneath were fiction. So when
+     * the receiver's own numbers say the session cannot be timed, that is the first
+     * thing on the page, in red, with the measured reasons under it
+     * (docs/17-first-trackday-rca.md F6).
+     */
+    private fun renderTrust(screen: DebriefScreen.Ready) {
+        if (screen.trust.headline.isBlank()) return
+        content.addView(
+            heading(
+                if (screen.trust.canTimeLaps) "READ THIS FIRST" else "THIS SESSION CANNOT BE TIMED",
+            ),
+        )
+        content.addView(
+            body(
+                screen.trust.headline,
+                if (screen.trust.canTimeLaps) Color.rgb(255, 190, 90) else FAILED,
+                LARGE,
+            ),
+        )
+        for (reason in screen.trust.reasons) {
+            content.addView(body("·  $reason", Color.GRAY, SMALL))
+        }
+    }
+
     private fun renderReady(screen: DebriefScreen.Ready) {
         content.addView(title(screen.trackName))
         content.addView(body(screen.sessionName, Color.GRAY, SMALL))
         if (screen.trackWarning.isNotBlank()) {
             content.addView(body(screen.trackWarning, Color.rgb(255, 190, 90), SMALL))
         }
+
+        renderTrust(screen)
 
         // Did it record? First, before anything else, and in green when it did. A
         // rider who has just come off a session wants this answered before they are

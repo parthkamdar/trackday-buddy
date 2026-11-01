@@ -281,6 +281,55 @@ class DebriefScreenTest {
         }
     }
 
+    @Test
+    fun `an ordinary session is not lectured about its signal`() {
+        val screen = screen()
+
+        assertTrue(screen.trust.headline.isEmpty(), "a clean session was warned about")
+        assertTrue(screen.trust.reasons.isEmpty())
+        assertTrue(screen.trust.canTimeLaps)
+        assertTrue(screen.trust.mapWarning.isEmpty(), "a clean session's map was warned about")
+    }
+
+    @Test
+    fun `a session that cannot be timed leads with that, and the map carries it too`() {
+        // docs/17-first-trackday-rca.md F6. 24 m of position accuracy on a circuit
+        // 168 m across, and the old screen opened on a lap time.
+        val screen = screen(accuracyM = 24.0, satellites = 9)
+
+        assertFalse(screen.trust.canTimeLaps)
+        assertTrue(
+            screen.trust.headline.contains("too poor to time"),
+            "the page does not say what is wrong: '${screen.trust.headline}'",
+        )
+        assertTrue(screen.trust.reasons.isNotEmpty(), "no measured reason reaches the page")
+        assertTrue(screen.trust.mapWarning.contains("24 m"), screen.trust.mapWarning)
+    }
+
+    @Test
+    fun `an untimed session is not also told it missed the start finish line`() {
+        // The sentence this screen used to show for it, and it was false: nothing
+        // looked for a crossing, so nothing can say one was missed.
+        val screen = screen(laps = 0, accuracyM = 24.0, satellites = 9)
+
+        assertTrue(
+            screen.noTrackHere.isEmpty(),
+            "the screen guessed at a reason it does not have: '${screen.noTrackHere}'",
+        )
+    }
+
+    @Test
+    fun `a degraded session keeps its laps and still says the signal was poor`() {
+        // 9 satellites against the 17-36 this phone uses while riding, with position
+        // accuracy still inside the measured gate window — session 1 at Aruani in
+        // shape, which timed its laps and under-read its distance by 26 %.
+        val screen = screen(accuracyM = 8.0, satellites = 9)
+
+        assertTrue(screen.trust.canTimeLaps, "a timeable session was refused")
+        assertTrue(screen.trust.headline.isNotBlank(), "the rider is told nothing")
+        assertTrue(screen.lapTable.isNotEmpty(), "the laps were dropped from a timeable session")
+    }
+
     // ---- fixtures ---------------------------------------------------------------------
 
     private fun screen(
@@ -292,6 +341,8 @@ class DebriefScreenTest {
         laps: Int? = null,
         fixes: Int = 419,
         dropouts: Int = 0,
+        accuracyM: Double = 8.0,
+        satellites: Int = 22,
     ): DebriefScreen.Ready = DebriefScreen.of(
         sessionName = "2026-10-30T09-15.tdblog",
         match = TrackMatch.Match(track(), distanceKm),
@@ -299,6 +350,11 @@ class DebriefScreenTest {
             laps = LapSet(emptyList(), emptyList(), 0.0, ""),
             digest = com.trackdaybuddy.core.session.SessionDigest.of(session(fixes, dropouts)),
             lapDigests = emptyMap(),
+            // From the real verdict over the same fixes rather than hand-built, so a
+            // threshold moving in :core shows up on the screen's tests too.
+            trust = com.trackdaybuddy.core.session.SessionTrust.of(
+                session(fixes, dropouts, accuracyM, satellites),
+            ),
             frame = null,
             segmentation = null,
             trace = null,
@@ -317,7 +373,7 @@ class DebriefScreenTest {
             ),
             limitations = limitations,
         ),
-        session = session(fixes, dropouts),
+        session = session(fixes, dropouts, accuracyM, satellites),
     )
 
     private fun finding(corner: String, cost: Double) = Finding(
@@ -363,7 +419,12 @@ class DebriefScreenTest {
     )
 
     /** Seven minutes of riding with [fixes] usable fixes and [dropouts] gaps. */
-    private fun session(fixes: Int, dropouts: Int): Session {
+    private fun session(
+        fixes: Int,
+        dropouts: Int,
+        accuracyM: Double = 8.0,
+        satellites: Int = 22,
+    ): Session {
         val samples = (0 until fixes).map {
             FixSample(
                 tNanos = it * 1_000_000_000L,
@@ -373,8 +434,8 @@ class DebriefScreenTest {
                 speedAccuracyMps = 0.4,
                 bearingDeg = 90.0,
                 bearingAccuracyDeg = 10.0,
-                horizontalAccuracyM = 8.0,
-                satellitesUsed = 22,
+                horizontalAccuracyM = accuracyM,
+                satellitesUsed = satellites,
                 quality = FixQuality.GOOD,
             )
         }
