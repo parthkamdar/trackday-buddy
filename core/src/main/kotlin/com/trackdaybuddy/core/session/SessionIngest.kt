@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.gnss.FixClassifier
 import com.trackdaybuddy.core.gnss.FixQuality
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.LogRecord
 import com.trackdaybuddy.format.SessionManifest
 
@@ -37,7 +38,23 @@ public object SessionIngest {
      */
     public const val GAP_THRESHOLD_SECONDS: Double = 2.0
 
-    public fun ingest(records: Sequence<LogRecord>): Session {
+    /**
+     * Ingest one provider's fixes.
+     *
+     * [provider] defaults to [FixProvider.GNSS], which is what every log before v3
+     * contains and what the whole pipeline has always consumed — so this signature is
+     * source-compatible and the default behaviour is unchanged.
+     *
+     * A session may now hold two streams (ADR 0014). They are deliberately **not**
+     * merged: interleaving two providers would produce a fix sequence no receiver ever
+     * emitted, with a sampling rate and a noise character belonging to neither. The
+     * point of recording both is to run the identical pipeline over each and compare
+     * the answers, which only works if each is ingested alone.
+     */
+    public fun ingest(
+        records: Sequence<LogRecord>,
+        provider: FixProvider = FixProvider.GNSS,
+    ): Session {
         var manifest: SessionManifest? = null
         val raw = mutableListOf<LogRecord.GnssFix>()
         var outOfOrder = 0
@@ -47,7 +64,9 @@ public object SessionIngest {
             when (record) {
                 is LogRecord.Manifest -> manifest = parseManifest(record)
                 is LogRecord.GnssFix -> {
-                    if (record.tNanos <= lastNanos) {
+                    if (record.provider != provider) {
+                        Unit
+                    } else if (record.tNanos <= lastNanos) {
                         outOfOrder++
                     } else {
                         lastNanos = record.tNanos
@@ -72,6 +91,7 @@ public object SessionIngest {
                 horizontalAccuracyM = it.horizontalAccuracyM.toDouble(),
                 satellitesUsed = it.satellitesUsed,
                 speedAccuracyMps = it.speedAccuracyMps.toDouble(),
+                speedMps = it.speedMps.toDouble(),
             )
         }
 
@@ -93,6 +113,7 @@ public object SessionIngest {
                 val reason = FixClassifier.rejectionReason(
                     fix.horizontalAccuracyM.toDouble(),
                     fix.satellitesUsed,
+                    fix.speedMps.toDouble(),
                 )
                 rejected[reason] = (rejected[reason] ?: 0) + 1
             }
@@ -107,6 +128,7 @@ public object SessionIngest {
                 horizontalAccuracyM = fix.horizontalAccuracyM.toDouble(),
                 satellitesUsed = fix.satellitesUsed,
                 quality = quality,
+                provider = fix.provider,
             )
         }
 

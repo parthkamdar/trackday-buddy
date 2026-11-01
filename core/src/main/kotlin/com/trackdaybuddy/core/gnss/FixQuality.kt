@@ -57,12 +57,23 @@ public object FixClassifier {
      */
     public const val MAX_GOOD_SPEED_ACCURACY_MPS: Double = 2.0
 
+    /**
+     * @param speedMps the receiver's reported speed, or a non-finite value when it
+     *   reported none. From log v3 the capture side writes `NaN` rather than `0`,
+     *   because Android returns `0.0f` from `getSpeed()` when `hasSpeed()` is false and
+     *   a zero that means "unknown" is the exact failure P4 exists to prevent
+     *   (docs/17 §F4). Such a fix is rejected here rather than guarded at each of the
+     *   fifteen places speed is consumed: every number this project prints is derived
+     *   from speed, so a fix without it is not a usable fix.
+     */
     public fun classify(
         horizontalAccuracyM: Double,
         satellitesUsed: Int,
         speedAccuracyMps: Double,
+        speedMps: Double = 0.0,
     ): FixQuality {
         if (!horizontalAccuracyM.isFinite() || horizontalAccuracyM <= 0.0) return FixQuality.REJECTED
+        if (!speedMps.isFinite()) return FixQuality.REJECTED
         if (horizontalAccuracyM > MAX_USABLE_HORIZONTAL_ACCURACY_M) return FixQuality.REJECTED
         if (satellitesUsed in 1 until MIN_GOOD_SATELLITES) return FixQuality.REJECTED
 
@@ -76,7 +87,9 @@ public object FixClassifier {
     public fun rejectionReason(
         horizontalAccuracyM: Double,
         satellitesUsed: Int,
+        speedMps: Double = 0.0,
     ): String = when {
+        !speedMps.isFinite() -> "the receiver reported no speed for this fix"
         !horizontalAccuracyM.isFinite() || horizontalAccuracyM <= 0.0 -> "no accuracy reported"
         horizontalAccuracyM > MAX_USABLE_HORIZONTAL_ACCURACY_M ->
             "position accuracy worse than ${MAX_USABLE_HORIZONTAL_ACCURACY_M.toInt()} m"

@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.lap
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
@@ -74,6 +75,7 @@ class LapDetectorTest {
                     bearingAccuracyDeg = -1f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 20,
+                    provider = FixProvider.GNSS,
                 )
             }
             for (i in 0 until samples) {
@@ -93,6 +95,7 @@ class LapDetectorTest {
                     bearingAccuracyDeg = 2f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
             }
         }

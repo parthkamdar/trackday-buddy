@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-02 · Machine: ubuntu · Branch: main · 460 tests green
+Updated: 2026-11-02 · Machine: ubuntu · Branch: main · 465 tests green
 
 **This file is where the work is right now, and nothing else.** History is in
 `git log`. Measurements are in [16-what-we-measured.md](16-what-we-measured.md).
@@ -12,8 +12,10 @@ nobody reads to the end is not a handoff.
 ## The product, in one read
 
 *The one place in `docs/` that carries product context rather than engineering. The
-rest of the product — the brief, users, PRDs, competitive analysis, UX flows — is in
-Notion under Track-buddy. An agent should not need Notion to start work.*
+fuller version — the brief, users, PRDs, competitive analysis, UX flows, the v1
+definition of done — is in Notion under
+[Track-buddy](https://app.notion.com/p/4078c80ae45380749e59ea407d43779b). An agent
+should not need Notion to start work.*
 
 **Who.** Beginner and intermediate riders at Indian trackdays. They pay nothing, they
 have no ECU access, and they have no data engineer. Parth is one of them.
@@ -75,20 +77,31 @@ correction is recorded there: an earlier claim that speed did not sag under poor
 came from a test that excluded the fixes in question.
 
 **The open question is how RaceChrono got it right on the same phone at the same
-moment.** Three candidates in 17 §4, none tested; an hour's riding separates them. That
-is **B0**, and it comes before any more algorithm work — it might be a different
-`LocationRequest` rather than a filter.
+moment.** Three candidates in 17 §4. **B0 is built and on the phone**: log format v3
+tags every fix with its provider, capture registers both `GPS_PROVIDER` and
+`FUSED_PROVIDER`, and `tdb providers <session>` runs the identical pipeline over each
+and prints them side by side
+([ADR 0014](decisions/0014-record-two-location-providers-at-once.md)).
 
-### Two decisions already taken
+**It needs one ride to answer.** Record over a route whose distance you know, then run
+`tdb providers`. Candidate 2 is already half-answered: asking `GPS_PROVIDER` for 100 ms
+changes nothing — the Note 10 answers at 1 Hz either way.
+
+**Verified:** the provider tag end to end. A bench capture indoors recorded six fused
+fixes and zero GNSS fixes, and the tool reported exactly that. **Not verified:** both
+streams populated at once, which needs open sky.
+
+### Decisions already taken
 
 - [ADR 0013](decisions/0013-an-observation-is-a-channel-the-receiver-reports.md):
-  lateral acceleration leaves `OBSERVATIONS`. ADR 0010's exemption was drawn one metric
-  too wide — a second derivative of two channels is not a restatement of one, and that
-  is how 2.65 g reached a rider.
-- The three sessions and RaceChrono's exports are **committed as LFS fixtures**
-  (`tests/fixtures/sessions/track-aruani-s*-20261101.tdblog`,
-  `tests/fixtures/reference/`). Every change to lap detection gets judged against them
-  instead of against synthetic laps, which never surprise anyone.
+  lateral acceleration leaves `OBSERVATIONS`. ADR 0010's exemption was one metric too
+  wide, and that is how 2.65 g reached a rider.
+- [ADR 0014](decisions/0014-record-two-location-providers-at-once.md): log v3 records
+  both providers, never merged. Also: `hasSpeed()`/`hasBearing()` are checked, and
+  `LogWriter.writeGnssFix` has no default provider — it had one for an hour and the
+  feature silently measured nothing.
+- The three sessions and RaceChrono's exports are **committed as LFS fixtures**, so
+  every lap-detection change is judged against the real failure case.
 
 ### What the app does today
 
@@ -106,6 +119,12 @@ branches deleted, contract tags kept (`packet-0002-base`, `packet-0003-base`). P
 
 The running order is [17 §7](17-first-trackday-rca.md#7-the-roadmap-out). Nothing in
 Group A or B needs a trackday; all three sessions are committed fixtures.
+
+**The board in Notion is the source of truth for state and order**
+([Roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02); every item below
+carries its Ref there). The list here mirrors it so a session can start without a Notion
+round-trip. When one of these lands, move the item on the board as well as editing this
+file.
 
 **Group A — stop the app asserting things it cannot know.** A day's work, and it is
 the difference between a bad day and a misleading one.
@@ -128,11 +147,9 @@ the difference between a bad day and a misleading one.
 **Group B — get a usable velocity at all.** Reordered 2026-11-02: lap timing is
 downstream of this, and an algorithm cannot recover distance the input never held.
 
-6. **B0 — log `GPS_PROVIDER` and the fused provider side by side**, plus a run at
-   5–10 Hz, over a known route. One hour, no trackday. RaceChrono measured correctly on
-   this phone at this moment; until we know how, we may be building a filter to solve
-   something a different `LocationRequest` solves for free. **Do this before any more
-   algorithm work.**
+6. **B0 — ride it.** Built and installed. One ride over a known distance, then
+   `tdb providers <session>`. Everything in Group B after this waits on the answer,
+   because it might be a different provider rather than a filter.
 7. **B1 — phase 2, TDCP velocity.** `tdb inspect` reports the receiver **tracking 43
    satellites per epoch while using 8 in its fix**. Computing velocity from the raw
    measurements bypasses the chipset's collapsed solution. The signal is already in

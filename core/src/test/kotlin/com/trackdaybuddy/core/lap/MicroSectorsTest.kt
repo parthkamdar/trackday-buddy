@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.lap
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
@@ -90,6 +91,7 @@ class MicroSectorsTest {
                     bearingAccuracyDeg = 2f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
                 distance += speed * dt
                 t += dt

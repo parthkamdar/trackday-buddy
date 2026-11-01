@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.debrief
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
@@ -298,6 +299,7 @@ class DebriefPipelineTest {
                     bearingAccuracyDeg = 2f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
                 travelled += v
                 i++

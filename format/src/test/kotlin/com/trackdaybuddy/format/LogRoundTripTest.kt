@@ -1,5 +1,6 @@
 package com.trackdaybuddy.format
 
+import com.trackdaybuddy.format.FixProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -37,6 +38,7 @@ class LogRoundTripTest {
                 horizontalAccuracyM = 2.5f, speedAccuracyMps = 0.08f,
                 bearingAccuracyDeg = 1.5f, verticalAccuracyM = 4.0f,
                 satellitesUsed = 23,
+                provider = FixProvider.GNSS,
             )
             writeGnssMeasurement(
                 tNanos = 7_000L,

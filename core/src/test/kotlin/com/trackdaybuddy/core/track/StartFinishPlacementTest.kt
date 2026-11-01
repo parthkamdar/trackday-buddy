@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.track
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
@@ -334,6 +335,7 @@ class StartFinishPlacementTest {
                     bearingAccuracyDeg = 2f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
             }
         }
@@ -351,6 +353,7 @@ class StartFinishPlacementTest {
                     speedMps = 0f, bearingDeg = 0f,
                     horizontalAccuracyM = 6f, speedAccuracyMps = 0.2f,
                     bearingAccuracyDeg = -1f, verticalAccuracyM = 3f, satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
             }
         }

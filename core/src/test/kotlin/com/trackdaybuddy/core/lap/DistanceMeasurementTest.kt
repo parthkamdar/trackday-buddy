@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.lap
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogWriter
@@ -79,6 +80,7 @@ class DistanceMeasurementTest {
                     bearingAccuracyDeg = 10f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
             }
         }

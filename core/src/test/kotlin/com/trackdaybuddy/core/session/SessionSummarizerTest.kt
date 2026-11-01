@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.session
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.CaptureErrorKind
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogWriter
@@ -174,5 +175,6 @@ class SessionSummarizerTest {
         horizontalAccuracyM = 2.5f, speedAccuracyMps = 0.08f,
         bearingAccuracyDeg = 1.5f, verticalAccuracyM = 4f,
         satellitesUsed = 22,
+        provider = FixProvider.GNSS,
     )
 }

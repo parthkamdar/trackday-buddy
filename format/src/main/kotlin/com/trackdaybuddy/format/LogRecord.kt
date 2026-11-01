@@ -65,6 +65,14 @@ public sealed interface LogRecord {
         val bearingAccuracyDeg: Float,
         val verticalAccuracyM: Float,
         val satellitesUsed: Int,
+        /**
+         * Which Android location provider produced this fix.
+         *
+         * Added in log v3 for ADR 0014. A v1 or v2 log carries no provider byte and
+         * reads back as [FixProvider.GNSS], which is what those sessions were: a single
+         * `GPS_PROVIDER` listener. Nothing downstream may assume one provider again.
+         */
+        val provider: FixProvider = FixProvider.GNSS,
     ) : LogRecord
 
     /**
@@ -174,4 +182,34 @@ public sealed interface LogRecord {
         val type: Int,
         val payloadSize: Int,
     ) : LogRecord
+}
+
+
+/**
+ * The Android location provider a fix came from.
+ *
+ * Two of these are logged at once from log v3 onward, and the reason is a measurement
+ * rather than a preference: at Aruani on 2026-11-01 our `GPS_PROVIDER` stream
+ * under-read distance by 30-40 % while RaceChrono, on the same phone at the same
+ * moment, agreed with the bike's odometer to within 4 %
+ * (docs/17-first-trackday-rca.md §4). One candidate explanation is that it was not
+ * reading `GPS_PROVIDER`. This enum is what lets the two be compared on one ride
+ * instead of argued about.
+ */
+public enum class FixProvider(public val wire: Int) {
+    /** `LocationManager.GPS_PROVIDER` — the raw GNSS solution, and every log before v3. */
+    GNSS(0),
+
+    /** `LocationManager.FUSED_PROVIDER` — GNSS blended with the phone's own sensors. */
+    FUSED(1),
+
+    /** A provider the log was written by a newer build that this one does not know. */
+    UNKNOWN(255),
+
+    ;
+
+    public companion object {
+        public fun fromWire(wire: Int): FixProvider =
+            entries.firstOrNull { it.wire == wire } ?: UNKNOWN
+    }
 }

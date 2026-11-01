@@ -86,6 +86,16 @@ public class LogWriter private constructor(
         bearingAccuracyDeg: Float,
         verticalAccuracyM: Float,
         satellitesUsed: Int,
+        /**
+         * No default, deliberately.
+         *
+         * It had one for about an hour, and in that hour a fused fix reached the queue,
+         * was dropped back to GNSS by the writer's dispatch, and the comparison the
+         * whole change exists for silently measured nothing. A default here means
+         * "whatever the caller forgot", and what is forgotten at a writer is lost for
+         * good: the log is the only copy. Every caller states which provider it has.
+         */
+        provider: FixProvider,
     ) {
         begin(RecordType.GNSS_FIX)
         buf.putLong(tNanos)
@@ -94,6 +104,7 @@ public class LogWriter private constructor(
             .putFloat(horizontalAccuracyM).putFloat(speedAccuracyMps)
             .putFloat(bearingAccuracyDeg).putFloat(verticalAccuracyM)
             .put(satellitesUsed.coerceIn(0, 255).toByte())
+            .put(provider.wire.toByte())
         endFrame()
     }
 

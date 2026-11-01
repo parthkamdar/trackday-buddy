@@ -1,5 +1,6 @@
 package com.trackdaybuddy.replay
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.DeviceIdentity
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.GnssCapability
@@ -127,6 +128,7 @@ internal object SyntheticSession {
                     bearingAccuracyDeg = 1.5f,
                     verticalAccuracyM = 4.2f,
                     satellitesUsed = random.nextInt(18, 27),
+                    provider = FixProvider.GNSS,
                 )
 
                 // The receiver clock, once per epoch, as a real measurement callback gives.

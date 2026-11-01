@@ -1,5 +1,7 @@
 package com.trackdaybuddy.core.session
 
+import com.trackdaybuddy.format.FixProvider
+
 import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.geo.Vec3
@@ -48,6 +50,14 @@ public data class FixSample(
     public val horizontalAccuracyM: Double,
     public val satellitesUsed: Int,
     public val quality: FixQuality,
+    /**
+     * Which Android provider reported this fix.
+     *
+     * One session can now hold two streams (ADR 0014). Everything downstream ingests
+     * one provider at a time, so this is here to say which one you are looking at, not
+     * to be branched on.
+     */
+    public val provider: FixProvider = FixProvider.GNSS,
 ) {
     /** Seconds from an arbitrary base, for readable reports. */
     public fun secondsSince(baseNanos: Long): Double = (tNanos - baseNanos) / 1e9

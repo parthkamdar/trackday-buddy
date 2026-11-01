@@ -122,6 +122,14 @@ public class LogReader private constructor(
             bearingAccuracyDeg = buf.float,
             verticalAccuracyM = buf.float,
             satellitesUsed = buf.get().toInt() and 0xFF,
+            // v1 and v2 carry no provider byte. Same reasoning as THERMAL above: those
+            // sessions were a single GPS_PROVIDER listener, which is exactly what
+            // FixProvider.GNSS means, so the default is the truth rather than a guess.
+            provider = if (buf.remaining() >= 1) {
+                FixProvider.fromWire(buf.get().toInt() and 0xFF)
+            } else {
+                FixProvider.GNSS
+            },
         )
 
         RecordType.GNSS_MEASUREMENT -> LogRecord.GnssMeasurement(

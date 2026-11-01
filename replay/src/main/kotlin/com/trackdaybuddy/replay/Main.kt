@@ -38,6 +38,8 @@ usage:
                                   place a start/finish on a loop you have ridden
                                   --at <lat>,<lon> | --at-seconds <t>
                                   [--name "<name>"] [--width <m>]
+  tdb providers <session.tdblog>  GPS_PROVIDER against FUSED_PROVIDER, same ride,
+                                  same pipeline. Needs a log recorded by a v3 build
   tdb ride    <session.tdblog>    what a ride contained: distance, top speed, braking.
                                   No track and no laps needed, so it works on a commute
   tdb debrief <session.tdblog>    three things and the session card
@@ -69,6 +71,7 @@ public fun main(args: Array<String>) {
         "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
         "make-track" -> exitProcess(MakeTrack.run(args.drop(1)))
         "ride" -> exitProcess(RideReport.run(args.drop(1)))
+        "providers" -> exitProcess(Providers.run(args.drop(1)))
         "debrief" -> exitProcess(DebriefReport.run(args.drop(1)))
         "corners" -> exitProcess(Corners.run(args.drop(1)))
         "track" -> exitProcess(TrackReport.run(args.drop(1)))

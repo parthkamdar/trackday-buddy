@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.track
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.lap.LapSet
@@ -235,6 +236,7 @@ class TrackTraceTest {
                     bearingAccuracyDeg = 2f,
                     verticalAccuracyM = 3f,
                     satellitesUsed = 22,
+                    provider = FixProvider.GNSS,
                 )
             }
         }

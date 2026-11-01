@@ -1,5 +1,6 @@
 package com.trackdaybuddy.replay
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.format.LogRecord
@@ -139,6 +140,7 @@ internal object TrackLapSession {
                         bearingAccuracyDeg = 10f,
                         verticalAccuracyM = 3f,
                         satellitesUsed = random.nextInt(18, 32),
+                        provider = FixProvider.GNSS,
                     )
                     records++
 

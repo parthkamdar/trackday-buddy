@@ -16,6 +16,8 @@ import android.location.GnssMeasurementRequest
 import android.location.GnssMeasurementsEvent
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
+import com.trackdaybuddy.format.FixProvider
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -226,11 +228,22 @@ public class CaptureService : Service(), SensorEventListener {
     private fun registerGnss(worker: HandlerThread, handler: Handler) {
         try {
             locationManager.registerGnssStatusCallback(statusCallback, handler)
-            locationManager.requestLocationUpdates(
-                LocationManager.GPS_PROVIDER, 0L, 0f, locationListener, worker.looper,
-            )
+            requestFixes(LocationManager.GPS_PROVIDER, gnssListener, worker, handler, GNSS_INTERVAL_MS)
         } catch (e: SecurityException) {
             recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "location permission: ${e.message}")
+        }
+
+        // The second stream (ADR 0014). Best-effort in every direction: a device
+        // without it, or a refusal, costs the comparison and nothing else — the GNSS
+        // stream above is still the one the whole pipeline reads.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                requestFixes(LocationManager.FUSED_PROVIDER, fusedListener, worker, handler, FUSED_INTERVAL_MS)
+            } catch (e: SecurityException) {
+                recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "fused permission: ${e.message}")
+            } catch (e: IllegalArgumentException) {
+                recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "no fused provider: ${e.message}")
+            }
         }
 
         // See CapabilityProbe.registerMeasurements for why these three branches
@@ -267,15 +280,66 @@ public class CaptureService : Service(), SensorEventListener {
         }
     }
 
-    private val locationListener = LocationListener { location ->
+    /**
+     * Ask a provider for fixes as fast as it will give them.
+     *
+     * API 31 added a `LocationRequest` overload, and it is worth using rather than the
+     * old `minTime = 0`: it states the quality we want explicitly, and it asks for
+     * 100 ms. The Note 10's GNSS engine answers at 1 Hz regardless — but *whether* a
+     * higher request keeps the engine out of duty cycling is one of the three
+     * candidates in docs/17-first-trackday-rca.md §4, and this is what lets the next
+     * ride answer it. The pre-31 path is the old call unchanged.
+     */
+    @SuppressLint("MissingPermission")
+    private fun requestFixes(
+        provider: String,
+        listener: LocationListener,
+        worker: HandlerThread,
+        handler: Handler,
+        intervalMs: Long,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            locationManager.requestLocationUpdates(
+                provider,
+                LocationRequest.Builder(intervalMs)
+                    .setMinUpdateIntervalMillis(0L)
+                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                    .build(),
+                { it.run() },
+                listener,
+            )
+        } else {
+            locationManager.requestLocationUpdates(provider, 0L, 0f, listener, worker.looper)
+        }
+        Log.i(TAG, "requested $provider at ${intervalMs}ms")
+    }
+
+    private val gnssListener = LocationListener { location -> recordFix(location, FixProvider.GNSS) }
+
+    private val fusedListener =
+        LocationListener { location -> recordFix(location, FixProvider.FUSED) }
+
+    private val fixCounts = java.util.concurrent.ConcurrentHashMap<FixProvider, java.util.concurrent.atomic.AtomicInteger>()
+
+    private fun recordFix(location: android.location.Location, provider: FixProvider) {
+        val n = fixCounts.computeIfAbsent(provider) { java.util.concurrent.atomic.AtomicInteger() }
+            .incrementAndGet()
+        // The first fix from each provider, named. A second stream that silently
+        // delivers nothing is the failure this whole change exists to avoid.
+        if (n == 1) Log.i(TAG, "first fix from $provider")
         queue.offer(
             LogRecord.GnssFix(
                 tNanos = location.elapsedRealtimeNanos,
                 latDeg = location.latitude,
                 lonDeg = location.longitude,
                 altM = location.altitude,
-                speedMps = location.speed,
-                bearingDeg = location.bearing,
+                // hasSpeed()/hasBearing() are checked because Android returns 0.0f for
+                // an absent channel, so "unknown" would be logged as "stationary" —
+                // exactly the nullable-double-pretending-to-be-a-value that
+                // docs/00-principles.md P4 forbids. 210 fixes in one Aruani session
+                // carried no bearing at all (docs/17 §F4).
+                speedMps = if (location.hasSpeed()) location.speed else Float.NaN,
+                bearingDeg = if (location.hasBearing()) location.bearing else Float.NaN,
                 horizontalAccuracyM = location.accuracy,
                 speedAccuracyMps =
                     if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else -1f,
@@ -284,6 +348,7 @@ public class CaptureService : Service(), SensorEventListener {
                 verticalAccuracyM =
                     if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else -1f,
                 satellitesUsed = location.extras?.getInt("satellites", 0) ?: 0,
+                provider = provider,
             ),
         )
     }
@@ -500,7 +565,7 @@ public class CaptureService : Service(), SensorEventListener {
                 record.tNanos, record.latDeg, record.lonDeg, record.altM,
                 record.speedMps, record.bearingDeg, record.horizontalAccuracyM,
                 record.speedAccuracyMps, record.bearingAccuracyDeg,
-                record.verticalAccuracyM, record.satellitesUsed,
+                record.verticalAccuracyM, record.satellitesUsed, record.provider,
             )
             is LogRecord.GnssMeasurement -> writer.writeGnssMeasurement(
                 record.tNanos, record.constellation, record.svid, record.cn0DbHz,
@@ -526,7 +591,8 @@ public class CaptureService : Service(), SensorEventListener {
         if (!running.compareAndSet(true, false)) return
         captureStartElapsedNanos = 0L
         sensorManager.unregisterListener(this)
-        runCatching { locationManager.removeUpdates(locationListener) }
+        runCatching { locationManager.removeUpdates(gnssListener) }
+        runCatching { locationManager.removeUpdates(fusedListener) }
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
         runCatching { locationManager.unregisterGnssStatusCallback(statusCallback) }
         writerThread?.join(WRITER_JOIN_MS)
@@ -650,6 +716,23 @@ public class CaptureService : Service(), SensorEventListener {
         private const val BATCH_LATENCY_US = 100_000
 
         private const val BATCH_SIZE = 2048
+        /**
+         * What we ask each provider for. What we get is the measurement (ADR 0014).
+         *
+         * GNSS is asked for 100 ms deliberately: whether a faster request keeps the
+         * engine out of duty cycling is one of the three candidates in
+         * docs/17-first-trackday-rca.md §4, and the Note 10 answering at 1 Hz anyway
+         * is itself the answer to that one.
+         *
+         * The fused provider is asked for 1 Hz, not 100 ms, because it throttles. A
+         * 50-second bench capture on 2026-11-02 asked it for 100 ms and received
+         * nothing at all, while the system log showed its own engine reporting
+         * "location delivery blocked - too fast". A stream we never receive measures
+         * nothing.
+         */
+        private const val GNSS_INTERVAL_MS = 100L
+        private const val FUSED_INTERVAL_MS = 1_000L
+
         private const val FLUSH_INTERVAL_MS = 1_000L
         private const val THERMAL_INTERVAL_MS = 10_000L
 

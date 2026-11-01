@@ -30,12 +30,16 @@ public object LogFormat {
     /**
      * 1 — the original set.
      * 2 — adds GNSS_STATUS and GNSS_CLOCK, and a headroom field on THERMAL.
+     * 3 — adds a provider byte to GNSS_FIX, so more than one location provider can be
+     *     recorded in one session and compared afterwards.
      *
-     * Bumped because carrier phase is useless without satellite geometry and a receiver
-     * clock, and a session recorded without them can never be reprocessed: the
-     * information is not in the file. See docs/16-what-we-measured.md.
+     * v2 was bumped because carrier phase is useless without satellite geometry and a
+     * receiver clock. v3 is bumped for the same class of reason: a session that does
+     * not say which provider a fix came from cannot answer the question in
+     * docs/17-first-trackday-rca.md §4, and the information is not recoverable later.
+     * Older logs read back unchanged; see LogReader.
      */
-    public const val FORMAT_VERSION: Int = 2
+    public const val FORMAT_VERSION: Int = 3
     public const val HEADER_SIZE: Int = 32
     public const val RESERVED_SIZE: Int = 20
 

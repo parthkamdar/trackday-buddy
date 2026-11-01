@@ -36,11 +36,13 @@ class LogFormatV2Test {
         )
 
     @Test
-    fun `the format version is 2`() {
+    fun `the format version is 3`() {
         val out = ByteArrayOutputStream()
         LogWriter.create(out).use { }
         val reader = LogReader.open(ByteArrayInputStream(out.toByteArray()))
-        assertEquals(2, reader.formatVersion)
+        // Bumped deliberately, one version at a time, each with a reason recorded in
+        // LogFormat's KDoc. This assertion exists so a bump cannot happen by accident.
+        assertEquals(3, reader.formatVersion)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.trackdaybuddy.core.session
 
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.core.gnss.FixQuality
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogWriter
@@ -37,6 +38,7 @@ class SessionIngestTest {
         bearingAccuracyDeg = 2f,
         verticalAccuracyM = 3f,
         satellitesUsed = satellites,
+        provider = FixProvider.GNSS,
     )
 
     @Test

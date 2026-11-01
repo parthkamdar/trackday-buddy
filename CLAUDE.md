@@ -128,6 +128,23 @@ So when you hit something you cannot establish from the repo:
 4. **Say what you did not verify.** A result reported without its caveats is a result
    that will be trusted more than it has earned.
 
+### 5. If the data looks wrong or incomplete, stop and say so. Do not analyse it.
+
+This one cost a whole session. A RaceChrono export was supposed to hold three
+20-minute sessions and held **121 seconds each** — obvious from the row count in the
+first minute of looking at it. That was analysed anyway, conclusions were drawn from
+it, and the conclusions were wrong; the real lap tables were in the app and arrived as
+screenshots a day later, and they reversed the answer.
+
+So: when a file is shorter than it should be, a column is missing, a count does not
+match, or a number is off by an order of magnitude — **say so in one line and ask.**
+Parth can re-export or re-read in a minute. The cost of asking is a minute. The cost of
+not asking is a day's tokens spent on a careful analysis of the wrong data, and a
+confident answer that has to be retracted.
+
+Partial data is not a reason to do a partial analysis. It is a reason to get the rest
+of the data.
+
 This applies hardest to anything a rider would see. We suppress metrics we have not
 validated; hold your own answers to the same rule.
 
@@ -145,22 +162,37 @@ command.
 the output. If a step was skipped, say that. If something is done and verified, say it
 plainly without hedging.
 
-## Where product context lives
+## Where things live
 
-**This repo holds engineering only** — principles, requirements the code is cited
-against, architecture, decisions, roadmap and status. Product and project context —
-the brief, users, PRDs, competitive analysis, UX flows, the v1 definition of done and
-the background research in old docs 01, 02, 04 and 05 — lives in Notion under
-Track-buddy (https://app.notion.com/p/4078c80ae45380749e59ea407d43779b).
+**Notion is the source of truth. The repo holds what engineering work needs to hand.**
 
-Do not add product narrative back into `docs/`. If a requirement needs to be cited from
-source, put it in [10-product-spec.md](docs/10-product-spec.md) with a stable section
-number; everything else goes to Notion.
+[Track-buddy in Notion](https://app.notion.com/p/Track-buddy-4078c80ae45380749e59ea407d43779b)
+holds the brief, users, PRDs, competitive analysis, UX flows, the v1 definition of
+done — and **the roadmap**, as a board at
+[Roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02). Every item of
+work, its state and its history belongs there, including items that are finished,
+blocked or abandoned.
 
-**One exception, and only one:** [docs/STATUS.md](docs/STATUS.md) opens with a
-compressed product summary, so an agent arriving at this repo can start without a
-Notion round-trip. That block is the exception to this rule. No other document in
-`docs/` carries product context.
+**`docs/` holds engineering only**, and only what someone writing code needs open
+beside them:
+
+| Stays in the repo | Goes to Notion |
+|---|---|
+| principles, and the requirements code is cited against | the brief, users, PRDs, UX |
+| architecture, conventions, ADRs | prioritisation, dates, what to build next |
+| what we measured, and how to reproduce it | the roadmap and every item's state |
+| how to build, install, pull sessions, debug | progress reporting, competitive work |
+| review checklists a human walks with a phone | anything a non-engineer would read |
+
+`docs/STATUS.md` stays, and stays engineering: **where the work is right now** — what
+is half-finished, what is broken, what to run next, what is unverified. It carries a
+compressed product summary at the top so an agent can start without a Notion
+round-trip, and that block is the only product context in `docs/`. The ordered list of
+what to build, with status, is Notion's.
+
+When a session changes what is being built or finishes something, **update the Notion
+board as well as `STATUS.md`.** A roadmap only in a git repo is a roadmap only
+engineers can see.
 
 ## Session ritual
 
