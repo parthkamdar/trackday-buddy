@@ -11,15 +11,19 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
-import android.content.SharedPreferences
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import com.trackdaybuddy.app.ui.MountChoice
 import com.trackdaybuddy.app.ui.StepState
 import com.trackdaybuddy.app.ui.elapsedLabel
 import com.trackdaybuddy.core.lap.LapDetector
@@ -61,7 +65,22 @@ public class MainActivity : Activity() {
     private lateinit var mapsStatusView: TextView
     private var mapsWorker: Thread? = null
 
+    /**
+     * Where the phone is, this session. One tap for the usual answers.
+     *
+     * Never pre-filled and never restored — see [MountChoice] for what pre-filling it
+     * cost on 2026-11-01.
+     */
+    private lateinit var mountGroup: RadioGroup
+
+    /** Only for [MountChoice.OTHER_LABEL]; hidden otherwise. */
     private lateinit var mountField: EditText
+
+    /** Why Record is disabled, when it is. */
+    private lateinit var mountHintView: TextView
+
+    /** The answer so far. Starts, and returns to, unanswered. */
+    private var mountSelection: MountChoice.Selection = MountChoice.unanswered()
 
     /** Shown under the Record button while a capture is running, e.g. "00:04:12". */
     private lateinit var timerLabel: TextView
@@ -133,6 +152,9 @@ public class MainActivity : Activity() {
         } else {
             applyRecordState(StepState.Done("Stopped — see Sessions tab"))
         }
+        // However this capture ended, the next one is a new session and gets asked
+        // where the phone is again.
+        resetMountChoice()
         refreshSessions()
     }
 
@@ -278,15 +300,39 @@ public class MainActivity : Activity() {
 
         tab.addView(divider())
 
-        // Step 3 — Record (mount field + button + timer)
+        // Step 3 — Record (mount choice + button + timer)
+        mountGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        MountChoice.PRESETS.forEachIndexed { index, preset ->
+            mountGroup.addView(mountRadio(index, preset.label))
+        }
+        mountGroup.addView(mountRadio(MountChoice.OTHER_INDEX, MountChoice.OTHER_LABEL))
         mountField = EditText(this).apply {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             setTypeface(Typeface.MONOSPACE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            hint = "how is the phone mounted? e.g. tank bag, bar mount, thigh bag"
+            hint = "where is it? e.g. jacket inside pocket, backpack"
             setSingleLine()
-            setText(prefs().getString(PREF_MOUNT, "").orEmpty())
+            // Never pre-filled, and nothing is restored into it. See MountChoice.
+            visibility = android.view.View.GONE
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    mountSelection = mountSelection.copy(freeText = s?.toString().orEmpty())
+                    renderMountChoice()
+                }
+
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            })
+        }
+        mountGroup.setOnCheckedChangeListener { _, checkedId ->
+            mountSelection = MountChoice.Selection(
+                index = indexOfRadioId(checkedId),
+                freeText = mountField.text.toString(),
+            )
+            renderMountChoice()
         }
         timerLabel = TextView(this).apply {
             setTextColor(Color.CYAN)
@@ -305,14 +351,25 @@ public class MainActivity : Activity() {
         }
         step3.addView(stepNumberedHeading("3", "Record"))
         step3.addView(stepSubtext(
-            "Fill the mount field first — a session that does not say how the phone was " +
-                "carried cannot be compared with any other.",
+            "Where is the phone, this session? Asked every time and never remembered — " +
+                "a session that does not honestly say how the phone was carried cannot " +
+                "be compared with any other, and placement is the biggest thing we get " +
+                "wrong.",
         ))
+        mountHintView = TextView(this).apply {
+            setTextColor(Color.YELLOW)
+            setTypeface(Typeface.MONOSPACE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 2, 0, 4)
+        }
+        step3.addView(mountGroup)
         step3.addView(mountField)
+        step3.addView(mountHintView)
         step3.addView(recordButtonView)
         step3.addView(timerLabel)
         step3.addView(recordStatusView)
         tab.addView(step3)
+        renderMountChoice()
 
         tab.addView(divider())
 
@@ -460,6 +517,73 @@ public class MainActivity : Activity() {
         layoutParams = lp
     }
 
+    // ── Mount choice ──────────────────────────────────────────────────────────────────
+
+    private fun mountRadio(index: Int, label: String) = RadioButton(this).apply {
+        id = index + MOUNT_RADIO_ID_BASE
+        text = label
+        setTextColor(Color.WHITE)
+        setTypeface(Typeface.MONOSPACE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        // Gloves. The default radio is a 20 dp target in a 48 dp row; this is the row.
+        minHeight = (56 * resources.displayMetrics.density).toInt()
+    }
+
+    /**
+     * A `RadioGroup` with nothing checked reports -1, which is also
+     * [MountChoice.NOTHING_PICKED]. The ids are offset off zero so that no real choice
+     * can ever collide with it.
+     */
+    private fun indexOfRadioId(checkedId: Int): Int =
+        if (checkedId == android.view.View.NO_ID) {
+            MountChoice.NOTHING_PICKED
+        } else {
+            checkedId - MOUNT_RADIO_ID_BASE
+        }
+
+    /**
+     * Makes the Record button match the answer.
+     *
+     * The button is **disabled** until the question is answered, rather than being
+     * tappable and then refusing. A button that takes a press and complains is one a
+     * rider learns to press twice; a button that is plainly not ready is a button that
+     * says what to do next. The reason is spelled out beside it either way, because a
+     * disabled control with no explanation is just a broken one.
+     *
+     * While a capture runs the choice is locked: the note is already in the manifest,
+     * so changing it here would only make the screen disagree with the log.
+     */
+    private fun renderMountChoice() {
+        val capturing = recordState.isRunning
+        mountField.visibility =
+            if (mountSelection.isOther) android.view.View.VISIBLE else android.view.View.GONE
+        for (i in 0 until mountGroup.childCount) {
+            mountGroup.getChildAt(i).isEnabled = !capturing
+        }
+        mountField.isEnabled = !capturing
+
+        if (capturing) {
+            mountHintView.visibility = android.view.View.GONE
+            return
+        }
+        val blocked = MountChoice.whyBlocked(mountSelection)
+        recordButtonView.isEnabled = blocked == null && recordState.isActionable
+        mountHintView.text = blocked.orEmpty()
+        mountHintView.visibility =
+            if (blocked == null) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    /** Back to unanswered, so the next session is asked as freshly as this one. */
+    private fun resetMountChoice() {
+        // Both of these fire their listeners, which write to mountSelection. Clear the
+        // views first and set the state afterwards, so the result does not depend on
+        // what order the framework delivers those callbacks in.
+        mountGroup.clearCheck()
+        mountField.setText("")
+        mountSelection = MountChoice.afterCaptureStarted()
+        renderMountChoice()
+    }
+
     // ── Step state rendering ──────────────────────────────────────────────────────────
 
     private fun applyProbeState(state: StepState) {
@@ -490,6 +614,10 @@ public class MainActivity : Activity() {
             state = state,
             runningLabel = "■  Stop capture",
         )
+        // renderStepState re-enables the button for every non-Running state, so the
+        // mount gate has to be re-applied after it or an unanswered session becomes
+        // recordable again the moment any other step reports.
+        renderMountChoice()
     }
 
     /**
@@ -815,13 +943,16 @@ public class MainActivity : Activity() {
             }
         }
 
-        val mount = mountField.text.toString().trim()
-        if (mount.isEmpty()) {
-            log("Say how the phone is mounted first — without it the session cannot be compared with any other.")
-            applyRecordState(StepState.Failed("Fill the mount field first"))
+        // The button is disabled until this is answered, so reaching here unanswered
+        // would be a bug in the gate rather than a rider mistake. Checked anyway: the
+        // one thing worse than blocking a session is recording one that lies about
+        // where the phone was.
+        val mount = MountChoice.mountNote(mountSelection)
+        if (mount == null) {
+            log("Say where the phone is first — without it the session cannot be compared with any other.")
+            applyRecordState(StepState.Failed(MountChoice.whyBlocked(mountSelection).orEmpty()))
             return
         }
-        prefs().edit().putString(PREF_MOUNT, mount).apply()
 
         val intent = Intent(this, CaptureService::class.java).apply {
             putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
@@ -829,7 +960,10 @@ public class MainActivity : Activity() {
         }
         startForegroundService(intent)
         applyRecordState(StepState.Running("Capturing…"))
-        log("\nCapturing. Screen can go off. Stop from here when you come in.")
+        // Echo the placement back, so a wrong answer is visible now rather than in a
+        // manifest three weeks later.
+        log("\nCapturing. Phone: $mount")
+        log("Screen can go off. Stop from here when you come in.")
         startTimer()
     }
 
@@ -838,6 +972,9 @@ public class MainActivity : Activity() {
             Intent(this, CaptureService::class.java).apply { action = CaptureService.ACTION_STOP },
         )
         applyRecordState(StepState.Done("Stopped — see Sessions tab"))
+        // The next session gets asked where the phone is, even if it is the same
+        // paddock, the same suit and ten minutes later. That is the whole point of A5.
+        resetMountChoice()
         timerHandler.removeCallbacks(timerTick)
         timerLabel.visibility = android.view.View.GONE
         log("\nStopped.")
@@ -1058,9 +1195,13 @@ public class MainActivity : Activity() {
         /** How long a pre-flight warning stays overridable by tapping Record again. */
         const val PREFLIGHT_OVERRIDE_MS = 10_000L
 
-        const val PREFS = "trackday-buddy"
-        const val PREF_MOUNT = "mountNote"
+        /**
+         * Offsets the mount radios' view ids off zero and off `View.NO_ID`.
+         *
+         * `RadioGroup` reports -1 for "nothing checked", which is also
+         * [MountChoice.NOTHING_PICKED], so a real choice must never be able to produce
+         * either value.
+         */
+        const val MOUNT_RADIO_ID_BASE = 0x7D0
     }
-
-    private fun prefs(): SharedPreferences = getSharedPreferences(PREFS, MODE_PRIVATE)
 }

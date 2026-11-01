@@ -36,7 +36,7 @@ internal object TrackChecklist {
             "AT THE TRACK, ONCE",
             listOf(
                 Item("preflight", "Run Pre-flight check"),
-                Item("mount", "Set the mount field: breast pocket"),
+                Item("mount", "Record asks placement each session"),
                 Item("trip-start", "Write down the bike's trip meter"),
                 Item("noise-floor", "Record 2 min standing still"),
             ),

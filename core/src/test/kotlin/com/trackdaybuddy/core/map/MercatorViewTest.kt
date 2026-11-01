@@ -64,6 +64,84 @@ class MercatorViewTest {
         }
     }
 
+    /**
+     * Aruani Grid's mapped layout: 812 m round, inside a 168 x 143 m box
+     * (docs/17-first-trackday-rca.md §1). Centred where the backdrop cached on the
+     * phone on 2026-10-30 was centred, so this is the framing that actually happened.
+     */
+    private val aruaniBox = GeoBounds(
+        minLatDeg = 12.8768 - 0.001285 / 2,
+        minLonDeg = 77.74268 - 0.001548 / 2,
+        maxLatDeg = 12.8768 + 0.001285 / 2,
+        maxLonDeg = 77.74268 + 0.001548 / 2,
+    )
+
+    @Test
+    fun `a backdrop is never requested above the zoom the imagery has`() {
+        // F7: the 215 m frame around Aruani fits zoom 19, so that is what was asked
+        // for, and Mapbox returned an upsampled blur rather than an error. The cached
+        // file on the phone is named z19. The limit is the imagery's, not ours.
+        val view = MercatorView.cover(aruaniBox, 1280)
+        assertTrue(
+            view.zoom <= MercatorView.SATELLITE_MAX_ZOOM,
+            "Aruani framed at zoom ${view.zoom}, above the imagery's ceiling of " +
+                "${MercatorView.SATELLITE_MAX_ZOOM} — this is the blurred backdrop again",
+        )
+
+        // And the cap is what is doing the work here, not a coincidence of the box
+        // size: uncapped, the same box still asks for more than the imagery holds.
+        val uncapped = MercatorView.cover(aruaniBox, 1280, maxZoom = 22)
+        assertTrue(
+            uncapped.zoom > MercatorView.SATELLITE_MAX_ZOOM,
+            "this box no longer exceeds the ceiling without the cap, so the test " +
+                "proves nothing — it came out at zoom ${uncapped.zoom}",
+        )
+    }
+
+    @Test
+    fun `no box, however small, gets past the ceiling`() {
+        // A session that never moved has a zero-span box, and zoomToFit answers
+        // maxZoom for one rather than dividing by zero. That path has to honour the
+        // ceiling too: it used to return 22.
+        val stationary = GeoBounds(aruani.latDeg, aruani.lonDeg, aruani.latDeg, aruani.lonDeg)
+        assertEquals(MercatorView.SATELLITE_MAX_ZOOM, MercatorView.cover(stationary, 1280).zoom)
+
+        // Every scale from a paddock to a commute.
+        for (spanDeg in listOf(1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1)) {
+            val box = GeoBounds(
+                aruani.latDeg, aruani.lonDeg,
+                aruani.latDeg + spanDeg, aruani.lonDeg + spanDeg,
+            )
+            val zoom = MercatorView.cover(box, 1280).zoom
+            assertTrue(
+                zoom <= MercatorView.SATELLITE_MAX_ZOOM,
+                "a $spanDeg deg box asked for zoom $zoom",
+            )
+        }
+    }
+
+    @Test
+    fun `capping the zoom still covers the whole box`() {
+        // The cap must not crop. Dropping two zoom levels shrinks the image in pixels
+        // and coarsens the ground resolution; it must not lose the corners, because a
+        // backdrop that cuts off the corner the rider opened the map to look at is
+        // worse than a blurred one.
+        val view = MercatorView.cover(aruaniBox, 1280)
+        val corners = listOf(
+            GeoPoint(aruaniBox.minLatDeg, aruaniBox.minLonDeg),
+            GeoPoint(aruaniBox.minLatDeg, aruaniBox.maxLonDeg),
+            GeoPoint(aruaniBox.maxLatDeg, aruaniBox.minLonDeg),
+            GeoPoint(aruaniBox.maxLatDeg, aruaniBox.maxLonDeg),
+        )
+        for (corner in corners) {
+            val (x, y) = view.project(corner)
+            assertTrue(
+                x >= -1.0 && x <= view.widthPx + 1.0 && y >= -1.0 && y <= view.heightPx + 1.0,
+                "$corner landed at ($x, $y) outside a ${view.widthPx}x${view.heightPx} image",
+            )
+        }
+    }
+
     @Test
     fun `ENU and Mercator disagree enough to matter, which is why this type exists`() {
         // The reason the overlay is not just drawn in ENU metres. At 13 degrees north

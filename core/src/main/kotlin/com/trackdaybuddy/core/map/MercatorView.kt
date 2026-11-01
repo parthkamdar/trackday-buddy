@@ -87,10 +87,17 @@ public data class MercatorView(
          *
          * The renderer is then responsible for fitting a differently-shaped image
          * into its rectangle without distorting it.
+         *
+         * [maxZoom] defaults to [SATELLITE_MAX_ZOOM], because asking for more than the
+         * imagery holds buys nothing and costs sharpness.
          */
-        public fun cover(bounds: GeoBounds, maxSidePx: Int): MercatorView {
+        public fun cover(
+            bounds: GeoBounds,
+            maxSidePx: Int,
+            maxZoom: Int = SATELLITE_MAX_ZOOM,
+        ): MercatorView {
             val side = maxSidePx.coerceAtLeast(MIN_SIDE_PX)
-            val zoom = WebMercator.zoomToFit(bounds, side, side)
+            val zoom = WebMercator.zoomToFit(bounds, side, side, maxZoom)
             val world = WebMercator.worldPixels(zoom)
             val wPx = kotlin.math.abs(
                 WebMercator.xFraction(bounds.maxLonDeg) - WebMercator.xFraction(bounds.minLonDeg),
@@ -111,5 +118,23 @@ public data class MercatorView(
 
         /** Below this a static image is too small to be worth drawing, or to request. */
         public const val MIN_SIDE_PX: Int = 64
+
+        /**
+         * The highest zoom the satellite style has real imagery at.
+         *
+         * **This limit is the imagery's, not ours.** Mapbox's `satellite-v9` has no
+         * native coverage above about zoom 17 at Aruani, and a static-image request
+         * above it does not fail — it returns an upsampled blur at the size asked
+         * for, which on the phone looks exactly like a rendering bug. That is what
+         * happened on 2026-11-01: the 215 m frame around the circuit fits zoom 19,
+         * [cover] asked for zoom 19, and the backdrop came back soft
+         * (docs/17-first-trackday-rca.md §F7, item D1). At zoom 17 the same circuit is
+         * sharp.
+         *
+         * So this is a ceiling on *what we request*, not a judgement about what is
+         * useful to see. Raise it only when there is imagery to raise it to, which is
+         * a per-track fact about the provider rather than anything about this code.
+         */
+        public const val SATELLITE_MAX_ZOOM: Int = 17
     }
 }

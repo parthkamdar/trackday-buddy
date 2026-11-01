@@ -72,6 +72,11 @@ internal object Backdrop {
      * that is still there in a paddock with no signal
      * ([com.trackdaybuddy.core.map.BackdropFrame]).
      *
+     * The zoom is capped at [MercatorView.SATELLITE_MAX_ZOOM] by `cover` itself, so
+     * the phone and `tdb map --satellite` ask for the same thing. Above that ceiling
+     * Mapbox upsamples rather than failing, which is why this was a blur and not an
+     * error (docs/17-first-trackday-rca.md §F7).
+     *
      * Blocking. Call it off the main thread.
      */
     fun fetch(context: Context, bounds: GeoBounds): Result<Image> {
