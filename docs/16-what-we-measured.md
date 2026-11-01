@@ -301,8 +301,16 @@ limited to the chipset's own position solution.
   No SIM does not affect accuracy — GNSS is receive-only and a fix is a fix. What a
   network buys is A-GNSS: cached ephemeris that cuts time to first fix from 30–60 s to a
   few seconds, measured at **7.8 s** here over Wi-Fi. On a phone with a SIM it is simply
-  always quick. We read `GPS_PROVIDER` directly and never the fused or network provider,
-  so no Wi-Fi or cell positioning enters the data either way.
+  always quick.
+  **Corrected 2026-11-02:** this note used to end "we read `GPS_PROVIDER` directly and
+  never the fused or network provider, so no Wi-Fi or cell positioning enters the data
+  either way." The first half stopped being true with
+  [ADR 0014](decisions/0014-record-two-location-providers-at-once.md), which registers
+  `FUSED_PROVIDER` alongside it. The second half was never measured: whether the
+  platform's fused provider draws on Wi-Fi or cell positioning on the Note 10 is
+  **unknown**, and if it does, its stream is not equivalent offline. So the B0
+  comparison ride is ridden with the network up — not because recording needs it, but so
+  that connectivity is not a difference between the two streams being compared.
   **Confirmed on 2026-10-28:** with a hotspot connected, first fix came in **7.8 s**.
 - **Night makes no difference.** GNSS is radio, not optical. Ionospheric delay is
   slightly lower at night and the phone runs cooler. Sky view is what matters.
