@@ -48,29 +48,36 @@ problem being re-done.
 ## Now
 
 **The first trackday happened on 2026-11-01 and every headline number was wrong.**
-The full post-mortem is [17-first-trackday-rca.md](17-first-trackday-rca.md) — read it
-before changing anything in lap detection or the debrief. In one paragraph:
+The post-mortem is [17-first-trackday-rca.md](17-first-trackday-rca.md) — read it
+before changing anything in capture, lap detection or the debrief. In short:
 
 The receiver loses about **70 % of its satellites the moment track riding starts** and
 gets them back when the bike stops — 26 satellites and 6 m accuracy stationary, 9
-satellites and 24 m riding, in all three sessions. At 24 m noise on a circuit that fits
-in a 168 × 143 m box, a 42 m start/finish gate cannot be crossed reliably, so lap
-timing produced 3 laps of 1:28 / 2:58 / 5:03 where there should have been eleven of
-about a minute. The app printed them anyway. It also printed a lateral acceleration of
-**2.65 g**, which no motorcycle has ever done.
+satellites and 24 m riding, in all three sessions. Everything else follows.
 
-**What is not to blame**, with evidence in 17 §3: our location request (two apps on the
-one phone saw positions a median 2.5–8.2 m apart), the quality filter (<1 % of
-distance), speed attenuation (mean speed is flat across every accuracy band), and the
-Doppler distance method (it agrees with chord-summing to 3 % over 22 km of road).
+**Distance is 30–40 % low and the odometer was right.** RaceChrono's own lap tables
+(9.222 / 12.444 / 10.714 km) agree with the trip meter (8.9 / 12.3 / 10.6) to 1–4 %;
+we reported 6.60 / 7.66 / 6.67. While riding we measure 29–34 km/h where the truth is
+about 52. It does not need RaceChrono's distance to prove: session 2 holds **13 timed
+laps of an 812 m circuit**, which is at least 10.6 km, and we recorded 7.64.
 
-**Unresolved:** our distance is 1.35–1.61× below the bike's trip meter and three
-hypotheses survive (17 §4). One known-distance run settles it.
+**Lap timing produced 3 / 4 / 1 laps against RaceChrono's 6 / 13 / 9**, with times of
+1:28, 2:58 and 5:03 against a real lap of about a minute. At 24 m noise on a circuit
+that fits in a 168 × 143 m box, a 42 m gate cannot be crossed reliably — and the
+re-trigger filter made it worse by deriving the minimum lap length from the crossings
+it had already failed to find.
 
-**The roadmap out is [17 §7](17-first-trackday-rca.md#7-the-roadmap-out)** and it is
-the running order below. Group A stops the app asserting things it cannot know; Group B
-is TDCP and shape-based lap detection, which is the real fix; Group C is placement and
-is the biggest single lever.
+**The app printed all of it as fact**, including a lateral acceleration of 2.65 g.
+
+**Ruled out with evidence** (17 §3): our fix request (two apps on one phone saw
+positions a median 2.5–8.2 m apart), the quality filter, and the dropouts. One
+correction is recorded there: an earlier claim that speed did not sag under poor signal
+came from a test that excluded the fixes in question.
+
+**The open question is how RaceChrono got it right on the same phone at the same
+moment.** Three candidates in 17 §4, none tested; an hour's riding separates them. That
+is **B0**, and it comes before any more algorithm work — it might be a different
+`LocationRequest` rather than a filter.
 
 ### Two decisions already taken
 
@@ -85,11 +92,9 @@ is the biggest single lever.
 
 ### What the app does today
 
-Record → debrief → map, on the phone, offline. Two debrief tabs (lap table, raw
-figures), a page per lap, a satellite backdrop framed on the track
-([ADR 0012](decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)),
-and a 24-item trackday checklist. All of it works. None of it is trustworthy on a
-session like 2026-11-01's, and nothing in it says so — that is item A1.
+Record → debrief → map, offline. Two debrief tabs, a page per lap, a satellite backdrop
+framed on the track, a 24-item checklist. All of it runs. None of it is trustworthy on
+a session like 2026-11-01's, and nothing in it says so — that is A1.
 
 ## In flight
 
@@ -120,31 +125,34 @@ the difference between a bad day and a misleading one.
 5. **A5 — stop pre-filling the mount field.** All three sessions are labelled "In
    pants pocket" from a stale preference.
 
-**Group B — make lap timing survive 24 m noise.** The real engineering.
+**Group B — get a usable velocity at all.** Reordered 2026-11-02: lap timing is
+downstream of this, and an algorithm cannot recover distance the input never held.
 
-6. **B1 — phase 2, TDCP velocity.** Carrier phase is valid in all three sessions, and
-   velocity is far less sensitive than position to the geometry collapse. This is now
-   the critical path, not a phase in a list.
-7. **B2 — lap detection from path shape**, not an absolute gate: find the lap period by
-   correlating the path against itself. A constant position offset is common to both
-   passes and cancels.
-8. **B3 — a noise-aware gate as the fallback**, widened by the receiver's own reported
+6. **B0 — log `GPS_PROVIDER` and the fused provider side by side**, plus a run at
+   5–10 Hz, over a known route. One hour, no trackday. RaceChrono measured correctly on
+   this phone at this moment; until we know how, we may be building a filter to solve
+   something a different `LocationRequest` solves for free. **Do this before any more
+   algorithm work.**
+7. **B1 — phase 2, TDCP velocity.** `tdb inspect` reports the receiver **tracking 43
+   satellites per epoch while using 8 in its fix**. Computing velocity from the raw
+   measurements bypasses the chipset's collapsed solution. The signal is already in
+   every log we have.
+8. **B2 — lap detection from path shape**, not an absolute gate: find the lap period by
+   correlating the path against itself, so a common position offset cancels.
+9. **B3 — a noise-aware gate as the fallback**, widened by the receiver's own reported
    accuracy, so a gate is missed loudly rather than silently.
 
 **Group C — fix the input.** Worth more than B, and cheap.
 
-9. **C1 — one placement session, measured.** Breast pocket vs trouser pocket, leathers
+10. **C1 — one placement session, measured.** Breast pocket vs trouser pocket, leathers
    vs textile, satellite count as the readout. 17 §F1 says riding posture dominates; it
    does not say which part.
-10. **C2 — a known-distance run** to settle the distance question (17 §4). Ten minutes,
-    no trackday, and it is what lets `DISTANCE_RIDDEN` become the first validated
-    metric.
-11. **C3 — full-session RaceChrono exports** next time. The 121-second exports cannot
-    test anything that matters.
+11. **C3 — full-session RaceChrono exports** next time. The 121-second ones cannot be
+    wired into CI, and the lap tables that resolved 17 §4 exist only as screenshots.
 
-**Still waiting, unchanged by all this:** sector markers and the progress view
-(phase 8), the fixture-completeness CI test, a braking model in `tdb synth --track`,
-and [reviews/phase8-screens.md](reviews/phase8-screens.md).
+**Still waiting:** sector markers, the progress view, the fixture-completeness CI
+test, a braking model in `tdb synth --track`, and
+[reviews/phase8-screens.md](reviews/phase8-screens.md).
 
 ## Blocked
 

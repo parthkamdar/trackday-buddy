@@ -410,17 +410,34 @@ dropouts. Upright road riding does not reproduce it.
 
 **The Doppler distance channel is sound at 8 m accuracy.** On the ride to the circuit,
 speed-integration and chord-summing agree to **3 %** over 22 km (22.19 vs 22.86 km),
-against a straight-line distance of 16.31 km — a road circuity of 1.36. This is the
-best validation the distance method has.
+against a straight-line distance of 16.31 km — a road circuity of 1.36. The arithmetic
+is not the problem; the input is.
 
-**Speed does not sag as the fix degrades.** Pooled over all three track sessions, mean
-moving speed by reported-accuracy band: 30, 37, 38, 36, 34, 35, 34 km/h at 6, 8, 12,
-16, 24, 32, 48 m, with p95 between 52 and 61 km/h in every band.
+**At the track, distance under-reads by 30–40 %.** Ours 6.60 / 7.66 / 6.67 km against
+RaceChrono's own lap tables (9.222 / 12.444 / 10.714 km) and the bike's trip meter
+(8.9 / 12.3 / 10.6 km), which agree with each other to 1–4 %. Session 2 alone holds 13
+RaceChrono-timed laps of an 812 m circuit — at least 10.6 km — where we recorded 7.64.
+
+**The speed channel loses about 40 % while riding.** Over all fixes, binned by
+satellites used: 3.3 km/h at 20+ satellites (stationary), then 27.0, 34.0, 31.0 and
+29.3 km/h at 14–19, 10–13, 7–9 and 4–6. RaceChrono's lap times put the real figure at
+about **52 km/h**. The speed implied by differencing our own reported positions — 31 to
+40 km/h — is also far short, so the position stream is travelling a shorter path than
+the motorcycle did.
+
+> An earlier revision of this file claimed the opposite, from a test that conditioned
+> on fixes already moving faster than 3 m/s. That excluded exactly the fixes where the
+> estimate had collapsed. Corrected 2026-11-02.
+
+**Dropouts are not where the distance goes.** Across every gap longer than 2.5 s we
+credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the
+gap edges.
+
+**The receiver tracks far more than it uses.** 43 satellites per epoch carry valid
+carrier phase while the position solution uses 8 — which is the reason to expect TDCP
+to beat the chipset's own velocity.
 
 **Two apps on one phone see the same receiver.** Over the 121 s that RaceChrono's
 export overlaps our log, the median difference between the two apps' reported positions
-is 2.5 / 4.1 / 8.2 m.
-
-**Still unmeasured:** whether the distance shortfall against the odometer (ratios 1.35,
-1.61, 1.59) is the odometer, the dropouts, or the mapped lap length. See 17 §4 — it
-needs one known-distance run.
+is 2.5 / 4.1 / 8.2 m. **How RaceChrono then produced a correct distance from it is
+unmeasured** — three candidates in 17 §4, and an hour's riding separates them.

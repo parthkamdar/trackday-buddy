@@ -24,6 +24,9 @@ carries a confidence. Nothing here is guessed.
 | odometer | 8.9 km | 12.3 km | 10.6 km |
 | laps shown | 3 | 4 | 1 |
 | lap times shown | 1:28 / 2:58 / 5:03 | 3:54 / 1:00 / 1:46 / 4:23 | 5:06 |
+| **laps RaceChrono timed** | **6** | **13** | **9** |
+| **its best lap** | **1:03.36** | **1:00.24** | **1:00.32** |
+| **its session distance** | **9.222 km** | **12.444 km** | **10.714 km** |
 
 Mount field on all three: **"In pants pocket"**. The checklist said breast pocket.
 
@@ -138,6 +141,16 @@ the backdrop is a blur. At zoom 17 the circuit is perfectly sharp.
 
 ---
 
+### F8 — Our distance under-reads by 30–40 %, and the odometer was right. **Confirmed.**
+
+6.60 / 7.66 / 6.67 km against RaceChrono's 9.222 / 12.444 / 10.714 and a trip meter
+reading 8.9 / 12.3 / 10.6. While riding we report 29–34 km/h where the real figure is
+about 52. Both our speed channel and our position stream fall short, because both are
+outputs of the same 8-satellite solution. Full evidence and the arithmetic in §4.
+
+**This is the finding that matters most after F1**, because unlike lap timing it cannot
+be fixed by a better algorithm over the same input.
+
 ## 3. What is **not** the cause
 
 Ruled out with evidence, so the fix does not chase them.
@@ -152,69 +165,117 @@ comparison covers the paddock, not the riding.)
 fixes only* differs by less than 1 % (6.541 vs 6.600 km in S1). Rejecting bad fixes
 costs nothing in distance.
 
-**Not speed attenuation under poor signal.** Pooled over all three sessions, mean
-moving speed by accuracy band: 30, 37, 38, 36, 34, 35, 34 km/h at 6, 8, 12, 16, 24, 32,
-48 m. p95 speed is 52–61 km/h in every band. **The speed channel does not sag as the
-fix degrades.**
+**The Doppler *method* is sound where the fix is sound.** On the ride to the circuit,
+Doppler integration and chord-summing agree to **3 %** over 22 km (22.19 vs 22.86 km),
+at 1.36 × the straight-line distance — a normal road circuity. The arithmetic is not
+the problem.
 
-**Not the Doppler method.** On the ride to the circuit, Doppler integration and
-chord-summing agree to **3 %** over 22 km (22.19 vs 22.86 km), and the result is 1.36 ×
-the straight-line distance, a normal road circuity factor. Two independent methods
-agreeing to 3 % over 22 km is the strongest validation this channel has ever had.
+> **Correction, 2026-11-02.** An earlier version of this section also claimed "not
+> speed attenuation under poor signal", on the grounds that mean speed was flat across
+> accuracy bands. **That test was wrong and the claim was wrong.** It conditioned on
+> fixes already moving faster than 3 m/s, which is precisely the set that excludes a
+> collapsed speed estimate. Redone over all fixes, §4 shows the speed channel loses
+> about 40 % while riding. The fix request, the quality filter and the dropouts above
+> remain ruled out.
 
 ---
 
-## 4. The distance shortfall: unresolved
+## 4. The distance shortfall: resolved — **we are wrong, not the odometer**
 
-| | S1 | S2 | S3 |
+RaceChrono's full lap tables arrived on 2026-11-02 and settle it. They were not in the
+CSV exports (§5); they are in the app.
+
+| | S1 07:25 | S2 08:05 | S3 08:52 |
 |---|---|---|---|
-| our Doppler | 6.60 | 7.66 | 6.67 km |
-| our chord-summed | 7.64 | 9.19 | 7.23 km |
-| odometer | 8.9 | 12.3 | 10.6 km |
-| odometer ÷ ours | 1.35 | 1.61 | 1.59 |
+| RaceChrono timed laps | 6 | **13** | **9** |
+| best lap | 1:03.36 | 1:00.24 | 1:00.32 |
+| its lap distance | 0.88–0.91 km | 0.86–0.92 km | 0.86–0.92 km |
+| **RaceChrono session** | **9.222 km** | **12.444 km** | **10.714 km** |
+| **odometer** | **8.9 km** | **12.3 km** | **10.6 km** |
+| **ours** | **6.60 km** | **7.66 km** | **6.67 km** |
 
-Three hypotheses. I cannot choose between them from this data.
+**RaceChrono and the trip meter agree to 1–4 %.** Two independent references, one of
+them mechanical. My earlier hypothesis that the odometer over-read was wrong, and I had
+put it at about even odds; it is now excluded.
 
-**H1 — the odometer over-reads or covers more riding than the session.**
-*Confidence: moderate (~50 %).* Supporting: the Doppler method validated to 3 % on the
-same morning; mean moving speed was 34–38 km/h with a p95 of 55 and a maximum of 76,
-and for 8.9 km in the 10.4 minutes of riding the session contains, the average would
-have to be 51 km/h — implausible on a 812 m circuit with ten corners. Against: a 35 %
-speedometer error is far beyond the 5–10 % bikes normally show, so this needs the
-readings to include paddock and transit riding outside the recorded session.
+### It does not even need RaceChrono's distance
 
-**H2 — real distance was lost to the fix dropouts.**
-*Confidence: low-moderate (~30 %).* Supporting: the odometer ratio tracks GNSS quality
-(1.35 on the good session, 1.59–1.61 on the bad two). Against: distance over all raw
-fixes equals distance over usable fixes, and the trapezoid integrates across a gap
-rather than skipping it.
+The strongest form of the argument uses only its lap **count** and lap **times**, plus
+the circuit's own surveyed length:
 
-**H3 — the mapped lap length is not the lap he rode.**
-*Confidence: low (~20 %).* Aruani has more tarmac than OSM's 812 m loop covers, and if
-the day's layout was longer, every lap-count inference above moves. Median distance
-from our fixes to the mapped centreline was 15 m, which is consistent with him riding
-the mapped layout, but 15 m is also just the noise.
+> Session 2 holds **13 timed laps**. The circuit is 812 m by OSM survey. Thirteen laps
+> is therefore **at least 10.6 km**, before the out lap and the in lap. Our total for
+> the whole session is **7.64 km**.
+>
+> Session 3 holds **9 timed laps** — at least 7.3 km. Our total is 6.69 km.
 
-**The test that settles it** costs ten minutes and no trackday: ride a measured
-straight — a marked kilometre, or two points fixed on satellite imagery — and compare
-the trip meter, our distance, and the map. Until that is done, `DISTANCE_RIDDEN` stays
-an observation and does not enter `MetricValidation.VALIDATED`.
+You cannot go round an 812 m loop thirteen times and record 7.6 km.
 
----
+### Where it is lost: the speed channel, while riding
 
-## 5. What the reference data could not tell us
+Binned by satellites used, over **all** fixes (the correction in §3):
 
-RaceChrono's three CSV exports each stop at **elapsed_time 121.0 s** — 2420 rows, all
-of them before or at the very start of riding. They are not a lap-time reference and
-not a distance reference for the session.
+| satellites | share of session | our mean speed | speed implied by our own positions |
+|---|---|---|---|
+| 20+ (stationary, paddock) | 24 % | 3.3 km/h | 4.6 km/h |
+| 14–19 | 13 % | 27.0 km/h | 31.4 km/h |
+| 10–13 | 20 % | 34.0 km/h | 39.5 km/h |
+| 7–9 | 26 % | 31.0 km/h | 37.7 km/h |
+| 4–6 | 17 % | 29.3 km/h | 34.0 km/h |
 
-They were still worth having: they are the only independent view of the same receiver
-at the same moment, and they are what rules out our location request as the cause.
+While riding we report **29–34 km/h**. RaceChrono's lap times and distances put the
+real figure at **52 km/h** (0.88 km in 61 s). We are low by about 40 %.
 
-**For the next trackday the export must cover the whole session.** Without that, the
-comparison gate in [11 §5](11-engineering.md) has nothing to run against.
+**And it is not only the speed channel.** The speed implied by differencing our own
+reported *positions* is 31–40 km/h — also far below 52. The position stream is
+travelling a shorter path than the motorcycle did. That is why the trajectory looks
+like a shrunken tangle inside the circuit rather than a lap of it.
 
----
+**Both come from the same place.** Position and Doppler velocity are two outputs of one
+degraded solution computed from 8 satellites. When the solution collapses, the engine
+smooths — and a smoothed path is a *shorter* path, with corners cut and speed sagging.
+
+Dropouts are **not** the mechanism: across every gap longer than 2.5 s we credited 248 /
+1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges. The
+trapezoid integrates across a gap correctly. The loss is spread through the riding, not
+concentrated at the holes.
+
+### The one thing still unexplained
+
+**How RaceChrono got it right on the same phone at the same moment.** It read the same
+receiver — over the window its export covers, the two apps' positions differ by a median
+of 2.5–8.2 m — and yet its session distances match a mechanical odometer to 1–4 %.
+
+Three candidates, none tested:
+
+| | Confidence | How to test |
+|---|---|---|
+| It uses the **fused provider** (GNSS blended with the phone's own inertial sensors) rather than raw `GPS_PROVIDER`, so it dead-reckons through the signal collapse | ~45 % | log both providers simultaneously for one session |
+| It requests a **higher update rate**, keeping the GNSS engine in continuous tracking instead of letting it duty-cycle | ~30 % | request 5–10 Hz and compare |
+| It computes its own velocity from **raw GNSS measurements** rather than trusting the chipset's solution | ~25 % | this is our phase 2 either way |
+
+The third is the one we were going to build anyway, and §6 of our own `tdb inspect`
+output is the reason to expect it to work: **the receiver was tracking 43 satellites per
+epoch while using 8 in its position solution.** There is far more signal in the raw
+measurements than the chipset's PVT is making use of.
+
+## 5. The reference data, and what it took to get it
+
+RaceChrono's three **CSV exports** each stop at **elapsed_time 121.0 s** — 2420 rows,
+all of them before or at the very start of riding. They are not a lap-time reference
+and not a distance reference.
+
+They were still worth having, for the one thing they prove: over the window they cover,
+the two apps' reported positions differ by a median of 2.5 / 4.1 / 8.2 m. Both were
+reading the same receiver, so our fix request is not the difference between us.
+
+**The lap tables are in the RaceChrono app, not in the export**, and they are what
+resolved §4: lap count, lap times, per-lap distance and session distance for all three
+sessions. Screenshots on 2026-11-02.
+
+**For the next trackday the CSV export must cover the whole session**, or the comparison
+gate in [11 §5](11-engineering.md) still has nothing to run against — and nothing can be
+wired into CI from a screenshot.
 
 ## 6. Evidence
 
@@ -253,13 +314,21 @@ S3 should have opened with *"this session cannot be timed"*, not with a lap time
 | A4 | **Derive the lap debounce from the track, not from the crossings found.** The track file knows the circuit is 812 m. Using the median gap between detected crossings makes missed crossings self-reinforcing (F3). | `LapDetector` |
 | A5 | **Stop pre-filling the mount field.** All three sessions are labelled "In pants pocket" from a stale preference. A session that does not say how the phone was carried cannot be compared with any other — so make it a choice, every time. | `MainActivity` |
 
-### Group B — make lap timing survive 24 m noise
+### Group B — get a usable velocity at all
 
-This is the real engineering, and it is the reason to stop trying to patch the gate.
+Reordered on 2026-11-02, once §4 showed the speed channel is 40 % low while riding.
+Lap timing is downstream of this: an algorithm cannot recover distance the input never
+contained.
+
+**B0 comes first because it is cheap and it might be a one-line fix.** RaceChrono, on
+the same phone at the same moment, measured the distance correctly. Until we know how,
+we may be building a Kalman filter to solve a problem that a different
+`LocationRequest` solves for free.
 
 | # | Change | Why it is the answer |
 |---|---|---|
-| B1 | **Phase 2 — TDCP velocity.** Carrier phase is present and valid in all three sessions. Time-differenced carrier phase gives velocity at centimetres per second and is **far less sensitive to the geometry collapse that destroyed the position solution**. It was already the plan; this is the evidence that it is the critical path. | position is unusable, velocity may not be |
+| **B0** | **Log `GPS_PROVIDER` and the fused provider side by side for one ride**, plus a run at 5–10 Hz, and compare distance against a known route. One hour, no trackday. | §4 names three candidates for how RaceChrono succeeded and this test separates them |
+| B1 | **Phase 2 — TDCP velocity.** Carrier phase is present and valid in all three sessions, and `tdb inspect` reports the receiver **tracking 43 satellites per epoch while using 8 in its fix**. Computing velocity ourselves from the raw measurements bypasses the chipset's collapsed solution entirely. This is no longer a phase in a list; it is the critical path. | the signal is in the log, the chipset is throwing it away |
 | B2 | **Lap detection from path shape, not from an absolute gate.** With a good relative path from B1, find the lap period by correlating the path against itself and cut laps at the best-matching point. A circuit is the only closed curve the rider repeats; that is a signal that survives a 24 m absolute offset, because the offset is common to both passes. | removes the dependence on knowing *where* you are |
 | B3 | **A noise-aware gate, as the fallback.** Widen the crossing test by the receiver's own reported accuracy and require the direction of travel to agree, so a gate is missed loudly rather than silently. | honest degradation |
 | B4 | **Replay harness for all three sessions as committed fixtures.** Every change above gets judged against real Aruani data instead of synthetic laps that never surprise anyone. | the sessions are the first real fixtures this project has |
