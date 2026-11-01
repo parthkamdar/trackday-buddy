@@ -7,6 +7,7 @@ import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.session.FixSample
 import com.trackdaybuddy.core.session.PathLength
 import com.trackdaybuddy.core.session.Session
+import com.trackdaybuddy.core.track.TrackFrame
 import com.trackdaybuddy.format.track.TrackLine
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -25,22 +26,46 @@ import kotlin.math.sqrt
  *
  *  - **Direction.** A one-way gate only counts a crossing travelled the right way.
  *  - **Distance, not time, debounces.** A rider stopped on the line covers no ground, so
- *    a distance rule rejects what a time rule would wave through. The threshold is
- *    derived from the crossings themselves, so it holds on a 1 km kart track and a
- *    5.5 km circuit without being told which it is (docs/10-product-spec.md §2.5.1).
+ *    a distance rule rejects what a time rule would wave through. The threshold comes
+ *    from the *circuit's own length*, so it holds on a 1 km kart track and a 5.5 km
+ *    circuit without being told which it is (docs/10-product-spec.md §2.5.1).
  *  - **Crossings are solved, not snapped.** At 1 Hz and 100 km/h, fixes are 28 m apart,
  *    so rounding to the nearest fix would cost up to half a second. The crossing time is
  *    interpolated inside the interval using the speed at both ends.
+ *
+ * A fourth was added after 2026-11-01, when this code found 3, 4 and 1 laps at Aruani
+ * against RaceChrono's 6, 13 and 9 on the same phone:
+ *
+ *  - **The threshold is never derived from the crossings this detector found.** It used
+ *    to be the median gap between them, which makes a missed crossing self-reinforcing:
+ *    miss one, the median gap becomes two laps, the floor becomes a whole lap, and the
+ *    next genuine crossing is below it. Across the three Aruani sessions that floor came
+ *    out at 857 m, 395 m and 1069 m on one 809 m circuit — two of them above a lap, a
+ *    state no genuine crossing could be admitted from. The circuit's length was in the
+ *    track file the whole time.
+ *
+ * On the Aruani data that loop had not actually cost a lap yet: every crossing the floor
+ * rejected was 357 m or less, nowhere near a lap, and the counts after the change are
+ * still 3, 4 and 1. What lost those laps is the gate test, which produced only 5, 7 and 3
+ * candidate crossings for 28 ridden laps (docs/17-first-trackday-rca.md F2, and ADR 0015
+ * for the correction to F3). `AruaniLapDebounceTest` pins all of it.
  */
 public object LapDetector {
 
     /**
-     * A candidate crossing closer than this fraction of the typical lap distance is a
+     * A candidate crossing closer than this fraction of a lap of the circuit is a
      * re-trigger, not a lap.
      *
-     * Half is deliberately generous. A genuine short lap — a cut track, a missed corner —
-     * should still appear and be flagged, because hiding it would be the same failure in
-     * the other direction.
+     * Half is deliberately generous, for two reasons. A genuine short lap — a cut track,
+     * a missed corner — should still appear and be flagged, because hiding it would be
+     * the same failure in the other direction. And the distance we measure along the
+     * ridden path can be well short of the ground truth when the receiver's solution
+     * collapses: on 2026-11-01 it was 30-40 % low (docs/17-first-trackday-rca.md §4), so
+     * a real 809 m lap measured about 500 m. Half of the circuit leaves room for that
+     * and still rejects a bike wobbling across the line.
+     *
+     * It is a fraction of the **track's** length, never of anything this detector
+     * measured. See the class KDoc.
      */
     public const val MIN_LAP_DISTANCE_FRACTION: Double = 0.5
 
@@ -84,7 +109,16 @@ public object LapDetector {
      */
     public val SPEED_GEOMETRY_AGREEMENT: ClosedFloatingPointRange<Double> = 0.5..2.0
 
-    public fun detect(session: Session, startFinish: TrackLine): LapSet {
+    /**
+     * @param track the circuit's centreline, when we hold one. Used for one thing only:
+     *   the length of a lap, which is what the re-trigger floor is a fraction of. Null is
+     *   an ordinary case — the primary track-creation path is a rider arriving somewhere
+     *   we have never heard of (P6), and `StartFinishPlacement` runs this detector
+     *   precisely in order to *find* the loop. Without it the floor falls back to the
+     *   median gap between crossings, which is the rule F3 condemned, so the fallback
+     *   says so out loud in [LapSet.note] rather than reading like a measurement.
+     */
+    public fun detect(session: Session, startFinish: TrackLine, track: TrackFrame? = null): LapSet {
         val gate = TrackMap.lineGeometry(startFinish, session.frame)
         val fixes = session.usableFixes
         if (fixes.size < 2) {
@@ -131,16 +165,32 @@ public object LapDetector {
         }
         val candidatesDeduped = merged.toList()
 
-        // Derive the lap distance from the crossings themselves, then use it to reject
-        // re-triggers. Median, not mean: one spurious crossing should not move it.
-        val spans = candidatesDeduped.zipWithNext { x, y -> y.distanceM - x.distanceM }.sorted()
-        val typicalLapM = spans[spans.size / 2]
-        val minLapM = typicalLapM * MIN_LAP_DISTANCE_FRACTION
+        // The re-trigger floor. A lap of this circuit is a fact about the circuit, so it
+        // comes from the centreline and not from the crossings found — see the class
+        // KDoc for what the alternative cost us.
+        val circuitLapM = track?.takeIf { it.isClosed && it.lengthM > 0.0 }?.lengthM
+        val floorBasisM = circuitLapM ?: run {
+            // No centreline, so there is nothing to ask. Median, not mean: one spurious
+            // crossing should not move it.
+            val spans = candidatesDeduped.zipWithNext { x, y -> y.distanceM - x.distanceM }.sorted()
+            spans[spans.size / 2]
+        }
+        val minLapM = floorBasisM * MIN_LAP_DISTANCE_FRACTION
 
         val kept = mutableListOf(candidatesDeduped.first())
         for (c in candidatesDeduped.drop(1)) {
             if (c.distanceM - kept.last().distanceM >= minLapM) kept += c
         }
+
+        // What a lap of *this session* measured, for judging one lap against the others.
+        // A separate question from the floor above, and it has to stay separate: the
+        // floor asks "could this be a lap of this circuit at all", which only the track
+        // can answer, while comparability asks "is this lap like your others", which only
+        // the session can. Conflating them is how an 809 m circuit got a 1069 m floor.
+        val typicalLapM = kept
+            .zipWithNext { x, y -> y.distanceM - x.distanceM }
+            .sorted()
+            .let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
 
         val gaps = session.ingest.gaps
         val laps = kept.zipWithNext { start, end ->
@@ -159,10 +209,21 @@ public object LapDetector {
             laps = laps,
             crossings = kept,
             sessionDistanceM = travelled,
-            note = if (candidatesDeduped.size > kept.size) {
-                "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below ${minLapM.toInt()} m"
-            } else {
-                ""
+            note = buildString {
+                if (candidatesDeduped.size > kept.size) {
+                    append(
+                        "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below " +
+                            "${minLapM.toInt()} m",
+                    )
+                    append(
+                        if (circuitLapM != null) {
+                            " (half a lap of this ${circuitLapM.toInt()} m circuit)"
+                        } else {
+                            " (half the median gap between the crossings found — no centreline, " +
+                                "so a missed crossing raises this floor)"
+                        },
+                    )
+                }
             },
             cumulativeDistanceM = cumulative.toList(),
         )

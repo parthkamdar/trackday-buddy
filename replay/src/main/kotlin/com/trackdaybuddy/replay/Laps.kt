@@ -6,6 +6,7 @@ import com.trackdaybuddy.core.lap.SectorAnalysis
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
+import com.trackdaybuddy.core.track.TrackFrame
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
@@ -60,7 +61,9 @@ internal object Laps {
             return 1
         }
 
-        val result = LapDetector.detect(session, startFinish)
+        // The circuit's own length is what debounces re-triggers, so the centreline goes
+        // in (ADR 0015). Null when the track file carries none, and the note says so.
+        val result = LapDetector.detect(session, startFinish, TrackFrame.of(track, session.frame))
         print(renderLaps(result, track))
         MicroSectors.analyse(session, result)?.let { print(renderSectors(it)) }
         return if (result.laps.isEmpty()) 1 else 0

@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.compare.LapComparator
 import com.trackdaybuddy.core.compare.LapComparison
 import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.session.SessionIngest
+import com.trackdaybuddy.core.track.TrackFrame
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.compare.RaceChronoCsv
 import com.trackdaybuddy.format.track.TrackDefinition
@@ -82,7 +83,7 @@ internal object Compare {
         }
 
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
-        val lapResult = LapDetector.detect(session, startFinish)
+        val lapResult = LapDetector.detect(session, startFinish, TrackFrame.of(track, session.frame))
 
         val comparison = LapComparator.compare(lapResult.laps, referenceSession.laps)
         print(render(comparison, file.name, referenceFile.name))

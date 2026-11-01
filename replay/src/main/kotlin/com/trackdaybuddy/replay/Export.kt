@@ -66,15 +66,16 @@ internal object Export {
 
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records()) }
 
+        // A TrackFrame in the session's ENU frame: the s/n columns need it, and so does
+        // lap detection, which takes the re-trigger floor from the circuit's own length.
+        val resolvedFrame: TrackFrame? = if (track != null) TrackFrame.of(track, session.frame) else null
+
         // Detect laps only when we have a track with a start/finish line.
         val lapResult: LapSet = if (track?.startFinish != null) {
-            LapDetector.detect(session, track.startFinish!!)
+            LapDetector.detect(session, track.startFinish!!, resolvedFrame)
         } else {
             LapSet(laps = emptyList(), crossings = emptyList(), sessionDistanceM = 0.0, note = "")
         }
-
-        // Build a TrackFrame in the session's ENU frame for s/n columns.
-        val resolvedFrame: TrackFrame? = if (track != null) TrackFrame.of(track, session.frame) else null
 
         val export = ExportBuilder.build(session, lapResult, resolvedFrame, file.name, track?.name)
 
