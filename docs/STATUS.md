@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-10-31 · Machine: ubuntu · Branch: main · 460 tests green
+Updated: 2026-11-02 · Machine: ubuntu · Branch: main · 460 tests green
 
 **This file is where the work is right now, and nothing else.** History is in
 `git log`. Measurements are in [16-what-we-measured.md](16-what-we-measured.md).
@@ -47,62 +47,49 @@ problem being re-done.
 
 ## Now
 
-**2026-10-31 is a trackday at Aruani.** The sessions it produces are the first real
-track data this project has ever had, and eight of the nine accuracy gates have been
-waiting for them.
+**The first trackday happened on 2026-11-01 and every headline number was wrong.**
+The full post-mortem is [17-first-trackday-rca.md](17-first-trackday-rca.md) — read it
+before changing anything in lap detection or the debrief. In one paragraph:
 
-### Picking this up on the Mac
+The receiver loses about **70 % of its satellites the moment track riding starts** and
+gets them back when the bike stops — 26 satellites and 6 m accuracy stationary, 9
+satellites and 24 m riding, in all three sessions. At 24 m noise on a circuit that fits
+in a 168 × 143 m box, a 42 m start/finish gate cannot be crossed reliably, so lap
+timing produced 3 laps of 1:28 / 2:58 / 5:03 where there should have been eleven of
+about a minute. The app printed them anyway. It also printed a lateral acceleration of
+**2.65 g**, which no motorcycle has ever done.
 
-```bash
-git pull --rebase && git lfs pull
-```
+**What is not to blame**, with evidence in 17 §3: our location request (two apps on the
+one phone saw positions a median 2.5–8.2 m apart), the quality filter (<1 % of
+distance), speed attenuation (mean speed is flat across every accuracy band), and the
+Doppler distance method (it agrees with chord-summing to 3 % over 22 km of road).
 
-Two gitignored files do not travel with the repo and both are needed:
+**Unresolved:** our distance is 1.35–1.61× below the bike's trip meter and three
+hypotheses survive (17 §4). One known-distance run settles it.
 
-- `local.properties` — Android SDK path.
-- `.mapbox-token` — a public `pk....` token. Without it everything builds and the map
-  draws from geometry; there is simply no satellite backdrop
-  ([dev-setup](dev-setup.md), [12 §5](12-working-agreement.md)).
+**The roadmap out is [17 §7](17-first-trackday-rca.md#7-the-roadmap-out)** and it is
+the running order below. Group A stops the app asserting things it cannot know; Group B
+is TDCP and shape-based lap detection, which is the real fix; Group C is placement and
+is the biggest single lever.
 
-Then pull the sessions off the phone —
-[15 §Getting sessions off the phone](15-android-build-and-install.md) — and work
-through *Next* below, which is ordered.
+### Two decisions already taken
+
+- [ADR 0013](decisions/0013-an-observation-is-a-channel-the-receiver-reports.md):
+  lateral acceleration leaves `OBSERVATIONS`. ADR 0010's exemption was drawn one metric
+  too wide — a second derivative of two channels is not a restatement of one, and that
+  is how 2.65 g reached a rider.
+- The three sessions and RaceChrono's exports are **committed as LFS fixtures**
+  (`tests/fixtures/sessions/track-aruani-s*-20261101.tdblog`,
+  `tests/fixtures/reference/`). Every change to lap detection gets judged against them
+  instead of against synthetic laps, which never surprise anyone.
 
 ### What the app does today
 
-Record → debrief → map, all on the phone, all offline.
-
-- **Debrief has two tabs.** *Lap data*: four tiles, then a table of lap / time / Δ to
-  best / top speed / distance, every row tappable into that lap's own page — its
-  trajectory alone on the map, with its figures under it. *Raw data*: the capture
-  report, the suppressed findings, the corner table, the limitations.
-- **Figures need no laps.** `SessionDigest` computes from fixes alone and
-  `forSpan` gives each lap its own, so one lap is a benchmark instead of three
-  ([ADR 0010](decisions/0010-the-road-ride-is-the-instrument.md)). `tdb ride` is the
-  same thing on the desktop.
-- **The map carries a satellite backdrop**, framed on the *track* so one download at
-  home serves every session of a day in a paddock with no signal
-  ([ADR 0012](decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)).
-  Aruani's image is on the Note 10 as of 2026-10-30 23:49.
-- **Actions → Trackday checklist**: 24 instructions, ticked as you go.
-- **Every coaching metric is still suppressed.** `MetricValidation.VALIDATED` is empty
-  and today is what starts draining it. Observations ship; claims about technique do
-  not, and a test fails if one is moved across that line.
-
-### Verified on the Note 10, and not
-
-**Verified:** both debrief tabs, the tiles, the lap table, a lap's page and its map
-(against a synthetic 6-lap Aruani session — times match `tdb laps` exactly). The
-satellite backdrop drawing offline from cache, track ribbon on the tarmac. *Download
-track maps* reporting `✓ 1 on this phone: Aruani`. The Mercator registration, rendered
-over real imagery on the desktop: the line is on the roads for 1.8 km.
-
-**Not verified:** `unproject` — tapping the map over imagery to place a start/finish.
-Unit-tested, never tapped; row 12 of
-[reviews/pre-trackday.md](reviews/pre-trackday.md). Aruani does not need it (its line
-is imported from `track_aruani_1.rcz`); a new venue does. Nor is anything about
-sunlight, gloves or tap targets — [reviews/phase8-screens.md](reviews/phase8-screens.md),
-34 rows, still unwalked.
+Record → debrief → map, on the phone, offline. Two debrief tabs (lap table, raw
+figures), a page per lap, a satellite backdrop framed on the track
+([ADR 0012](decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.md)),
+and a 24-item trackday checklist. All of it works. None of it is trustworthy on a
+session like 2026-11-01's, and nothing in it says so — that is item A1.
 
 ## In flight
 
@@ -112,38 +99,52 @@ branches deleted, contract tags kept (`packet-0002-base`, `packet-0003-base`). P
 
 ## Next
 
-**Today, at Aruani.** Actions → *Trackday checklist*. The capture protocol is
-[ADR 0008](decisions/0008-build-and-validation-are-separate-tracks.md): two minutes
-stationary, N clean laps, one lap with the phone somewhere deliberately wrong, one
-deliberately slow lap, RaceChrono running throughout. **Note the bike's trip meter at
-the start and end of every session** — it is the only independent check on distance
-that exists.
+The running order is [17 §7](17-first-trackday-rca.md#7-the-roadmap-out). Nothing in
+Group A or B needs a trackday; all three sessions are committed fixtures.
 
-**On the Mac, in this order, the moment the sessions are off the phone:**
+**Group A — stop the app asserting things it cannot know.** A day's work, and it is
+the difference between a bad day and a misleading one.
 
-1. **`tdb inspect`.** Expect **READY** where every previous session says NOT READY.
-   That is the first proof `GNSS_STATUS` and `GNSS_CLOCK` arrive on the Note 10, which
-   phase 2 depends on entirely.
-2. **`tdb laps --track tracks/aruani-grid.tdbtrack` against RaceChrono's own lap
-   list.** The first real test of lap detection at a short kart circuit, which is the
-   reason this project exists. Expect disagreement and find out who is right.
-3. **Trip meter against `tdb ride`.** This is what turns `DISTANCE_RIDDEN` from an
-   observation into a validated metric — the first entry in
-   `MetricValidation.VALIDATED`, and the first thing that ever leaves `Suppressed`.
-4. **Commit two fixtures via LFS:** the best session, and RaceChrono's CSV session
-   export. The second does not exist yet in any form and phase 10's gate is blocked on
-   it.
-5. **Phase 2 (TDCP)**, now unblocked.
+1. **A1 — a session trust verdict.** `SessionTrust` in `:core` from the accuracy, fix
+   loss and satellite count already logged. Above the threshold the debrief leads with
+   "this session's position data is too poor to time", laps are suppressed rather than
+   shown unclean, and the map carries a warning. Session 3 should have hit it.
+2. **A3 — lateral acceleration out of `OBSERVATIONS`**, plus a 1.5 g ceiling on every
+   acceleration printed ([ADR 0013](decisions/0013-an-observation-is-a-channel-the-receiver-reports.md)).
+3. **A2 — `hasSpeed()` / `hasBearing()` guards** in `CaptureService`, `speedKnown` /
+   `bearingKnown` through `:format` and `:core`. Log format bump. An absent channel
+   must never arrive as `0.0`.
+4. **A4 — derive the lap debounce from the track's length**, not from the median gap
+   between crossings found. The current rule rejected genuine laps at 857 m and 1069 m
+   on an 812 m circuit.
+5. **A5 — stop pre-filling the mount field.** All three sessions are labelled "In
+   pants pocket" from a stale preference.
 
-**On the Mac, needing nothing from the track:**
+**Group B — make lap timing survive 24 m noise.** The real engineering.
 
-- The rest of phase 8: sector markers on the map (equal splits of lap length,
-  adjustable), and the progress view.
-- A fixture-completeness CI test: the log schema carries every field every later phase
-  needs, checked before the phone leaves the house.
-- A braking model in `tdb synth --track`. Its rider takes speed straight from
-  curvature and so brakes *in* the corner, which makes every corner fixture weaker
-  than it should be.
+6. **B1 — phase 2, TDCP velocity.** Carrier phase is valid in all three sessions, and
+   velocity is far less sensitive than position to the geometry collapse. This is now
+   the critical path, not a phase in a list.
+7. **B2 — lap detection from path shape**, not an absolute gate: find the lap period by
+   correlating the path against itself. A constant position offset is common to both
+   passes and cancels.
+8. **B3 — a noise-aware gate as the fallback**, widened by the receiver's own reported
+   accuracy, so a gate is missed loudly rather than silently.
+
+**Group C — fix the input.** Worth more than B, and cheap.
+
+9. **C1 — one placement session, measured.** Breast pocket vs trouser pocket, leathers
+   vs textile, satellite count as the readout. 17 §F1 says riding posture dominates; it
+   does not say which part.
+10. **C2 — a known-distance run** to settle the distance question (17 §4). Ten minutes,
+    no trackday, and it is what lets `DISTANCE_RIDDEN` become the first validated
+    metric.
+11. **C3 — full-session RaceChrono exports** next time. The 121-second exports cannot
+    test anything that matters.
+
+**Still waiting, unchanged by all this:** sector markers and the progress view
+(phase 8), the fixture-completeness CI test, a braking model in `tdb synth --track`,
+and [reviews/phase8-screens.md](reviews/phase8-screens.md).
 
 ## Blocked
 
@@ -156,9 +157,9 @@ that exists.
 - **Phase 9 (Group D line scatter)** needs evidence it is measurable at all from a
   pocket-carried phone.
 - **The five bundled track files.** Velocity must come from learn-from-a-ride.
-- **No RaceChrono *session* export exists.** `tests/fixtures/tracks/track_aruani_1.rcz`
-  is a track share. Phase 10's gate cannot be wired into CI until one exists — export
-  today's to CSV.
+- **No usable RaceChrono session export exists.** The three from 2026-11-01 are in
+  `tests/fixtures/reference/` and each stops at 121 s, so phase 10's comparison gate
+  still has nothing to run against.
 
 ## Open questions
 

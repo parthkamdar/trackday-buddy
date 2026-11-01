@@ -98,6 +98,7 @@ Then read *only* what the task needs:
 | [14-road-testing.md](docs/14-road-testing.md) | planning a ride, or deciding whether something needs a trackday |
 | [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
 | [03-accuracy-playbook.md](docs/03-accuracy-playbook.md) | the twelve accuracy levers — background research, cited from source |
+| [17-first-trackday-rca.md](docs/17-first-trackday-rca.md) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
 | [reviews/](docs/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
 | [AGENTS.md](AGENTS.md) | only if you are an executor working a packet |
 

@@ -380,3 +380,47 @@ Recorded because two of these will recur:
    phantom. Now two-phase: wait to acquire (up to 120 s), *then* measure for 30 s. Time
    to first fix is reported separately, and if acquisition never happens the rates come
    back null with a loud "NEVER ACQUIRED" rather than zero.
+
+---
+
+## Aruani Grid, 2026-11-01 — the receiver under a racing rider
+
+Three sessions, Note 10, phone in a **trouser** pocket. Full analysis in
+[17-first-trackday-rca.md](17-first-trackday-rca.md); the measurements themselves:
+
+**The receiver loses about 70 % of its satellites when track riding starts, and gets
+them back when the bike stops.** Session 1, by two-minute block:
+
+| minute | satellites | median h-accuracy | median speed accuracy |
+|---|---|---|---|
+| 0–6, stationary | 23–26 | 6 m | 0.2–0.4 m/s |
+| 6–16, riding | 9–12 | 16–24 m | 0.9–1.3 m/s |
+| 16–17, stopped | 22 | 6 m | 0.05 m/s |
+
+The same shape in all three sessions. Across sessions 2 and 3 the median horizontal
+accuracy while riding was **24 m** and the p90 was **48 m**, against the 8 m this phone
+reports on a road. Fix loss against a 1 Hz expectation: 3 %, 13 %, **24 %**.
+
+**It is not the pocket on its own.** The 34-minute ride to the circuit that morning,
+same phone, same pocket, recorded 1998 fixes in 2025 s at 8 m median accuracy with 8
+dropouts. Upright road riding does not reproduce it.
+
+**Reported horizontal accuracy is a coarse ladder**, confirmed again: only 2, 4, 6, 8,
+12, 16, 24, 32 and 48 appear in 2648 track fixes, and 48 is the ceiling.
+
+**The Doppler distance channel is sound at 8 m accuracy.** On the ride to the circuit,
+speed-integration and chord-summing agree to **3 %** over 22 km (22.19 vs 22.86 km),
+against a straight-line distance of 16.31 km — a road circuity of 1.36. This is the
+best validation the distance method has.
+
+**Speed does not sag as the fix degrades.** Pooled over all three track sessions, mean
+moving speed by reported-accuracy band: 30, 37, 38, 36, 34, 35, 34 km/h at 6, 8, 12,
+16, 24, 32, 48 m, with p95 between 52 and 61 km/h in every band.
+
+**Two apps on one phone see the same receiver.** Over the 121 s that RaceChrono's
+export overlaps our log, the median difference between the two apps' reported positions
+is 2.5 / 4.1 / 8.2 m.
+
+**Still unmeasured:** whether the distance shortfall against the odometer (ratios 1.35,
+1.61, 1.59) is the odometer, the dropouts, or the mapped lap length. See 17 §4 — it
+needs one known-distance run.
