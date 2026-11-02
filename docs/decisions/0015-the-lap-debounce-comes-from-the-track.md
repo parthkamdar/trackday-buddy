@@ -79,10 +79,12 @@ sparse crossings would have begun rejecting the new ones.
   dimensionless.
 - `detect` takes `track: TrackFrame? = null`. Callers that hold a track file pass it;
   `StartFinishPlacement` and `tdb make-track`, which have no track yet, do not.
-- **Two call sites are not yet wired** and still get the fallback: `DebriefPipeline`
+- ~~**Two call sites are not yet wired** and still get the fallback: `DebriefPipeline`
   (which already builds the frame, three lines below the `detect` call) and
-  `MainActivity`. Both are a one-line change owned by other work in flight on
-  2026-11-02. Until they are, the rider-facing debrief keeps the self-reinforcing floor.
+  `MainActivity`.~~ **Both wired 2026-11-02 in `b1024ce`**, so the rider-facing debrief
+  and the on-phone replay no longer derive the floor from their own crossings.
+  `StartFinishPlacement` and `tdb make-track` stay on the fallback by design — they have
+  no track yet.
 - `AruaniLapDebounceTest` pins the lap counts at 3 / 4 / 1 and the candidate gaps above,
   so the velocity work shows up there as the improvement it is, and so nobody reads
   3 / 4 / 1 as fixed.

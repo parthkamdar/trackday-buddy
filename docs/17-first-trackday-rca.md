@@ -76,7 +76,13 @@ moves by ±24–48 m. It misses, often.
 Measured: geometric passes within 30 m of the start/finish point were 12 / 19 / 8,
 against 3 / 4 / 1 laps actually detected.
 
-### F3 — The re-trigger filter makes missed crossings worse. **Confirmed, code and data.**
+**Added 2026-11-02, and this is the sharper number.** The gate test itself produced only
+**5 / 7 / 3 candidate crossings** across three sessions holding **28 ridden laps**
+(`AruaniLapDebounceTest`). The crossings do not exist to be filtered — which is why the
+debounce was the wrong suspect (see the correction under F3) and why **F2 is the cause
+of the lap counts, not F3.**
+
+### F3 — The re-trigger filter makes missed crossings worse. **Mechanism confirmed; the Aruani evidence for it was wrong — corrected 2026-11-02 below.**
 
 `LapDetector` derives the typical lap length from the **median gap between the
 crossings it found**, then rejects anything closer than half of that
@@ -91,6 +97,30 @@ gap looks like two or three laps → the floor rises → reject more crossings.
 
 The circuit's own length was available in the track file the whole time and was not
 used.
+
+> **Correction, 2026-11-02.** The mechanism above is real and has been fixed
+> ([ADR 0015](decisions/0015-the-lap-debounce-comes-from-the-track.md)). **The claim
+> that it threw away genuine crossings at Aruani is wrong.** It was reasoned from the
+> floors standing above a lap length, not from the crossings themselves.
+>
+> Every candidate crossing is now pinned in `AruaniLapDebounceTest`. The gaps the
+> debounce rejected are **135 m** (S1), **357 m** and **230 m** (S2) and **346 m** (S3),
+> against a measured lap of about 500 m. **None of them is a lap**, and the new 404 m
+> floor rejects all three exactly as the old one did. Lowering the floor from 1069 m to
+> 404 m recovers nothing: the lap counts are still **3 / 4 / 1** against RaceChrono's
+> 6 / 13 / 9.
+>
+> "The floor stood above a lap length" was true, and alarming, and not the cause. **The
+> cause is [F2](#f2--lap-timing-by-gate-crossing-cannot-work-at-this-noise-confirmed).**
+> Across three sessions holding 28 ridden laps, the gate test produced only **5, 7 and 3
+> candidate crossings at all.** The gate is not being crossed, so there was nothing for
+> the debounce to throw away. The figures and the reasoning are in ADR 0015
+> §"The correction to 17 §F3".
+>
+> **What this means for the roadmap.** A4 fixed a real defect — a rule that cannot
+> recover from its own blind spots, and one that would have fired the moment B1/B2
+> started finding more crossings — and it did **not** fix lap detection at Aruani. That
+> is F2 and Group B.
 
 ### F4 — Speed and bearing are recorded as `0` when the receiver did not supply them. **Confirmed.**
 
