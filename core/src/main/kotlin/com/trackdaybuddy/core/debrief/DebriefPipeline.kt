@@ -100,8 +100,14 @@ public object DebriefPipeline {
             limitations += trust.reasons
         }
 
+        // Built before the laps, not after, because the detector needs it: the floor on
+        // what can count as a lap comes from the circuit's own length (ADR 0015), and a
+        // detector that does not get the frame falls back to the median gap between the
+        // crossings it found — which is the self-reinforcing rule that ADR replaced.
+        val frame = track?.let { TrackFrame.of(it, session.frame) }
+
         val laps = if (startFinish != null && trust.canTimeLaps) {
-            LapDetector.detect(session, startFinish)
+            LapDetector.detect(session, startFinish, frame)
         } else if (startFinish != null) {
             LapSet(emptyList(), emptyList(), 0.0, "the position data is too poor to time this session")
         } else {
@@ -115,7 +121,6 @@ public object DebriefPipeline {
             LapSet(emptyList(), emptyList(), 0.0, "no start/finish line")
         }
 
-        val frame = track?.let { TrackFrame.of(it, session.frame) }
         if (track != null && frame == null) {
             limitations += "This track has no centreline, so there is nothing to say " +
                 "about corners. Lap and sector times still work."

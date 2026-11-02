@@ -28,6 +28,7 @@ import com.trackdaybuddy.app.ui.StepState
 import com.trackdaybuddy.app.ui.elapsedLabel
 import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.map.BackdropFrame
+import com.trackdaybuddy.core.track.TrackFrame
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.lap.MicroSectors
@@ -1072,7 +1073,14 @@ public class MainActivity : Activity() {
         return buildString {
             appendLine("  track: ${track.name} (%.1f km from your first fix)".format(match.distanceKm))
             if (match.warning.isNotBlank()) appendLine("  ${match.warning}")
-            val result = LapDetector.detect(session, track.startFinish!!)
+            // The frame carries the circuit's length, which is the floor on what can
+            // count as a lap (ADR 0015). Without it the detector derives that floor
+            // from its own crossings and a missed one raises the bar for the next.
+            val result = LapDetector.detect(
+                session,
+                track.startFinish!!,
+                TrackFrame.of(track, session.frame),
+            )
             if (result.laps.isEmpty()) {
                 appendLine("  no laps: ${result.note.ifBlank { "never crossed the line" }}")
                 appendLine("  %.2f km ridden".format(result.sessionDistanceM / 1000))

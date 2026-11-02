@@ -199,6 +199,38 @@ When a session changes what is being built or finishes something, **update the N
 board as well as `STATUS.md`.** A roadmap only in a git repo is a roadmap only
 engineers can see.
 
+## Orchestrating other sessions
+
+When work is split across parallel sessions, one session is the architect and the rest
+are hands. The architect's job is not to write the briefs — it is to close the loop,
+and the loop is the part that gets forgotten.
+
+1. **Split by files, not by topic.** Every session gets a file allowlist and no two
+   allowlists intersect. Two writers on one file is the single failure that cannot be
+   reviewed after the fact.
+2. **A session's report is a claim, not evidence.** When one finishes, read its diff and
+   run the gate yourself. "All tests green" has been reported truthfully by a session
+   whose branch was still wrong, because it ran the gate against only its own work.
+3. **Integrate before believing any of it.** Merge every finished branch into one
+   integration branch and run the whole gate once:
+   `./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll`.
+   Sessions cannot see each other, so the defects live at the seams — a parameter one
+   session added that another was supposed to pass, a doc two sessions both corrected.
+4. **Then documentation, once, on the merged result.** Move the Notion board items,
+   update `docs/STATUS.md`, and fix whatever the work proved wrong in the docs. Never
+   per-branch: the documentation should see one coherent change, not three partial ones.
+5. **Then close the sessions.** A session kept alive "in case" is holding context nobody
+   is reading.
+
+Two things that are easy to get wrong:
+
+- **Do not wait to be told a session finished.** A notification can be lost, and a
+  session that dies at a usage limit reports nothing at all. `git log main..<branch>`
+  is the truth, and it costs one command.
+- **A session that died mid-turn has usually written nothing.** Check before assuming
+  work was lost, and resume that session with its existing brief rather than starting a
+  fresh one — the worktree and the branch are already there.
+
 ## Session ritual
 
 Start: `git pull --rebase && git lfs pull`, then read `docs/STATUS.md`.
