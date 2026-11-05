@@ -12,8 +12,9 @@
 <h1 id="trackaddict-how-it-works">TrackAddict 4.8.2 — how it is built and how it works</h1>
 <p class="lede">A static teardown of <code>TrackAddict.apk</code> (HP Tuners), done on 2026-11-06 with
 <a href="https://github.com/morluto/rea"><code>rea</code></a> and the Android SDK tools. The app was never run.
-Every claim below says how I know it. <a href="#not-verified">Section 16</a> lists what I could not read — most
-importantly the native algorithms (lap crossing, GPS filtering, calibration, braking).</p>
+Every claim below says how I know it. <a href="#not-verified">Section 16</a> lists what I could not read. Lap crossing, gate
+tolerance and distance were read in a second pass and are in <a href="#crossing">section 10a</a>, as a hand reading of machine
+code; GPS filtering beyond one outlier check, calibration, braking and corner finding are still unread.</p>
 
 <div class="status-card">
 <p><strong>Read this first.</strong> This is a competitor's product, analysed for understanding. The APK itself
@@ -39,6 +40,9 @@ no recording service, and leaving it mid-session posts “Background recording n
 <li><strong>A track is a handful of points with a radius</strong> (start, finish, splits, pit entry and exit), with
 an optional heading. A built-in track database ships inside the native library; it includes Buddh, Kari, and an
 <code>Irungattukottai</code> entry.</li>
+<li><strong>A gate is a circle, not a line.</strong> Its radius is 20, 35 or 50&nbsp;m (35 is the default and the commonest), and one
+fix inside it is enough to log a pass: the crossing time is extrapolated from along-track distance ÷ speed. Lap distance is a sum
+of fix-to-fix chords. Details, and how sure I am, in <a href="#crossing">section 10a</a>.</li>
 <li><strong>It is a logging and video platform more than a coach.</strong> It also does OBD (ELM327-style and HP
 Tuners MPVI2), external GNSS and cameras, video with a burned-in data overlay, CSV/GPX/KML/VBO export, LAN
 sharing between phones and a live web view.</li>
@@ -71,8 +75,8 @@ work fell back to the Android SDK tools and two small parsers I wrote (binary ma
 <tr><td><code>rea inspect-android-package</code></td><td>refused — needs <code>REA_JADX_MCP_JAR</code> (jadx-headless-mcp 0.7.1), not installed</td><td>Replaced by <code>dexdump -d</code> and my DEX reader. <strong>No decompiled Java</strong>; I traced call sites in bytecode</td></tr>
 <tr><td><code>rea decode-android-resources</code></td><td>refused — needs apktool, not installed</td><td>Replaced by <code>aapt2 dump</code> and my manifest decoder (cross-checked against <code>aapt2 dump badging</code>)</td></tr>
 <tr><td><code>rea inspect-binary-layout</code></td><td>failed — needs pwntools Python</td><td>Replaced by <code>readelf</code> and <code>nm</code></td></tr>
-<tr><td><code>rea function</code> (Hopper) on the arm64 library</td><td>failed — timed out at 120&nbsp;s; the retry was refused because another Claude session already holds the single Linux Hopper instance</td><td><strong>Native logic not decompiled.</strong> I left that session's process alone</td></tr>
-<tr><td><code>objdump</code></td><td>cannot read AArch64</td><td>Used the x86_64 build of the same library. Same 205 exports in every ABI, so the constants carry over</td></tr>
+<tr><td><code>rea function</code> (Hopper) on the arm64 library</td><td>failed — timed out at 120&nbsp;s; the retry was refused because another Claude session already holds the single Linux Hopper instance. Two more tries in the second pass were refused the same way</td><td><strong>Native logic not decompiled.</strong> I left that session's process alone. Section 10a is a hand reading of machine code instead</td></tr>
+<tr><td><code>objdump</code></td><td>cannot read AArch64</td><td>Used the x86_64 build of the same library. Same 205 exports in every ABI. First for constants, then (section 10a) for the lap timer's control flow, read by hand</td></tr>
 <tr><td>Android SDK 36.0.0 tools</td><td>worked</td><td><code>aapt2</code> (badging, resources), <code>dexdump</code>, <code>apksigner</code></td></tr>
 </tbody>
 </table>
@@ -185,8 +189,9 @@ methods per class; they add up to 205.</figcaption>
 </tbody>
 </table>
 <p>The JNI entry points are thin. <code>Java_core_DataHub_gpsUpdate</code> is 514 bytes on x86_64: it unpacks the
-<code>Location</code> through JNI and calls an unexported C++ function. The logic is behind that call, in code
-I did not decompile (<a href="#not-verified">section 16</a>).</p>
+<code>Location</code> through JNI and calls an unexported C++ function. The lap-timing part of the logic behind that call is
+read in <a href="#crossing">section 10a</a> (by hand, from machine code); the rest is not decompiled
+(<a href="#not-verified">section 16</a>).</p>
 
 <h2 id="recording-path">6. The recording path: what goes in</h2>
 <figure style="margin:1.5rem 0;overflow-x:auto">
@@ -339,8 +344,9 @@ read does not unregister them in that branch, but I never ran the app.</li>
 </table>
 <p>So a timing gate is <strong>a point with a tolerance radius and an optional heading, not a line between two points</strong>.
 The demo CSV header agrees: <code># End Point: lat, lon @ -1.00 deg</code> and six <code># Split Point n</code> lines, all with
-heading −1.00, which I read as “no heading constraint”. <em>(bytecode, demo file, inference)</em> How a crossing is
-actually detected — interpolation, debounce, direction test — is in native code I did not read.</p>
+heading −1.00, which the native code confirms means “no heading constraint” (<a href="#crossing">section 10a</a>).
+<em>(bytecode, demo file, native)</em> How a crossing is detected, and what the tolerance means, is in
+<a href="#crossing">section 10a</a>.</p>
 
 <h3 id="lap-info">What the engine reports per lap</h3>
 <p><code>DataHub.getLapInfo()</code> returns: best lap number and time, current lap number, start time and distance,
@@ -364,6 +370,185 @@ Circuit, Aruani Grid, CoASTT. That is a text search of the library's strings, no
 <li>Creating a track by riding is also supported: <code>TrackRecord.autoAdd / autoUpdate / autoCustom</code> and a
 <code>TrackScanActivity</code> exist. What they do beyond their names I did not read.</li>
 </ul>
+
+<h2 id="crossing">10a. How a gate crossing is detected, what tolerance means, how distance is summed</h2>
+
+<div class="status-card">
+<p><strong>How this section was read.</strong> From x86_64 machine code with <code>objdump</code>, by hand.
+<strong>There is no decompiler output behind it</strong>: Hopper was held by another session on every retry. The control flow
+below is therefore <em>my reading</em>. Constants and record layouts I confirmed a second way, and say how. Field names are
+mine. Code addresses are x86_64 virtual addresses in <code>lib/x86_64/libnative-lib.so</code> (SHA-256
+<code>a7f50e5926ed3fc98f79d58f5276b8b098fb3ac32aa11a98969a9fecc9ca4329</code>); table positions are file offsets. The ARM builds
+were not read; they share their JNI surface with this one.</p>
+<p>It answers three questions raised by the Aruani lap-detection work: how a crossing is detected, what a typical tolerance
+is, and how distance is computed.</p>
+</div>
+
+<h3 id="crossing-test">Q1. A radius test per fix, or a segment test?</h3>
+<p><strong>A per-fix radius test, with the crossing time extrapolated from speed. I found no segment-against-line
+intersection.</strong> Two checkable facts back that: the along-track helper (<code>0x3f8de0</code>) and the 3D-distance helper
+(<code>0x3f8ca0</code>) each have exactly one caller in the whole library, both inside the lap-timer update
+(<code>0x268a70</code>); and that function uses the <em>previous</em> fix only to add up distance. The gate test uses the current
+fix, the gate point, and a little state kept on the gate. <em>(native)</em></p>
+<p>The speed and bearing it uses are the receiver's own <code>Location.getSpeed()</code> and <code>getBearing()</code>, passed
+through unchanged. The timer never derives either from position differences. <em>(native: the JNI wrapper copies them; the
+timer reads them at fix+0x20 and fix+0x24)</em></p>
+
+<p>What one fix goes through, in order <em>(native, unless marked)</em>:</p>
+<ol>
+<li><strong>Outlier check first</strong> (GPS-update path, <code>0x19af90</code>). A fix more than 1° of latitude or longitude
+from the previous fix, when that one was under 60&nbsp;s ago, is dropped. I found <strong>no filter on reported accuracy</strong>:
+the accuracy value is copied into the log row, and compared with 35 in a state-flag clear whose purpose I did not
+establish.</li>
+<li><strong>Preconditions for testing any gate.</strong> At least <strong>5.0&nbsp;s since the session started</strong>; fix
+speed at least <strong>2.2352&nbsp;m/s (5&nbsp;mph)</strong>; in the circuit path, at least <strong>5.0&nbsp;s since the last lap
+start</strong>, and a start/finish point must exist. A fix that fails these also clears the “last gate crossed” memory.
+(Constants read from the data section. Which mode number is the circuit path is inferred from the “start/finish required”
+test and the demo header’s <code>Mode: 0</code>.)</li>
+<li><strong>Which gates are eligible.</strong> Up to 16 gates are walked in index order. Start/finish is always eligible in the
+circuit path; a split is eligible only once a lap has started and only if its index is at or above the current sector number,
+so splits are taken in order. (That the field at timer+0x28 is the current sector number is inferred from this use and from the
+CSV’s <code>Sector</code> column.)</li>
+<li><strong>Heading check.</strong>
+<ul>
+<li>Gate heading set (0 or more): the difference between the fix’s bearing and the gate heading, folded to 0–180°, must be
+within the gate’s heading tolerance. The four places that set start, split and finish gates all pass <strong>30.0°</strong> for
+it (that the field is the heading tolerance is inference; I did not look at the pit-point setter).</li>
+<li>Gate heading unset (−1): the first fix inside the circle that is moving at least <strong>20&nbsp;mph (8.9408&nbsp;m/s)</strong>
+— 5&nbsp;mph outside the circuit path — <strong>latches its own bearing</strong> as the gate’s heading. Later fixes must then be
+within <strong>45°</strong> of it. I did not find where the latch is cleared.</li>
+</ul></li>
+<li><strong>The radius test.</strong> The flat-plane distance from the fix to the gate point must be at most the gate’s
+<strong>tolerance, in metres</strong> (see Q2). Outside the circle, nothing happens at that gate — except that if the gate was
+armed by an earlier fix, the pass is committed now (step 7).</li>
+<li><strong>Along-track time.</strong> Inside the circle, the code works out <em>a</em>, the distance from the fix to the gate
+point measured along the fix’s own bearing (positive: gate still ahead; negative: already passed), and
+<strong>dt = a ÷ speed</strong>. It is accepted only if <strong>−2&nbsp;s ≤ dt ≤ +2&nbsp;s</strong> (and the 5&nbsp;s rules still
+hold at that moment plus dt). The crossing time stored is <strong>fix time + dt</strong>, with the matching lap time.</li>
+<li><strong>Committing a pass.</strong> A fix inside the circle with <em>a</em> below zero commits at once. A fix inside the circle
+with the gate still ahead only <em>arms</em> the gate and stores its prediction; the pass is committed by the first later fix that
+is either past the gate inside the circle, or <strong>outside the circle</strong>. So one fix inside the circle, plus any
+later fix, is enough to log a pass.</li>
+<li><strong>Repeat protection.</strong> After a commit, the circuit path tests no gate for 5.0&nbsp;s (step 2). The commit step
+also refuses the same gate twice in a row, except start/finish in the circuit path.</li>
+</ol>
+
+<p><strong>Not a circuit-path rule:</strong> the drag path (inferred from its standing-start branch and the <code>DragLength</code> in
+the session-start log line) has its own longer minimum, 3, 6 or 9&nbsp;s depending on the first number passed to the timer. That
+number is, I infer, the drag length in metres.</p>
+
+<h4 id="crossing-arithmetic">What that means for a 1&nbsp;Hz stream — arithmetic, not measured</h4>
+<ul>
+<li>At 45&nbsp;km/h (12.5&nbsp;m/s) fixes are 12.5&nbsp;m apart. A circle of radius 35&nbsp;m is 70&nbsp;m across, so a straight pass through
+its centre puts about 5–6 fixes inside it (3 for a 20&nbsp;m radius, 8 for 50&nbsp;m).</li>
+<li>The ±2&nbsp;s window is ±25&nbsp;m along the track at that speed. With a 20&nbsp;m sideways miss and a 35&nbsp;m radius, the circle
+allows ±28.7&nbsp;m along the track, so the ±2&nbsp;s window is the tighter limit.</li>
+<li>The zone has the same depth along the track as across it (2 × radius). A line gate has none, and needs two fixes on either
+side of it.</li>
+<li>In this model a lateral miss larger than the radius means no pass at all. Nothing in the code I read widens the radius to
+suit the fix quality.</li>
+</ul>
+
+<h3 id="tolerance">Q2. What is a typical tolerance, and in what unit?</h3>
+<p><strong>A <em>radius</em> in metres, chosen from three levels: 20, 35 or 50.</strong> The track data stores a small integer code
+(a byte in the built-in table, an <code>int</code> in Java). One function (<code>0x4241a0</code>) turns it into metres:</p>
+<table>
+<thead><tr><th>Code</th><th>Radius</th><th>Start/finish entries in the built-in table (1,270)</th><th>Populated sector gates (917)</th></tr></thead>
+<tbody>
+<tr><td>0 or 1 (and −1, “unspecified”)</td><td><strong>35&nbsp;m</strong></td><td>786 (61.9&nbsp;%): 180 at code 0, 606 at code 1</td><td>750 (81.8&nbsp;%), all code 1</td></tr>
+<tr><td>2</td><td>20&nbsp;m</td><td>258 (20.3&nbsp;%)</td><td>23 (2.5&nbsp;%)</td></tr>
+<tr><td>3</td><td>50&nbsp;m</td><td>226 (17.8&nbsp;%)</td><td>144 (15.7&nbsp;%)</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>35&nbsp;m is the default and the commonest.</strong> It is a radius, so a 70&nbsp;m circle, set against a line gate described as
+42&nbsp;m wide. <em>(native: the code→metres function, with its three constants, and the record walk. The “radius” reading comes
+from step 5: the distance is compared directly with the tolerance.)</em></li>
+<li>Pit-lane entry and exit points use the same codes; Fuji’s, for example, are 20&nbsp;m and 35&nbsp;m.</li>
+<li><strong>The two circuits you named</strong>, from the table’s own start/finish entry:</li>
+</ul>
+<table>
+<thead><tr><th>Entry</th><th>Start/finish as stored</th><th>Code → radius</th><th>Sectors, pit points</th></tr></thead>
+<tbody>
+<tr><td><code>Kari Motor Speedway</code></td><td>10.900979, 77.051557</td><td>1 → <strong>35&nbsp;m</strong></td><td>none defined</td></tr>
+<tr><td><code>Buddh Intl. Circuit</code></td><td>28.351604, 77.534462</td><td>3 → <strong>50&nbsp;m</strong></td><td>none defined</td></tr>
+<tr><td><code>Irungattukottai</code></td><td>13.000943, 79.989757</td><td>1 → 35&nbsp;m</td><td>none defined</td></tr>
+</tbody>
+</table>
+<p>I have not checked these coordinates against the real lines. Of the 1,270 records, 969 have no sector gates at all.</p>
+<ul>
+<li><strong>User tracks use the same codes.</strong> Copying a database track keeps its code and sets every heading to −1. Setting
+start/finish from the record screen takes the heading from the current bearing and passes −1 for the tolerance. I did not
+establish whether −1 means “keep what is there” or “use the default”; the code-to-metres function gives 35&nbsp;m for anything
+but 2 and 3. The track editor has a per-point tolerance choice and a heading text box that defaults to −1.
+<em>(bytecode; the −1 reading is open)</em></li>
+<li>I did not find any step that changes the radius while riding. <em>(native; absence of evidence)</em></li>
+</ul>
+
+<p><strong>The record layout, for anyone who wants to redo the walk.</strong> The table is an array of 0x428-byte records
+(first copy at file offsets <code>0x5507d0</code> to <code>0x69a218</code>; the Buddh name appears at three offsets, so there are
+at least three copies, which I did not compare). I confirmed the layout two ways: the JNI <code>LocationTracks.getData</code>
+(<code>imul 0x428</code>; its offsets are 8 higher because its base pointer sits 8 bytes before the first record) and the Java
+<code>TrackInfo</code> constructor’s parameter order. <em>(native, bytecode)</em></p>
+<table>
+<thead><tr><th>Offset</th><th>Field</th></tr></thead>
+<tbody>
+<tr><td><code>+0x00</code>, <code>+0x08</code></td><td>latitude, longitude (doubles) of the start/finish point</td></tr>
+<tr><td><code>+0x10</code></td><td>name (0x40 bytes, zero-padded)</td></tr>
+<tr><td><code>+0x50</code>, <code>+0x51</code></td><td>start/finish tolerance code (byte); track type (byte, values 1–4)</td></tr>
+<tr><td><code>+0x58</code> / <code>+0x60</code> / <code>+0x68</code></td><td>pit entry latitude, longitude, tolerance code</td></tr>
+<tr><td><code>+0x70</code> / <code>+0x78</code> / <code>+0x80</code></td><td>pit exit latitude, longitude, tolerance code</td></tr>
+<tr><td><code>+0xa8 + 0x38·n</code> (n = 0–15)</td><td>sector gate n: latitude, longitude, name at <code>+0x10</code>, tolerance code at <code>+0x30</code></td></tr>
+</tbody>
+</table>
+<p>The record has no heading field, so a built-in gate has no heading until a copy sets one. The decode used a short script that is
+not committed.</p>
+
+<h3 id="distance">Q3. How is distance computed?</h3>
+<p><strong>Summed from positions: the 3D distance between each pair of consecutive fixes, added to a running total.</strong> Not
+integrated from speed, and not read from OBD. <em>(native: <code>0x268a70</code>, the only caller of the 3D helper)</em></p>
+<ul>
+<li>Per fix, after the first: <code>total += distance3D(this fix, previous fix)</code>, but <strong>only if this fix’s speed or the
+previous fix’s speed is at least 1.0&nbsp;m/s</strong>. Standing still adds nothing.</li>
+<li><strong>Horizontal part:</strong> a flat-plane distance at the mean latitude of the two fixes, using the WGS84 metres-per-degree
+series: 111132.954 − 559.822·cos 2φ + 1.175·cos 4φ metres per degree of latitude, and 111412.84·cos φ − 93.5·cos 3φ (the series
+continues; I read two terms) per degree of longitude. <strong>Vertical part:</strong> the altitude difference, added in
+quadrature. GPS altitude noise therefore adds a little to distance rather than removing any. <em>(native; constants read from the
+data section)</em></li>
+<li><strong>No smoothing and no curve-fitting between fixes.</strong> It is a sum of straight chords, so it carries whatever bias
+chords carry at the fix rate. I have not measured TrackAddict’s own error. <em>(native; absence of evidence in this function)</em></li>
+<li>The total is held in metres and converted at output to km, miles and feet. <em>(native: the log-row builder divides by 1000 and
+multiplies by 0.000621371 and 3.28084)</em></li>
+<li><strong>Not established:</strong> how the review screen computes <em>per-lap</em> distance from a saved log
+(<code>RRDV.DataLapStats.distance</code>). The other callers of the flat-distance helper that I looked at are radius searches over
+the track list, not running totals. What I read is the live engine.</li>
+</ul>
+
+<h3 id="crossing-limits">What is still uncertain in this section</h3>
+<ul>
+<li><strong>It is a hand reading of x86_64 code.</strong> The decompiler cross-check I wanted did not happen (Hopper held by another
+session, two retries). The step-by-step flow above is the most likely place for a slip; the constants, the record layout and the
+single-caller facts are the firmest parts.</li>
+<li>Field meanings (<em>“armed”</em>, <em>“latched heading”</em>, <em>“heading tolerance”</em>) are inferred from how each field is
+used.</li>
+<li>Mode numbers (circuit and drag) are inferred; I did not read the session-start code that sets them.</li>
+<li>Where the heading latch is cleared, and what the code at <code>0x26a170</code> (called on every fix) does, I did not read.</li>
+<li>The ARM builds were not read.</li>
+</ul>
+
+<h3 id="crossing-where">Where to look</h3>
+<table>
+<thead><tr><th>What</th><th>x86_64 address</th></tr></thead>
+<tbody>
+<tr><td>GPS-update path (outlier check; calls the timer)</td><td><code>0x19af90</code></td></tr>
+<tr><td>Lap-timer update (gate test, distance sum)</td><td><code>0x268a70</code> to <code>0x269059</code></td></tr>
+<tr><td>Commit a crossing</td><td><code>0x26a610</code></td></tr>
+<tr><td>Along-track distance; flat distance; flat plus altitude</td><td><code>0x3f8de0</code>; <code>0x3f8ad0</code>; <code>0x3f8ca0</code></td></tr>
+<tr><td>Bearing difference folded to 0–180°</td><td><code>0x3fc2d0</code></td></tr>
+<tr><td>Tolerance code to metres</td><td><code>0x4241a0</code> (floats at <code>0x4ddb80</code>: 35.0 and 20.0; at <code>0x4de188</code>: 50.0)</td></tr>
+<tr><td>Speed and time constants</td><td><code>0x4dd550</code> (5.0), <code>0x4de17c</code> (2.2352), <code>0x4de180</code> (8.9408), <code>0x4de184</code> (45.0), <code>0x4de174</code> (30.0)</td></tr>
+</tbody>
+</table>
 
 <h2 id="numbers">11. What it computes after the ride</h2>
 <p>These are the data structures the viewer (<code>RRDV</code>) fills. They tell you <em>what</em> is computed, not <em>how
@@ -504,7 +689,8 @@ pressure altitude, <code>OBD_Update</code>, then one column per OBD channel. <em
 <table>
 <thead><tr><th>Gap</th><th>Why</th><th>How to close it</th></tr></thead>
 <tbody>
-<tr><td>Lap-crossing logic, GPS filtering, accelerometer calibration, brake detection, predicted and theoretical lap, corner finding</td><td>All native, behind unexported C++ functions. Hopper was unavailable (held by another session); <code>objdump</code> cannot read ARM and I only read constants and wrappers</td><td>Free the Hopper instance, then <code>rea function</code> per exported symbol with <code>REA_HOPPER_STARTUP_TIMEOUT_MS</code> of at least 600000 and a <code>--snapshot</code>, so the 11&nbsp;MB analysis is paid for once</td></tr>
+<tr><td>Lap crossing, gate tolerance, live distance (section 10a)</td><td>Read by hand from x86_64 machine code. No decompiler cross-check, because Hopper was held by another session on every attempt. ARM builds not read</td><td>When Hopper is free, <code>rea decompile</code> the library at <code>0x268a70</code> (and <code>0x26a610</code>, <code>0x19af90</code>) and compare the pseudo-code with section 10a</td></tr>
+<tr><td>GPS filtering beyond the one outlier check, accelerometer calibration, brake detection, predicted and theoretical lap, corner finding, the review screen's per-lap distance</td><td>All native, behind unexported C++ functions, and not read</td><td>Free the Hopper instance, then <code>rea function</code> per exported symbol with <code>REA_HOPPER_STARTUP_TIMEOUT_MS</code> of at least 600000 and a <code>--snapshot</code>, so the 11&nbsp;MB analysis is paid for once</td></tr>
 <tr><td>Readable Java</td><td>jadx-headless-mcp 0.7.1 jar not installed</td><td>Supply the jar and set <code>REA_JADX_MCP_JAR</code>; then <code>rea inspect-android-package</code></td></tr>
 <tr><td>Run-time behaviour (background, sensor rates actually delivered, battery)</td><td>The app was never run. Every rate above is what it <em>asks</em> for</td><td>Install on the Note 10 and watch <code>dumpsys sensorservice</code> and <code>dumpsys location</code> during a session</td></tr>
 <tr><td><code>.tad</code> payload layout and <code>.hptdb</code> encoding</td><td>Not decoded</td><td>Walk the sample <code>.tad</code> against <code>Core.tadlConvert</code>'s CSV output</td></tr>
@@ -524,7 +710,7 @@ comparison, not a recommendation.</p>
 <tr><td>Clock</td><td><code>CLOCK_REALTIME</code>; phone fixes stamped on arrival</td><td><code>SystemClock.elapsedRealtimeNanos()</code> is the only clock</td></tr>
 <tr><td>Inputs</td><td>GPS, accelerometer, magnetometer, barometer, plus OBD, external GNSS and cameras. No gyroscope</td><td>Phone hardware only</td></tr>
 <tr><td>Engine</td><td>C++ in one library; the same code on every ABI</td><td>Pure Kotlin/JVM <code>:core</code>, shared with the replay CLI</td></tr>
-<tr><td>Timing gate</td><td>A point with a tolerance and an optional heading</td><td>Track-scale parameters derived from the track, never hard-coded</td></tr>
+<tr><td>Timing gate</td><td>A circle around a point: radius 20, 35 or 50&nbsp;m from a three-level code, optional heading. One fix inside the circle is enough; the crossing time is extrapolated from along-track distance ÷ speed (<a href="#crossing">10a</a>)</td><td>Track-scale parameters derived from the track, never hard-coded</td></tr>
 <tr><td>Tracks</td><td>Built-in database inside the library; three Indian circuits found (Buddh, Kari, an Irungattukottai entry); user tracks stored beside it</td><td>“Ride a lap, we learn it”; Aruani and Velocity first</td></tr>
 <tr><td>Honesty about numbers</td><td>Per-row accuracy and per-lap GPS average and worst are logged; no suppression or uncertainty field seen</td><td>Every number is <code>Value(x, uncertainty)</code> or <code>Suppressed(reason)</code></td></tr>
 <tr><td>Cloud, accounts</td><td>Live web view, a vehicle survey upload host, Play purchases</td><td>Out of scope</td></tr>
@@ -544,6 +730,8 @@ comparison, not a recommendation.</p>
 <pre><code>D=$(mktemp -d) &amp;&amp; unzip -q -o /home/parth/Downloads/TrackAddict.apk classes.dex -d "$D" &amp;&amp; /home/parth/Android/Sdk/build-tools/36.0.0/dexdump -d "$D/classes.dex" &gt; "$D/classes.dasm" &amp;&amp; grep -n "SensorManager;.registerListener" "$D/classes.dasm"</code></pre>
 <p>List the exported JNI surface of the x86_64 library (and count it):</p>
 <pre><code>D=$(mktemp -d) &amp;&amp; unzip -q -o /home/parth/Downloads/TrackAddict.apk lib/x86_64/libnative-lib.so -d "$D" &amp;&amp; nm -D --defined-only "$D/lib/x86_64/libnative-lib.so" | grep -c ' Java_core_'</code></pre>
+<p>Disassemble the lap-timer update that section 10a reads (writes a file and prints its path):</p>
+<pre><code>D=$(mktemp -d) &amp;&amp; unzip -q -o /home/parth/Downloads/TrackAddict.apk lib/x86_64/libnative-lib.so -d "$D" &amp;&amp; objdump -d -M intel --no-show-raw-insn --start-address=0x268a70 --stop-address=0x26905a "$D/lib/x86_64/libnative-lib.so" &gt; "$D/lap-timer.dasm" &amp;&amp; echo "$D/lap-timer.dasm"</code></pre>
 </main>
 </body>
 </html>
