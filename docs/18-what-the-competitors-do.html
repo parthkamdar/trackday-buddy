@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>18 — What RaceChrono and TrackAddict actually do</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="18--what-racechrono-and-trackaddict-actually-do">18 — What RaceChrono and TrackAddict actually do, and what we should take from it</h1>
+
+<p class="lede">Two static teardowns were done on 2026-11-06:
+<a href="racechrono-how-it-works/index.html">RaceChrono 10.2.4</a> and
+<a href="trackaddict-how-it-works/index.html">TrackAddict 4.8.2</a>. This page is what
+they mean for our engineering plan — what to borrow, where we are already ahead, and
+what nobody has built so we will have to. It changes three things we believed.</p>
+
+<div class="status-card">
+<p><strong>Read the two teardowns for evidence; read this for consequences.</strong>
+Every claim about a competitor here is sourced from its teardown and carries that
+page's evidence standard. Every claim about <em>our</em> figures was measured on the
+committed Aruani fixtures on 2026-11-06 and reproduces with <code>./tdb providers</code>.
+Neither competitor app was ever run, by them or by me, and neither teardown read the
+native algorithms — which is exactly where the lap and distance logic lives.</p>
+</div>
+
+<h2 id="1-three-things-we-believed-that-are-wrong">1. Three things we believed that are wrong</h2>
+
+<h3 id="11-racechrono-is-not-doing-anything-clever-with-the-gnss">1.1 RaceChrono is not doing anything clever with the GNSS</h3>
+
+<p>This is the big one, and it dismantles the premise under our critical path.</p>
+
+<p><a href="17-first-trackday-rca.html">17 §4</a> recorded that at Aruani on 2026-11-01,
+RaceChrono agreed with the bike's odometer to within 4 % while we under-read by 30–40 %
+— <strong>on the same phone, at the same moment</strong>. We could not explain it.
+<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a> named three
+candidates: the fused provider, a higher update rate, or velocity computed from raw
+carrier-phase measurements. Phase 2 (TDCP) became the critical path largely because the
+third looked likely — RaceChrono must be reading something we were not.</p>
+
+<p><strong>It is not.</strong> RaceChrono asks
+<code>LocationManager.requestLocationUpdates("gps", 0, 0, listener)</code> and reads six
+fields: latitude, longitude, time, bearing, speed, altitude and horizontal accuracy. The
+teardown searched the DEX by name — and these are framework classes, so R8 cannot hide
+them — and found <strong>zero references</strong> to <code>GnssMeasurement</code>,
+accumulated delta range, <code>GnssClock</code>,
+<code>getSpeedAccuracyMetersPerSecond</code>, bearing accuracy, vertical accuracy or
+<code>getElapsedRealtimeNanos</code>. There is no
+<code>com.google.android.gms.location</code> class in the DEX either, so it is not using
+the fused provider.</p>
+
+<p>So RaceChrono reads <em>less</em> than we do, from the same provider, and measures
+distance correctly where we do not. Two of ADR 0014's three candidates are dead, and the
+one remaining is the dull one.</p>
+
+<h3 id="12-distance-is-summed-from-positions-not-integrated-from-speed">1.2 Distance is summed from positions, not integrated from speed</h3>
+
+<p>RaceChrono stores a millimetre odometer channel per session. The teardown decoded the
+sample session and checked it: the path length summed from the position channel equals
+the odometer's final value equals <code>lengthDistance</code> in <code>session.json</code>
+— 28,346 m three ways. Its distance is the sum of chords between fixes. It does not come
+from the speed channel.</p>
+
+<p>Ours is Doppler-integrated. That matters at Aruani, because
+<a href="17-first-trackday-rca.html">17 §F5</a> is that the speed channel collapses while
+riding. A distance built on speed inherits the collapse; a distance built on positions
+does not.</p>
+
+<p><strong>Measured on our own fixtures, 2026-11-06:</strong></p>
+
+<table>
+<tr><th>Session</th><th>Doppler</th><th>Chord</th><th>chord ÷ Doppler</th><th>Odometer</th><th>chord ÷ odometer</th></tr>
+<tr><td>S1</td><td>6.600 km</td><td>7.439 km</td><td>1.127</td><td>8.9 km</td><td>84 %</td></tr>
+<tr><td>S2</td><td>7.657 km</td><td>8.702 km</td><td>1.137</td><td>12.3 km</td><td>71 %</td></tr>
+<tr><td>S3</td><td>6.671 km</td><td>6.675 km</td><td>1.001</td><td>10.6 km</td><td>63 %</td></tr>
+</table>
+
+<p>Chord-summing is <strong>12–14 % better on two of three sessions</strong> and identical
+on the third. That is a real, measured gain for a change we can make in an afternoon —
+and it is <strong>not the whole answer</strong>, because the odometer is still 16–37 %
+further away.</p>
+
+<p>The likely reason it does not close: at the roughly 1 Hz this phone gives us, on an
+809 m circuit at about 45 km/h, consecutive fixes are ~12 m apart and the chord between
+them cuts the corner. RaceChrono's sample session runs at 5 Hz, where that error is small.
+Whether RaceChrono interpolates to a fixed rate before summing is
+<a href="#6-what-we-asked-the-teardowns-to-go-back-for">question 1 to its teardown</a> —
+<code>CorePositionDistanceFilter</code>, <code>CoreQuickInterpolateFilter</code> and
+<code>CoreFixedRateTimeFilter</code> all exist in its engine.</p>
+
+<h3 id="13-our-42-m-gate-is-conservative-not-eccentric">1.3 Our 42 m gate is conservative, not eccentric</h3>
+
+<p>We widened Aruani's start/finish from 15 m to 42 m on 2026-10-29, by simulation, and
+have carried an open doubt since that it might be over-corrected.</p>
+
+<p>RaceChrono's two sample tracks settle the shape of the question. A circuit: seven traps,
+<strong>50 m wide, every one</strong>. A point-to-point: <strong>75 m</strong> on start and
+finish, 50 m on the splits. A shipping product with twenty years of users treats 50 m as
+the ordinary width. <strong>42 m is inside normal practice.</strong> The doubt can be
+retired; the gate width is not our bug.</p>
+
+<h2 id="2-borrow">2. Borrow</h2>
+
+<table>
+<tr><th>What</th><th>From</th><th>Why it is worth taking</th></tr>
+<tr>
+  <td><strong>Chord-summed distance as the primary figure</strong>, Doppler kept as the cross-check</td>
+  <td>RaceChrono</td>
+  <td>Measured 12–14 % better on two of three Aruani sessions. We already compute both in <code>tdb providers</code>; this is promoting one into the pipeline, not writing anything new.</td>
+</tr>
+<tr>
+  <td><strong>Interpolate positions to a fixed rate before summing</strong></td>
+  <td>RaceChrono (suspected)</td>
+  <td>Would address the corner-cutting that chord-summing suffers at 1 Hz. <em>Unconfirmed</em> — the filter classes exist, their use does not follow from their names. Question 1 to the teardown.</td>
+</tr>
+<tr>
+  <td><strong>A point-with-radius gate, tested against our line gate</strong></td>
+  <td>TrackAddict</td>
+  <td>Our line gate produced 5, 7 and 3 candidate crossings for 28 ridden laps (<a href="17-first-trackday-rca.html">17 §F2</a>). A different geometry is worth a measurement before we invest in a cleverer version of the one that is failing.</td>
+</tr>
+<tr>
+  <td><strong>Cross-correlating channels to estimate inter-device delay</strong></td>
+  <td>RaceChrono (<code>getCrossCorrelationDelay</code>)</td>
+  <td>Not needed now. Worth remembering for the day IMU-to-GNSS alignment matters.</td>
+</tr>
+<tr>
+  <td><strong>A spatial index over many tracks' gates</strong></td>
+  <td>RaceChrono (<code>CoreTrapTree</code>), TrackAddict (built-in database)</td>
+  <td>For P6, "ride a lap and we learn it", once there is more than one track to match against. Not yet.</td>
+</tr>
+</table>
+
+<p>Two things we were going to build turn out to be already settled the same way, which is
+corroboration rather than a change:</p>
+
+<ul>
+<li><strong>Raw on disk, derived recomputed.</strong> RaceChrono records channels to files
+and marks computed ones as "virtual channels", with a <code>regenerate</code> call. That is
+<a href="decisions/0002-raw-log-format.html">ADR 0002</a>'s "logger writes raw only" by
+another name.</li>
+<li><strong>A lap sanity floor.</strong> RaceChrono drops a lap with "no finish, no traps,
+too short". We reached the same idea in
+<a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>. Its
+threshold is unread; ours comes from the circuit's length.</li>
+</ul>
+
+<h2 id="3-where-we-are-ahead-and-should-stay">3. Where we are ahead, and should stay</h2>
+
+<table>
+<tr><th>Topic</th><th>Them</th><th>Us</th></tr>
+<tr>
+  <td><strong>The clock</strong></td>
+  <td>TrackAddict uses <code>CLOCK_REALTIME</code> throughout and stamps a GPS fix <em>when the callback runs</em> — it never reads <code>getTime()</code> or the elapsed-realtime stamp at all. RaceChrono mostly uses <code>elapsedRealtime</code>, but its teardown could not establish which clock stamps a fix.</td>
+  <td><code>SystemClock.elapsedRealtimeNanos()</code> is the only clock. Strictly better than both, and TrackAddict's choice is a genuine defect we should not copy.</td>
+</tr>
+<tr>
+  <td><strong>Uncertainty</strong></td>
+  <td>Neither has a per-metric uncertainty or a suppression concept. RaceChrono reads horizontal accuracy and nothing else — not speed, bearing or vertical accuracy. TrackAddict logs per-row accuracy and a per-lap average and worst.</td>
+  <td><code>Metric.Known(value, uncertainty)</code> or <code>Suppressed(reason)</code>, a session trust verdict, and a fix rejected when the receiver reported no speed. This is the product thesis and nothing in either teardown threatens it.</td>
+</tr>
+<tr>
+  <td><strong>Where the phone is</strong></td>
+  <td>TrackAddict is foreground-only: keep-screen-on, and it posts "Background recording not supported" if you leave. RaceChrono runs a foreground service.</td>
+  <td>Pocket, no live UI, background service. Ahead of TrackAddict; level with RaceChrono.</td>
+</tr>
+<tr>
+  <td><strong>Track-scale parameters</strong></td>
+  <td>Both store the gate size per gate, set by whoever drew it.</td>
+  <td>Derived from the track. Keep — but see §1.3: their numbers are a useful sanity check on ours.</td>
+</tr>
+<tr>
+  <td><strong>The IMU</strong></td>
+  <td>RaceChrono's orientation estimator, flat-surface calibration, orientation lock and per-axis gyro bias all assume a rigid mount. TrackAddict <strong>never registers a gyroscope at all</strong>.</td>
+  <td>Principle 5: the phone is in a pocket and the IMU measures the rider. None of RaceChrono's machinery carries over. TrackAddict shipping lap timing and corner analysis with no gyro is worth noting — it suggests the gyro is not load-bearing for the metrics we care about.</td>
+</tr>
+</table>
+
+<h2 id="4-invent">4. Invent</h2>
+
+<p>Three things on our roadmap have no counterpart in either product. That is not automatic
+proof they are good ideas — it also means nobody has de-risked them for us.</p>
+
+<ul>
+<li><strong>Lap detection from path shape (B2).</strong> Both products use an absolute gate.
+Neither correlates the path against itself. If the gate is the problem, nobody has solved
+this for us and the work is genuinely ours.</li>
+<li><strong>A session trust verdict (<a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a>).</strong>
+Nothing comparable in either. Both will happily show a lap time computed from poor data.</li>
+<li><strong>TDCP velocity (B1).</strong> Still novel against these two — and now
+<em>unjustified as catching up</em>, because there is nothing to catch up to. It has to
+stand on its own engineering merits, against cheaper candidates that now sit ahead of it.</li>
+</ul>
+
+<h2 id="5-what-this-does-to-the-roadmap">5. What this does to the roadmap</h2>
+
+<table>
+<tr><th>Item</th><th>Was</th><th>Now</th></tr>
+<tr>
+  <td><strong>B0</strong> — ride a known distance, compare providers</td>
+  <td>"Which provider did RaceChrono use?"</td>
+  <td>Still worth riding, but reframed. RaceChrono uses neither the fused provider nor raw measurements, so B0 cannot reveal its trick. It now answers a question about <em>our own</em> stack: what each provider delivers on this phone over a known distance.</td>
+</tr>
+<tr>
+  <td><strong>Chord-summed distance</strong></td>
+  <td>did not exist</td>
+  <td><strong>New, and it should go first.</strong> Measured, cheap, 12–14 % on two of three sessions.</td>
+</tr>
+<tr>
+  <td><strong>Fix rate and fix loss</strong></td>
+  <td>did not exist as an item</td>
+  <td><strong>New.</strong> Our measured rates at Aruani were 0.97, 0.87 and 0.76 Hz — <em>below</em> 1 Hz, so fixes are being lost or rejected. Two differences from RaceChrono are worth checking: it uses the legacy <code>requestLocationUpdates(provider, 0, 0, listener)</code> where we use the API 31 <code>LocationRequest.Builder(100 ms)</code>; and we pass a direct executor, so our listener runs on the calling thread rather than on the capture worker as the pre-31 path did.</td>
+</tr>
+<tr>
+  <td><strong>B1</strong> — TDCP velocity</td>
+  <td>critical path</td>
+  <td><strong>Demoted to an option.</strong> Its justification was a hypothesis about RaceChrono that is now disproved. It may still be right; it is no longer obviously first.</td>
+</tr>
+<tr>
+  <td><strong>B3</strong> — noise-aware gate, and a point-radius gate trial</td>
+  <td>fallback</td>
+  <td>Moves up relative to B1. Cheap, and F2 says the gate is where the laps are being lost.</td>
+</tr>
+<tr>
+  <td><strong>Trap width doubt</strong> (17, open question)</td>
+  <td>open</td>
+  <td><strong>Closed.</strong> 42 m sits inside normal practice; RaceChrono ships 50 m as standard. See §1.3.</td>
+</tr>
+</table>
+
+<h2 id="6-what-we-asked-the-teardowns-to-go-back-for">6. What we asked the teardowns to go back for</h2>
+
+<p>Sent 2026-11-06. Answers will be added to the teardown pages by the sessions that hold
+the binaries, not here.</p>
+
+<ol>
+<li><strong>RaceChrono: how is the distance channel actually computed?</strong> Specifically
+whether positions are resampled or interpolated to a fixed rate before the chords are
+summed. This decides how much of §1.2's remaining gap is recoverable cheaply.</li>
+<li><strong>RaceChrono: does anything upstream reject or weight a fix on accuracy?</strong>
+We reject on quality and may be discarding fixes it keeps.</li>
+<li><strong>RaceChrono: the lap builder's "too short" threshold</strong>, and what it is
+relative to.</li>
+<li><strong>TrackAddict: how is a gate crossing detected?</strong> Per-fix radius test, or
+the segment between two fixes intersected with the gate? At 1 Hz those differ enormously,
+and it bears directly on F2.</li>
+<li><strong>TrackAddict: what tolerance do its built-in Indian circuits use?</strong> Kari
+and Buddh are both in our circuit set.</li>
+<li><strong>TrackAddict: how is per-lap distance computed?</strong></li>
+</ol>
+
+<h2 id="7-two-smaller-things-worth-recording">7. Two smaller things worth recording</h2>
+
+<ul>
+<li><strong>TrackAddict already knows three Indian circuits</strong> — Buddh, Kari Motor
+Speedway, and an Irungattukottai entry that is probably MMRT. Not Velocity, not Aruani, not
+CoASTT. So the tracks we care about most are the ones nobody has.</li>
+<li><strong>If we ever import a RaceChrono session</strong>, its coordinates are integers in
+<strong>1e-5 arc-minutes</strong> — 6,000,000 per degree — not 1e-7 degrees. Reading them
+the obvious way puts the rider in the wrong hemisphere and shortens the path by 19 %. The
+teardown found this by decoding the sample sessions. Our own
+<code>tracks/aruani-grid.tdbtrack</code> was imported correctly, which is checkable: its
+start/finish decodes to 12.8773875°N, 77.743318°E.</li>
+</ul>
+
+</main>
+</body>
+</html>

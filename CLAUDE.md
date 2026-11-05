@@ -105,6 +105,7 @@ Then read *only* what the task needs:
 | [15-android-build-and-install.html](docs/15-android-build-and-install.html) | building the APK, installing it, pulling sessions, reading crash logs |
 | [03-accuracy-playbook.html](docs/03-accuracy-playbook.html) | the twelve accuracy levers — background research, cited from source |
 | [17-first-trackday-rca.html](docs/17-first-trackday-rca.html) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
+| [18-what-the-competitors-do.html](docs/18-what-the-competitors-do.html) | before building something RaceChrono or TrackAddict has already solved, or re-opening why our distance is short. The two teardowns beside it hold the evidence; 18 holds what it means for the plan. |
 | [reviews/](docs/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
 | [AGENTS.md](AGENTS.md) | only if you are an executor working a packet |
 
