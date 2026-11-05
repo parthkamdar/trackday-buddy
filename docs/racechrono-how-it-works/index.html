@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RaceChrono 10.2.4 — how it is built and how it works</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="racechrono-how-it-works">RaceChrono 10.2.4 — how it is built and how it works</h1>
+<p class="lede">A static teardown of <code>com.racechrono.app_10.2.4.apk</code> (RaceChrono Oy), done on 2026-11-06
+with <a href="https://github.com/morluto/rea"><code>rea</code></a> and the Android SDK tools. The app was never
+installed or run. Every claim says how I know it. <a href="#not-verified">Section 14</a> lists what I could not
+read, most importantly the native algorithms for lap building and IMU orientation.</p>
+
+<div class="status-card">
+<p><strong>Read this first.</strong> This is a competitor's product, analysed for understanding. The APK is not
+committed. Its manifest holds a Google Maps API key; it is deliberately not reproduced here.</p>
+<p>Evidence tags used in the tables: <strong>manifest</strong> (decoded with <code>aapt2</code>),
+<strong>bytecode</strong> (traced in a <code>dexdump</code> disassembly), <strong>native</strong> (Hopper
+cross-references or pseudo-code, via <code>rea</code>), <strong>strings</strong> (found as text in the DEX, the
+native library or <code>resources.arsc</code>), <strong>example files</strong> (the two sample sessions shipped
+inside the APK), <strong>checked</strong> (I decoded it and it agrees with a second number from the same APK),
+<strong>inference</strong> (my reading, not seen directly).</p>
+</div>
+
+<h2 id="at-a-glance">1. The short version</h2>
+<ul>
+<li><strong>A thin Java shell over one C++ engine.</strong> <code>libRaceChronoEngine.so</code> is 1.8&nbsp;MB on
+arm64 and holds <strong>155 C++ classes</strong>: parsers, the channel store, filters, a formula language, triggers
+and laps. Java reaches it through <strong>11 <code>JniApi*</code> classes</strong>; ten of them declare <strong>65
+native methods</strong> between them. The Java side is R8-renamed UI and device plumbing.</li>
+<li><strong>Phone GPS is the plain Android <code>gps</code> provider</strong>, asked for 0&nbsp;ms / 0&nbsp;m, so as
+fast as the chipset reports. It reads latitude, longitude, time, bearing, speed, altitude and horizontal accuracy.
+<strong>No Fused provider, no raw GNSS measurements, no carrier phase, no speed or bearing accuracy.</strong></li>
+<li><strong>Phone IMU is three sensors</strong> (accelerometer, gyroscope, magnetometer) on their own thread at
+<code>SENSOR_DELAY_GAME</code>.</li>
+<li><strong>Everything is a “channel”:</strong> a time series per device. Derived signals (GPS lateral and
+longitudinal acceleration, GPS lean angle, orientation-corrected IMU, lap data) come from a native filter graph and
+a formula language the user can edit.</li>
+<li><strong>It is built for a fixed mount.</strong> It has a flat-surface sensor calibration, an orientation
+estimate from GPS acceleration windows, an orientation lock, and a per-axis gyro bias.</li>
+<li><strong>Laps come from “traps”:</strong> gates with a centre, a width, a bearing and a one-way flag. The examples
+use type 3 for a circuit's start/finish, types 1 and 2 for a point-to-point start and finish, and type 4 for
+splits. Standing-start and speed triggers exist. Tracks can be auto-detected from a library.</li>
+<li><strong>A session is a folder:</strong> three small JSON files plus one headerless binary file per channel.
+Coordinates are integers in <strong>1e-5 arc-minutes</strong>, not 1e-7 degrees (<a href="#files">section 8</a>).</li>
+<li><strong>It declares a foreground service</strong> of type location, connected-device and data-sync, plus
+background-location permission. It is also a video platform: camera capture, video import, ExoPlayer, overlays.</li>
+<li><strong>Money:</strong> free trial, then <em>Pro</em>, an <em>Analysis Pack</em> (predictive lap timer, time
+delta) and a <em>Devices Pack</em> (unlimited connection time for OBD-II, VBOX Sport and RaceDAC), all through Play
+Billing. Export in trial mode is limited.</li>
+</ul>
+
+<h2 id="what-it-is">2. What it is</h2>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Package</td><td><code>com.racechrono.app</code>, label “RaceChrono”</td><td>manifest</td></tr>
+<tr><td>Version</td><td>10.2.4, versionCode 280208</td><td>manifest</td></tr>
+<tr><td>SDK levels</td><td>minSdk 28, targetSdk 36, compileSdk 36</td><td>manifest</td></tr>
+<tr><td>File</td><td>17,897,487 bytes (21,227,409 uncompressed, 3,076 entries)<br>SHA-256 <code>66f6bc50cd4ddf71ad428e78975269ad1a771be7b3c0bc15a1af140d58e4acfc</code></td><td><code>sha256sum</code>, <code>unzip</code>, <code>rea inspect-artifact</code></td></tr>
+<tr><td>Signed by</td><td>CN=Antti Lammi, O=RaceChrono Oy, Helsinki, FI. APK Signature Scheme v2 only (no v1, no v3). RSA 2048. Signature verifies. I have no reference hash, so I cannot say it is the Play Store build.</td><td><code>apksigner verify</code></td></tr>
+<tr><td>Entry points</td><td>Launcher <code>com.racechrono.app.ui.MainActivity</code>; Application class <code>com.racechrono.app.HandheldApplication</code></td><td>manifest</td></tr>
+<tr><td>Language</td><td>Java app code (no <code>kotlin.Metadata</code> anywhere in the DEX) plus a C++ engine</td><td>bytecode</td></tr>
+<tr><td>ABIs</td><td>arm64-v8a, armeabi-v7a, x86, x86_64 — one <code>libRaceChronoEngine.so</code> each</td><td>manifest, files</td></tr>
+<tr><td>Bundled data</td><td>Two sample sessions (2007 and 2014) and <code>demo.nmea</code> (43,590 lines, dated 25 May 2007)</td><td>files</td></tr>
+</tbody>
+</table>
+
+<h2 id="how-i-looked">3. How I looked, and what did not work</h2>
+<p><code>rea</code> is not in the repo. It is the npm package <code>rea-agents</code> 6.7.0 in the npx cache
+(<code>~/.npm/_npx/9b9809298fe40d2c</code>), run as <code>node …/scripts/rea.mjs</code>. Its Android decompiler
+needs a separate JADX JAR that is not on this machine and that <code>rea</code> will not download. So I could not
+read decompiled Java through <code>rea</code>. The Java layer came from the SDK tools instead; the native engine came
+from <code>rea</code> and Hopper.</p>
+<table>
+<thead><tr><th>Tool</th><th>Outcome</th><th>What it gave me</th></tr></thead>
+<tbody>
+<tr><td><code>rea inspect-artifact</code></td><td>worked</td><td>APK inventory with hashes: 3,076 entries, 2,777 distinct contents</td></tr>
+<tr><td><code>rea inspect-android-package</code></td><td><strong>failed</strong> — <code>capability_unavailable</code></td><td>Needs <code>REA_JADX_MCP_JAR</code> (a caller-supplied jadx-headless-mcp 0.7.1). No decompiled Java from <code>rea</code>.</td></tr>
+<tr><td><code>rea inspect-binary-layout</code></td><td><strong>failed</strong> — <code>provider_unavailable</code></td><td>Needs <code>REA_PWNTOOLS_PYTHON</code> (Python with pwntools, pyelftools and Unicorn).</td></tr>
+<tr><td><code>rea analyze</code>, <code>search</code>, <code>trace</code>, <code>decompile</code> on the arm64 engine (Hopper 6.6.0 demo)</td><td>worked</td><td>3,618 procedures, 2,331 strings, cross-references, pseudo-code for single functions</td></tr>
+<tr><td><code>rea doctor</code></td><td>partly healthy</td><td>Hopper is fine. Ghidra, IDA, JADX and Kuna are not configured. Agent registrations report drift; I touched none.</td></tr>
+<tr><td>Android SDK build-tools 36.0.0: <code>aapt2</code>, <code>dexdump</code>, <code>apksigner</code></td><td>worked</td><td>Manifest, permissions, 4,584-class DEX listing and full disassembly, signature</td></tr>
+<tr><td>Python 3 (standard library, isolated mode)</td><td>worked</td><td>Split the disassembly per class, decoded the example sessions, cross-checked numbers</td></tr>
+</tbody>
+</table>
+<p>The APK was extracted into a scratch directory outside the repo and never executed.</p>
+
+<h2 id="inside-the-apk">4. Inside the APK</h2>
+<table>
+<thead><tr><th>Part</th><th>Uncompressed</th><th>Share</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td>Native engine, 4 ABIs</td><td>6.56&nbsp;MB</td><td>31%</td><td>arm64 1.85&nbsp;MB, x86_64 1.82, x86 1.70, armv7 1.18. Stored uncompressed.</td></tr>
+<tr><td><code>classes.dex</code></td><td>4.88&nbsp;MB</td><td>23%</td><td>One DEX, 4,584 classes</td></tr>
+<tr><td><code>assets/</code></td><td>4.48&nbsp;MB</td><td>21%</td><td><code>demo.nmea</code> 2.83&nbsp;MB, <code>dashboard.svg</code> 1.12&nbsp;MB, two example sessions, an IMU-orientation WebView page, a baseline profile</td></tr>
+<tr><td><code>res/</code></td><td>2.72&nbsp;MB</td><td>13%</td><td>2,948 files</td></tr>
+<tr><td><code>resources.arsc</code></td><td>2.42&nbsp;MB</td><td>11%</td><td>About 20,000 pool strings, many languages</td></tr>
+<tr><td>Everything else</td><td>0.16&nbsp;MB</td><td>1%</td><td>Manifest, <code>META-INF</code>, library version files</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>R8 renamed almost everything.</strong> Of 4,584 classes, about 300 keep readable package names: manifest
+components, the JNI bridge, custom views, a few libraries. The rest are called <code>zz</code>, <code>zy1</code>,
+and so on. <em>(bytecode)</em></li>
+<li><strong>Resources are renamed too</strong> (<code>res/xE.png</code>, <code>res/IO.xml</code>). <em>(files)</em></li>
+<li><strong>The JNI wrapper methods keep their names</strong>, because JNI needs them to. That is why the engine's
+API is readable (<a href="#architecture">section 5</a>). <em>(bytecode)</em></li>
+<li><strong>The engine</strong> is an ELF aarch64 shared object built with NDK r28c, stripped, with libc++ and the
+unwinder linked in statically. Function names are gone (<code>sub_1129bc</code>), but C++ type-info names survived,
+and that gives the class list. <em>(<code>file</code>, native, strings)</em></li>
+<li><strong>A baseline profile</strong> (<code>assets/dexopt/baseline.prof</code>) is shipped for faster startup.
+<em>(files)</em></li>
+</ul>
+<table>
+<thead><tr><th>Library</th><th>Used for</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Jackson</td><td>JSON (probably the session, track and vehicle files)</td><td>bytecode; use is inference</td></tr>
+<tr><td>AndroidX media3 ExoPlayer</td><td>Video playback</td><td>bytecode</td></tr>
+<tr><td>Google Maps SDK v2</td><td>The map view (<code>GoogleMapV2View</code>)</td><td>manifest, bytecode</td></tr>
+<tr><td>Play Billing 8.3.0</td><td>In-app purchases</td><td>manifest</td></tr>
+<tr><td>Play Services Auth 21.1.1, AndroidX Credentials, googleid 1.2.0</td><td>Google sign-in for the RaceChrono account</td><td>manifest, version files</td></tr>
+<tr><td>Play Integrity 1.6.0</td><td>Library is present; where it is used is not traced</td><td>version file</td></tr>
+<tr><td>OkHttp</td><td>HTTP (the public-suffix list is bundled)</td><td>files</td></tr>
+<tr><td>AndroidX appcompat, fragment, recyclerview, viewpager2, biometric, startup, profileinstaller</td><td>UI and startup</td><td>version files</td></tr>
+</tbody>
+</table>
+<p><strong>Not in the DEX:</strong> any class from <code>com.google.android.gms.location</code>, or any binder-descriptor
+string for it. Only a <code>play-services-location</code> 19.0.0 marker file remains in the APK. So the Fused location
+client is not used. <em>(bytecode, strings)</em></p>
+
+<h2 id="architecture">5. Architecture</h2>
+<pre><code>Android              Java (one process)    C++ engine
+-------              ------------------    ----------
+gps provider ──────► GPS thread          ┐
+accel · gyro · mag ► sensor thread       │
+BLE · SPP · Wi-Fi ─► device clients      ├ JNI ► parser
+file import ───────► importer            ┘         │
+                                           channel store ► files
+                                                   │
+                                      filter graph + formulas
+                                                   │
+                                           triggers ► laps
+UI ◄──── channel vectors · stats · laps · monitors ┘
+</code></pre>
+<p>The capture threads are plain Java <code>Thread</code>s with their own <code>Looper</code>, running inside the app
+process. The manifest declares only one app service, <code>NotificationService</code>, so I read it as the
+foreground-notification holder, not the recorder. <em>(manifest, bytecode; the last part is inference)</em></p>
+
+<h3>Inside the engine (inference from class names and the wrapper API)</h3>
+<ol>
+<li><strong>Bytes in.</strong> A parser (RaceChrono v1, NMEA, VBOX, PBOX, or a replay of a recorded file) decodes
+them into values stamped for a device and channel.</li>
+<li><strong>Channel store.</strong> Recorded channels go to per-channel file caches (clear or encrypted, optionally
+compressed). Computed ones are “virtual channels”.</li>
+<li><strong>Filter graph.</strong> Java adds filter instructions (<code>addFilterInstruction</code>); the engine
+builds a graph from a root filter. Formula-based filters sit in the same graph.</li>
+<li><strong>Triggers and laps.</strong> The session context holds traps; crossings produce laps.</li>
+<li><strong>Queries.</strong> The UI pulls channel vectors for graphs, stats, interpolated values, and “monitors” for
+live gauges.</li>
+</ol>
+
+<h3>The JNI bridge</h3>
+<p>Eleven classes named <code>com.racechrono.lib.nativeapi.impl.JniApiA</code> to <code>JniApiL</code> (no
+<code>I</code>). The Java <code>JavaNative*</code> and <code>JavaEquation*</code> wrappers call them. Method names in
+the wrappers are readable. <em>(bytecode)</em></p>
+<table>
+<thead><tr><th>Wrapper</th><th>JNI class</th><th>Native methods</th><th>Readable names</th></tr></thead>
+<tbody>
+<tr><td><code>JavaNativeParser</code></td><td><code>JniApiB</code></td><td>9</td><td><code>handleData</code>, <code>reset</code>, <code>setRealtimeDifference(long,long)</code></td></tr>
+<tr><td><code>JavaNativeSessionContext</code></td><td><code>JniApiJ</code></td><td>9</td><td><code>addTrigger</code>, <code>checkTriggers</code>, <code>clearTriggers</code>, <code>commitTriggers</code>, <code>getNewLaps</code>, <code>initializeFragment</code>, <code>setLapInvalid</code></td></tr>
+<tr><td><code>JavaNativeSessionFragment</code></td><td><code>JniApiD</code></td><td>25</td><td>23 methods, listed below</td></tr>
+<tr><td><code>JavaNativeSessionComparison</code></td><td><code>JniApiE</code></td><td>2</td><td>none; one call carries two sets of five numbers. Compares two sessions (inference from the class name and the <code>comparison_lap_time</code> channel)</td></tr>
+<tr><td><code>JavaEquation</code></td><td><code>JniApiF</code></td><td>5</td><td><code>solveFloat</code>, <code>solveInteger</code>, <code>isInteger</code>, <code>asString</code></td></tr>
+<tr><td><code>JavaEquationFactory</code></td><td><code>JniApiG</code></td><td>6</td><td><code>createEquation</code>, <code>createVariable</code>, <code>setConstInteger</code>, <code>setVariableMacro</code></td></tr>
+<tr><td><code>JavaEquationVariableHolder</code></td><td><code>JniApiH</code></td><td>4</td><td><code>setFloat</code>, <code>setInteger</code>, <code>setBytes</code></td></tr>
+<tr><td><code>JavaNativeGlobalContext</code></td><td><code>JniApiL</code></td><td>3</td><td><code>setGlobalConstInteger</code></td></tr>
+<tr><td><code>JavaNativeLap</code></td><td><code>JniApiK</code></td><td>1</td><td>—</td></tr>
+<tr><td>no wrapper found</td><td><code>JniApiC</code></td><td>1</td><td>— (<code>()Z</code>; not traced)</td></tr>
+<tr><td>callbacks</td><td><code>JniApiA</code></td><td>0</td><td>Java helpers the C++ calls to build laps, value vectors and lists and to read maps</td></tr>
+</tbody>
+</table>
+<p><strong><code>JavaNativeSessionFragment</code>, the busiest wrapper:</strong> <code>open</code> (path, a
+<code>byte[]</code>, two flags), <code>close</code>, <code>regenerate</code>, <code>updateFilters</code>,
+<code>addFilterInstruction</code>, <code>addDeviceMetadata</code>, <code>pushRecordedValues</code>,
+<code>getRecordedChannels</code>, <code>getChannelFilename</code>, <code>writeChannelToDisk</code>,
+<code>getChannelValueVector</code>, <code>getChannelStatsRange</code>, <code>getGeneralStats</code>,
+<code>getInterpolatedFloat</code>, <code>registerMonitor</code>, <code>unregisterMonitor</code>,
+<code>getMonitoredValues</code>, <code>setLiveComparison</code>, <code>calculateOrientation</code>,
+<code>getOrientation</code>, <code>setLockedOrientation</code>, <code>calculateGyroBias</code>,
+<code>getCrossCorrelationDelay</code>. The <code>byte[]</code> in <code>open</code> is probably a key for the
+engine's encrypted channel cache. That is inference; the example channel files are plain.</p>
+
+<h2 id="recording-path">6. The recording path: what goes in</h2>
+
+<h3>Phone GPS</h3>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Request</td><td><code>LocationManager.requestLocationUpdates("gps", 0, 0, listener)</code> on a dedicated thread with its own <code>Looper</code> (class <code>he1</code>). Two more call sites, <code>cs2</code> and <code>x8</code>, also use 0&nbsp;ms / 0&nbsp;m; <code>cs2</code> asks for <code>"gps"</code>, <code>x8</code> takes the provider name from a variable.</td><td>bytecode</td></tr>
+<tr><td>Read from a fix</td><td>latitude, longitude, <code>getTime</code>, bearing, speed, altitude, horizontal accuracy (the last four only when the fix says it has them)</td><td>bytecode</td></tr>
+<tr><td>Never read</td><td><code>GnssMeasurement</code>, accumulated delta range (carrier phase), <code>GnssClock</code>, <code>getSpeedAccuracyMetersPerSecond</code>, bearing accuracy, vertical accuracy, <code>getElapsedRealtimeNanos</code>. Zero references to any of them. These are framework classes, so R8 cannot hide them.</td><td>bytecode</td></tr>
+<tr><td>Satellites</td><td><code>GnssStatus</code> callback: count, SVID, used-in-fix, C/N0, azimuth, elevation. A flag switches to an NMEA listener instead; I did not trace what sets it.</td><td>bytecode</td></tr>
+<tr><td>Timer</td><td>After registering the status callback the thread posts a 2,500&nbsp;ms delayed task. It looks like a no-fix watchdog.</td><td>bytecode; purpose is inference</td></tr>
+<tr><td>Other</td><td><code>Geocoder.getFromLocation</code> names a session from its first position (<code>firstPositionReverseGeocoding</code>). An “Align with Chinese maps” option shifts GPS data to match the offset in Chinese map tiles.</td><td>bytecode, example files, strings</td></tr>
+</tbody>
+</table>
+
+<h3>Phone IMU</h3>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Sensors</td><td>Accelerometer (type 1), gyroscope (type 4), magnetometer (type 2). The calibrated types, not the <code>*_UNCALIBRATED</code> ones. The thread loops over the configured devices and maps each one to a sensor, so which of them register depends on the device settings.</td><td>bytecode</td></tr>
+<tr><td>Rate</td><td><code>registerListener(listener, sensor, 1)</code>, which is <code>SENSOR_DELAY_GAME</code>; Android decides the real rate. The manifest does not request <code>HIGH_SAMPLING_RATE_SENSORS</code>.</td><td>bytecode, manifest</td></tr>
+<tr><td>Thread</td><td>A <code>Thread</code> (class <code>y21</code>) at normal priority, with its own <code>Looper</code></td><td>bytecode</td></tr>
+<tr><td>Channel ids</td><td>Accelerometer x/y/z → 9, 10, 11. Gyroscope → 12, 13, 14. Magnetometer → 28, 29, 30. Each reading is packed with its timestamp and two ids taken from the device config.</td><td>bytecode</td></tr>
+<tr><td>Timestamps</td><td><code>event.timestamp</code> is compared with <code>System.nanoTime()</code> and one of two time bases is picked. Probably a guard for devices whose sensor clock is not the one expected.</td><td>bytecode; reason is inference</td></tr>
+<tr><td>Second listener</td><td>Class <code>eh2</code> asks for <code>TYPE_GAME_ROTATION_VECTOR</code>, falls back to <code>TYPE_ROTATION_VECTOR</code>, registers at <code>SENSOR_DELAY_FASTEST</code>, and uses <code>getRotationMatrixFromVector</code> and <code>remapCoordinateSystem</code>. Not part of the recorded channels as far as I read. Purpose not traced.</td><td>bytecode</td></tr>
+</tbody>
+</table>
+
+<h3>External devices and cameras</h3>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Device types in the UI</td><td>Internal GPS receiver, built-in sensors, Bluetooth GPS receiver, Bluetooth OBD-II reader (also Wi-Fi OBD-II), RaceDAC with GPS, Wi-Fi GPS receiver, heart-rate sensor (BLE), DriftBox/PerformanceBox, Dragy, Garmin GLO/GLO2, AIM data logger, G-Metrix / Garmin VIRB, Assetto Corsa, “GoPro sensor data”, “DJI Action sensor data”</td><td>strings</td></tr>
+<tr><td>Bluetooth LE</td><td>A GATT client: <code>connectGatt</code>, <code>discoverServices</code>, notifications, read and write. UUIDs in the code include the standard heart-rate (0x180D), battery (0x180F), location-and-navigation (0x1819, with 0x2A67 location-and-speed and 0x2A69 position-quality), Nordic UART, HM-10-style 0xFFE0/0xFFE1, 0xFFF0–0xFFF4, and several vendor ones (0x1FF5, 0x1FF7, 0x1FF8, 0xFD00–0xFD04, and others).</td><td>bytecode, strings</td></tr>
+<tr><td>Classic Bluetooth</td><td>SPP UUID 0x1101 is present, for serial GPS receivers and OBD adapters</td><td>strings; use is inference</td></tr>
+<tr><td>GPS receiver set-up</td><td>The engine holds MediaTek <code>PMTK</code> command strings (<code>PMTK220,200</code>, <code>PMTK300,200,…</code>, <code>PMTK314,…</code>, <code>PMTK400</code>, <code>PMTK500</code>). By the MTK protocol 220 sets the fix interval, here 200&nbsp;ms. That meaning is from my knowledge of the protocol, not from this APK.</td><td>strings</td></tr>
+<tr><td>Rate settings</td><td>“Device update rate”, “Bluetooth update rate workaround”, “Forces slow OBD-II channel requests”, “Default OBD-II header”</td><td>strings</td></tr>
+<tr><td>Video</td><td>Camera2 capture, <code>MediaRecorder</code>, <code>MediaCodec</code>, ExoPlayer, an overlay editor, video import for <code>.mp4 .mov .lrv .lrf .insv</code>, and Wi-Fi network switching with a GoPro pairing URL for controlling action cameras</td><td>bytecode, manifest, strings</td></tr>
+</tbody>
+</table>
+
+<h3>The clock</h3>
+<ul>
+<li><code>SystemClock.elapsedRealtime()</code> is called at 67 sites and <code>elapsedRealtimeNanos()</code> at 2.
+<code>Location.getTime()</code> is read at 4. <em>(bytecode)</em></li>
+<li>The parser takes <code>setRealtimeDifference(long, long)</code>: an offset between a device's clock and real
+time. <em>(bytecode)</em></li>
+<li>Delays between devices are estimated, not assumed: <code>getCrossCorrelationDelay</code> and a UI action
+“Auto-detect device delays, IMU orientation, gyro bias etc.” (<a href="#imu">section 10</a>).
+<em>(bytecode, strings)</em></li>
+<li>I did not trace which clock stamps a phone GPS fix. <em>(see <a href="#not-verified">section 14</a>)</em></li>
+</ul>
+
+<h2 id="engine">7. The native engine, class by class</h2>
+<p>The names come from C++ type-info strings in the arm64 build: 155 <code>Core*</code> classes plus seven
+<code>JNI*</code> context classes (<code>JNIAppContext</code>, <code>JNIComparisonContext</code>,
+<code>JNIEquation</code>, <code>JNIGlobalContext</code>, <code>JNIParserContext</code>, <code>JNISessionContext</code>,
+<code>JNISessionFragment</code>). Roles are my reading of the names. <em>(strings; roles are inference)</em></p>
+<table>
+<thead><tr><th>Group</th><th>Classes</th></tr></thead>
+<tbody>
+<tr><td>Parsers (8)</td><td><code>CoreParser</code>, <code>CoreV1Parser</code> (“RaceChronov1” text), <code>CoreNmeaParser</code>, <code>CoreVboxParser</code>, <code>CorePboxParser</code>, <code>CoreReplayParser</code>, <code>CoreParserRealtimeListener</code>, <code>CoreParserValueListener</code></td></tr>
+<tr><td>Storage and files (22)</td><td><code>CoreDatabase</code>, <code>CoreDatabaseChannel</code>, <code>CoreDatabaseDevice</code>, <code>CoreDatabaseFileChannel</code>, <code>CoreDatabaseVirtualChannel</code>, int / long / float file helpers, <code>CoreChannelFileCache</code> with <code>Cleartext</code> and <code>Encrypted</code> variants, <code>CoreCompressedCache</code>, <code>CoreOpenFileCache</code>, <code>CoreFile</code>, <code>CoreFileBrowser</code>, <code>CoreDeviceMetadata</code>, <code>CoreByteArray</code></td></tr>
+<tr><td>Session and context (12)</td><td><code>CoreSessionContext</code>, <code>CoreSessionFragment</code>, <code>CoreSessionComparison</code>, <code>CoreSessionValueMonitor</code> (+ item), <code>CoreGlobalContext</code>, <code>CoreAppContext</code>, <code>CoreParams</code>, <code>CoreValueFinder</code>, <code>CoreValueList</code>, <code>CoreValueVector</code>, <code>CoreBase</code></td></tr>
+<tr><td>Laps and triggers (16)</td><td><code>CoreLap</code>, <code>CoreLapList</code>, <code>CoreFragmentLapList</code>, <code>CoreLapFilter</code>, <code>CoreLapSplit</code>, <code>CoreTrigger</code>, <code>CoreTriggerBuilder</code>, <code>CoreTriggerList</code>, <code>CoreTriggerResult</code>, <code>CoreLineTrigger</code>, <code>CoreSpeedTrigger</code>, <code>CoreStandingStartTrigger</code>, <code>CoreStandingStartDistanceTrigger</code>, <code>CoreSessionTrigger</code>, <code>CoreTrapTree</code>, <code>CoreTrapTreeChild</code>. <code>CoreLapBuilder</code> shows up only in log strings.</td></tr>
+<tr><td>IMU and GPS dynamics (9)</td><td><code>CoreImuOrientationCalc</code> (+ items), <code>CoreImuOrientationFilter</code>, <code>CoreImuStaticDetectFilter</code>, <code>CoreImuSteadyLeanAngleFilter</code>, <code>CoreGpsLateralAccelerationFilter</code>, <code>CoreGpsLongitudinalAccelerationFilter</code>, <code>CoreGpsLeanAngleFilter</code>. <code>CoreGyroBias</code> shows up only in a log string.</td></tr>
+<tr><td>Filters: time, smoothing, maths (32)</td><td><code>CoreFilter</code>, <code>CoreFilterFactory</code>, <code>CoreFilterRoot</code>, <code>CoreFilterInstruction</code>, <code>CoreFilterStats</code>, <code>CoreCombinedFilter</code>, <code>CoreCacheFilter</code>, <code>CoreSingletonFilter</code>, <code>CoreExternalFilter</code>; time: <code>CoreFixedRateTimeFilter</code>, <code>CoreFixedRateXFilter</code>, <code>CoreUpdateRateFilter</code>, <code>CoreElapsedTimeFilter</code>, <code>CoreQuickInterpolateFilter</code>, <code>CoreShiftXFilter</code>, <code>CoreScaleXFilter</code>, <code>CoreChannelXScaler</code>, <code>CoreUnwrapFilter</code>; smoothing: <code>CoreWeighedAverageFilter</code>, <code>CoreFastWeighedAverageFilter</code>, <code>CoreRCLowPassFilter</code>, <code>CoreRCHighPassFilter</code>, <code>CoreLowHighIntFilter</code>; maths: <code>CoreIntegratorFilter</code>, <code>CoreSumFilter</code>, <code>CoreInvSumFilter</code>, <code>CoreMagnitudeFilter</code>, <code>CoreRotationFilter</code>, <code>CorePositionDistanceFilter</code>, <code>CoreScaleMinMaxFilter</code>, <code>CoreComparisonFilter</code>, <code>CoreObdFixFilter</code></td></tr>
+<tr><td>Equation engine (56)</td><td>See <a href="#equations">section 11</a></td></tr>
+</tbody>
+</table>
+<p>Group sizes add up to 155.</p>
+
+<h2 id="files">8. Session and track files</h2>
+<p>The two example sessions in <code>assets/</code> are the on-disk format. I decoded both and checked the numbers
+against each other. Whether the exported <code>.rcz</code> file is these same files zipped is a guess.
+<em>(example files, checked)</em></p>
+
+<h3>The files</h3>
+<table>
+<thead><tr><th>File</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>session.json</code></td><td><code>version</code>, <code>title</code>, <code>description</code>, <code>driverName</code>, <code>trackId</code>, <code>timeCreated</code>, <code>firstTimestamp</code>, <code>latestTimestamp</code> (ms since 1970), <code>lengthTime</code> (ms), <code>lengthDistance</code> (mm), <code>lapCount</code>, <code>bestLaptime</code> and <code>optimalLaptime</code> (ms), <code>storageUsage</code> (bytes), <code>firstPositionLatitude</code> / <code>Longitude</code>, <code>firstPositionReverseGeocoding</code> and its try count. The video example adds <code>trackName</code>.</td></tr>
+<tr><td><code>sessionfragment.json</code></td><td>The same time and distance totals, <code>primaryGpsDeviceIndex</code>, and a <code>videos</code> list: <code>cameraDeviceId</code>, <code>videoChannelId</code>, <code>filename</code>, <code>startTimestamp</code>, <code>createdTimestamp</code>, <code>rotation</code>, <code>isFlipped</code>, <code>duration</code>, <code>isLinked</code>. A session has one or more fragments (inference from <code>JavaNativeSessionFragment</code>, <code>CoreFragmentLapList</code>, <code>initializeFragment</code>); both examples have one.</td></tr>
+<tr><td><code>track.json</code></td><td>The track and its traps (below)</td></tr>
+<tr><td><code>channel_a_b_c_d_e</code></td><td>One headerless array per channel. The last number is 1 for 8-byte records and 0 for 4-byte records, true for all 24 channel files in both examples. What the first three numbers mean is not established. GPS sits at <code>1_1_0_<em>n</em></code>; the external device in the video example sits at <code>5_2_<em>id</em>_…</code> with ids 4, 10024, 10027 and 10071.</td></tr>
+</tbody>
+</table>
+
+<h3>Example 1: what each channel file is</h3>
+<p>8,304 records per channel, little-endian.</p>
+<table>
+<thead><tr><th>File</th><th>Record</th><th>Meaning</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>channel_1_1_0_1_1</code></td><td>int64</td><td>Timestamp, ms since 1970</td><td>checked: first and last equal <code>firstTimestamp</code> and <code>latestTimestamp</code> exactly. Median step 200&nbsp;ms (5&nbsp;Hz); largest gap 19.5&nbsp;min.</td></tr>
+<tr><td><code>channel_1_1_0_2_1</code></td><td>int64</td><td>Distance travelled, mm</td><td>checked: 0 up to 28,345,565, which is <code>lengthDistance</code></td></tr>
+<tr><td><code>channel_1_1_0_3_1</code></td><td>int64</td><td>Position: longitude in the high 32 bits, latitude in the low 32</td><td>checked: first record equals <code>firstPositionLongitude</code> and <code>Latitude</code>; the path length from all positions is 28,346&nbsp;m, the odometer's last value is 28,346&nbsp;m</td></tr>
+<tr><td><code>channel_1_1_0_4_0</code></td><td>int32</td><td>Speed, mm/s</td><td>inference, cross-checked: median gap to Δdistance/Δt is 0.35&nbsp;m/s; maximum 47.2&nbsp;m/s (170&nbsp;km/h)</td></tr>
+<tr><td><code>channel_1_1_0_5_0</code></td><td>int32</td><td>Altitude, mm</td><td>inference: first value 89,401 matches the 89.4&nbsp;m in the first GGA sentence of <code>demo.nmea</code></td></tr>
+<tr><td><code>channel_1_1_0_6_0</code></td><td>int32</td><td>Heading, milli-degrees</td><td>inference: first value 358,950 matches the 358.95° course in the first RMC sentence; maximum 359,970</td></tr>
+</tbody>
+</table>
+
+<div class="status-card">
+<p><strong>The unit trap.</strong> Latitude and longitude are stored in <strong>1e-5 arc-minutes</strong>, which is
+6,000,000 per degree. The first latitude, 366,016,220, is 61.00270°N. Read as 1e-7 degrees it would be 36.6°N, and
+the path length would come out as 23,090&nbsp;m instead of 28,346&nbsp;m. Example 2 agrees: its first position is
+50.375°N 6.939°E, and its geocode label says Nürburg. Why that unit: NMEA gives minutes with a
+fraction, so integers in 1e-5 minutes keep an NMEA fix without floats. That reason is inference; the unit is
+checked.</p>
+</div>
+
+<h3>The track file</h3>
+<table>
+<thead><tr><th>Field</th><th>Meaning</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>id</code>, <code>name</code>, <code>description</code>, <code>modifiedTime</code></td><td>Identity</td><td>example files</td></tr>
+<tr><td><code>isImported</code>, <code>isTrapsLocked</code>, <code>reviewStatus</code></td><td>Where it came from, whether its traps may be edited, review state for the shared Track Library</td><td>example files; meanings inferred</td></tr>
+<tr><td><code>centerLatitude</code>, <code>centerLongitude</code></td><td><code>2147483647</code> (INT_MAX) in both examples, which reads as “not set”</td><td>example files</td></tr>
+<tr><td><code>traps[]</code></td><td>One gate each: <code>name</code>, <code>type</code>, <code>centerLatitude</code> / <code>Longitude</code> (same 1e-5 arc-minute unit), <code>width</code>, <code>bearing</code>, <code>uniDirectional</code>, <code>orderValue</code></td><td>example files</td></tr>
+<tr><td><code>type</code></td><td>Example 1 (a circuit): 3 = “Start / Finish”, 4 = the six other traps. Example 2 (point-to-point, “karusell to finish”): 1 = “Start”, 2 = “Finish”, 4 = two splits (“Gantry”, “Brünnchen”). The names come from the files; the numbers' meaning is read from them.</td><td>example files; meanings inferred</td></tr>
+<tr><td><code>width</code></td><td>Example 1: 50,000 on all seven traps. Example 2: 75,000 on the start and finish, 50,000 on the splits. Read as mm, so 50&nbsp;m and 75&nbsp;m. Bearing is milli-degrees (example 1's start/finish is 139,300 = 139.3°; it can be negative).</td><td>example files; units inferred</td></tr>
+</tbody>
+</table>
+<p>Check: the start/finish trap sits at 61.00363°N 24.41819°E, inside the session's own bounding box
+(60.9999–61.0043°N, 24.409–24.4209°E). <em>(checked)</em> The pit-entry trap is named “Varikko”, Finnish for pit
+area.</p>
+
+<h3>The demo NMEA file</h3>
+<p><code>assets/demo.nmea</code>: 43,590 lines, with 7,022 each of RMC, GGA and GSA and 22,524 GSV. Its RMC date is
+25 May 2007, the same day as example 1, and its first-fix altitude and course match that session's channels. The
+manifest also registers <code>.nmea</code> as an importable type. Whether a demo mode reads this file is not
+traced. <em>(example files, strings)</em></p>
+
+<h2 id="tracks-and-laps">9. Tracks and laps</h2>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Trigger API</td><td><code>addTrigger</code>, <code>checkTriggers</code>, <code>commitTriggers</code>, <code>clearTriggers</code> on the session context. <code>getNewLaps</code> returns finished laps. <code>setLapInvalid</code> marks one bad.</td><td>bytecode</td></tr>
+<tr><td>Trigger kinds</td><td>Line trigger, speed trigger, standing-start trigger, standing-start-distance trigger. The UI has “Add Start/Finish”, “Add Standing start”, and an in-session “add trap” screen (<code>LiveAddTrapActivity</code>).</td><td>strings, manifest</td></tr>
+<tr><td>Track library</td><td>A shared Track Library. Tracks can be submitted to it, and a submitted track can only be changed by making a copy. Settings: “Auto-detect track again, if current lap is finished”, “Auto-detect My Tracks only”, “Exclude Track Library from auto-detection of the track”.</td><td>strings</td></tr>
+<tr><td>Auto-detect</td><td>The engine has <code>CoreTrapTree</code> and <code>CoreTrapTreeChild</code>. I read these as a spatial index over many tracks' traps.</td><td>strings; role is inference</td></tr>
+<tr><td>Lap builder</td><td>Two log strings: <code>CoreLapBuilder(): Lap #%d %.2f</code> and <code>CoreLapBuilder(): Lap #%d removing, no finish, no traps, too short</code>. A lap with no finish, no traps and a short length is dropped. <strong>The “too short” threshold is not read.</strong> Both strings are used in one function, <code>sub_1129bc</code>, 2,435 lines of Hopper pseudo-code, of which I skimmed the first 140.</td><td>strings, native</td></tr>
+<tr><td>Lap channels</td><td><code>lap_number</code>, <code>previous_lap_number</code>, <code>previous_lap_time</code>, <code>best_lap_number</code>, <code>best_lap_time</code>, <code>comparison_lap_number</code>, <code>comparison_lap_time</code>, <code>lap_time_gain</code>, <code>lap_distance</code>, <code>sector_time</code>, <code>sector_distance</code>, <code>total_race_time</code>, <code>total_race_distance</code>, <code>elapsed_time</code>, <code>distance_traveled</code></td><td>strings</td></tr>
+<tr><td>Optimal lap</td><td>Stored per session as <code>optimalLaptime</code>; there is an “Optimal lap” label</td><td>example files, strings</td></tr>
+<tr><td>Predictive lap time</td><td>Sold separately in the Analysis Pack with a time-delta channel and comparison-graph scaling by position</td><td>strings</td></tr>
+</tbody>
+</table>
+
+<h2 id="imu">10. IMU orientation, gyro bias, delay, lean angle</h2>
+<p>All of this is read from log and UI strings and from which functions reference them. I did not read the
+algorithms. <em>(strings, native; the readings are inference)</em></p>
+<table>
+<thead><tr><th>Step</th><th>What the strings say</th></tr></thead>
+<tbody>
+<tr><td>Calibrate</td><td><code>SensorsCalibrationActivity</code>. The prompt tells the user to put the device on a flat surface; calibration then starts by itself.</td></tr>
+<tr><td>Detect “static”</td><td><code>CoreImuStaticDetectFilter</code> logs “static at index” and “non-static at index”. It is referenced from <code>sub_10e218</code>.</td></tr>
+<tr><td>Estimate orientation</td><td><code>CoreImuOrientationCalc</code> logs: “Calculation started at”, “Speed &lt; … calculation stopped at”, “Window with acceleration (#n) at”, “Window with deceleration (#n) at”, “Window without acceleration”, “New orientation estimate at”, then “Vehicle x-axis” and “Vehicle z-axis”. I traced only the “Window with acceleration” line, to <code>sub_f57f0</code>. My reading: it finds acceleration and braking windows from GPS and static periods from gravity, and solves the device-to-vehicle rotation from those. It stops below a speed.</td></tr>
+<tr><td>Lock and edit</td><td>“Lock orientation”, “orientation calculation in progress”, and <code>ImuOrientationEditActivity</code>, which appears to show a 3-D phone drawing from <code>assets/webview_assets/imu_orientation.html</code> (inference from the asset name).</td></tr>
+<tr><td>Gyro bias</td><td><code>CoreGyroBias()</code> logs a piece start time, a piece duration and x, y, z, so the bias is estimated per piece of time. The UI also has manual per-axis bias settings (“Bias for neutralizing gyro drift”).</td></tr>
+<tr><td>Delay</td><td><code>getCrossCorrelationDelay(String, String)</code>, “Delay for the selected IMU device”, and the “Auto-detect device delays, IMU orientation, gyro bias etc.” action, which warns that it may overwrite manual changes.</td></tr>
+<tr><td>GPS acceleration</td><td><code>CoreGpsLateralAccelerationFilter</code>, <code>CoreGpsLongitudinalAccelerationFilter</code>; channels <code>gpslatacc</code>, <code>gpslongacc</code></td></tr>
+<tr><td>Lean angle</td><td>Channels <code>lean_angle</code>, <code>gpsleanangle</code>, <code>rollangle2</code>; classes <code>CoreGpsLeanAngleFilter</code> and <code>CoreImuSteadyLeanAngleFilter</code>; settings “Acceleration and lean angle source” and a line that GPS is used for lean angle and accelerations. One built-in formula string is <code>avg(integral(gpslatacc(interpolate(unwrap(channel(device(gps), bearing))), channel(device(gps), speed))), 1.0)</code>. I did not work out what it computes.</td></tr>
+</tbody>
+</table>
+<p>The point for trackday-buddy: every step above assumes the phone does not move relative to the vehicle.</p>
+
+<h2 id="equations">11. The formula engine</h2>
+<p>A small expression language runs natively. Java creates equations from strings (<code>createEquation</code>),
+feeds variables (<code>setFloat</code>, <code>setInteger</code>, <code>setBytes</code>) and reads the result
+(<code>solveFloat</code>, <code>solveInteger</code>). The app links to its public docs at
+<code>racechrono.com/support/equations</code>; I did not fetch that page. <em>(bytecode, strings)</em></p>
+<table>
+<thead><tr><th>Kind</th><th>What the engine has</th></tr></thead>
+<tbody>
+<tr><td>Operators</td><td>add, subtract, multiply, divide, remainder; and, or; bitwise and, or, xor, left and right shift; equal, not-equal, less, greater and the or-equal forms</td></tr>
+<tr><td>Maths</td><td><code>abs</code>, <code>sqrt</code>, <code>pow</code>, <code>pow2</code>, <code>min</code>, <code>max</code>, <code>float</code>, <code>int</code>, <code>isnan</code>, <code>scale</code></td></tr>
+<tr><td>Logic</td><td><code>if</code>, <code>constif</code> (a version that folds at build time, as in <code>external(constif(%s == %d, …))</code>)</td></tr>
+<tr><td>Signals</td><td><code>lowpass</code>, <code>highpass</code>, <code>integral</code>, <code>avg</code>, <code>interpolate</code>, <code>unwrap</code>, <code>scaleminmax</code>, <code>fixedrate</code>, <code>updaterate</code></td></tr>
+<tr><td>Lookups</td><td><code>channel(…)</code>, <code>device(gps)</code>, <code>anydevice</code>, <code>external(…)</code>; variables such as <code>{channelIdX}</code>; macros through <code>setVariableMacro</code></td></tr>
+<tr><td>Byte decoding</td><td><code>bytestouint</code>, <code>bytestoint</code>, <code>bytestofloat</code> (each with an <code>le</code> form), <code>bitstouint</code> and <code>bitstoint</code> (also <code>le</code>), <code>highinttofloat</code>, <code>lowinttofloat</code></td></tr>
+</tbody>
+</table>
+<p>The byte-decoding functions suggest that external-device protocols (OBD-II PIDs, BLE characteristics) are written
+as formulas over raw bytes and not as Java code. That is inference.</p>
+
+<h2 id="shell">12. The Java shell</h2>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Components</td><td>43 activities (36 app, 7 library), 5 services (1 app), 2 receivers (both library), 2 providers (1 app, a <code>FileProvider</code>)</td><td>manifest</td></tr>
+<tr><td>The one app service</td><td><code>NotificationService</code>, not exported, <code>foregroundServiceType</code> 0x19 = data-sync + location + connected-device</td><td>manifest</td></tr>
+<tr><td>Screens</td><td>Main, session list, session (analysis, video, rename, download, export, export queue, backup), live, analysis, overlay editor, track list and track, vehicle profile, channel editor, device add, main and expert settings, sensors calibration, IMU orientation edit, account, auth and reset, upgrade, about and support dump, file pickers, video storage and import</td><td>manifest</td></tr>
+<tr><td>Custom views</td><td><code>GraphView</code>, <code>GraphBufferView</code>, <code>GridView</code>, <code>AnalysisLayoutView</code>, <code>LiveDeviceGaugeGridLayout</code>, <code>InfoCircleView</code>, <code>GoogleMapV2View</code>. The graphs draw channel vectors the engine hands up.</td><td>bytecode</td></tr>
+<tr><td>Files it opens</td><td>Content URIs of type <code>application/x-racechrono</code>, zip, octet-stream, mp4, quicktime, text and csv. File URIs ending <code>.rcz .nmea .fit .dbn .run .bin .vbo .csv .ibt .log .txt .mp4 .mov .lrv .lrf .insv</code>. I can place .rcz (RaceChrono), .nmea, .fit (Garmin FIT), .vbo (VBOX), .ibt (iRacing), .lrv / .lrf (GoPro proxies) and .insv (Insta360). I could not place <code>.dbn</code>, <code>.run</code> or <code>.bin</code>.</td><td>manifest</td></tr>
+<tr><td>Permissions (25)</td><td>Location: fine, coarse and <strong>background</strong>. Foreground-service types: location, connected-device, data-sync. Bluetooth: scan (never-for-location), connect, legacy admin. Network and Wi-Fi: internet, network state, Wi-Fi state, change Wi-Fi, change network. <code>CAMERA</code>, <code>RECORD_AUDIO</code>, <code>POST_NOTIFICATIONS</code>, <code>WAKE_LOCK</code>, biometric and fingerprint, <code>BILLING</code>, legacy external storage (to API 28), and one private broadcast permission</td><td>manifest</td></tr>
+<tr><td>Wake lock</td><td><code>PowerManager.newWakeLock</code>, acquire and release; also a Wi-Fi lock</td><td>bytecode</td></tr>
+<tr><td>Output folders</td><td><code>DCIM/RaceChrono</code>, <code>Movies/RaceChrono</code>, <code>Movies/RaceChrono exports</code> through MediaStore; CSV export</td><td>strings</td></tr>
+</tbody>
+</table>
+
+<h2 id="accounts">13. Accounts, licensing, network</h2>
+<ul>
+<li><strong>Account:</strong> e-mail and password, or Google sign-in. Screens for sign-in, password reset, account and
+account deletion. There is a <code>SessionDownloadActivity</code> and a backup screen. What is stored remotely and
+how it syncs I did not trace. <em>(manifest, strings)</em></li>
+<li><strong>Paywall:</strong> trial and “Pro”. The export screen warns “Exported in trial mode” and points to Pro
+or in-app purchases. Packs named in the UI: Pro, Analysis Pack, Devices Pack. <em>(strings)</em></li>
+<li><strong>Integrity:</strong> the Play Integrity library is bundled; I did not find where it is called.
+<em>(version file)</em></li>
+<li><strong>Endpoints visible as text:</strong> only <code>racechrono.com</code> pages (support, equations, terms,
+article 352), Google OAuth revoke, the Play Store details URL, a Facebook page and a YouTube channel. The API
+endpoints are not plain strings in the DEX; they may be built at run time or sit in the native library. I did not
+look for them. <em>(strings)</em></li>
+<li><strong>Privacy:</strong> a Maps API key is in the manifest (not copied here). The app calls the platform
+<code>Geocoder</code> to name a session from its first position. <em>(manifest, bytecode)</em></li>
+</ul>
+
+<h2 id="not-verified">14. What I could not verify</h2>
+<ul>
+<li><strong>All Java method bodies.</strong> <code>rea</code>'s Android decompiler is not configured. I read the
+manifest, class and method signatures, call sites and string constants, and the disassembly of the capture threads.
+UI flows, billing gates and network code are unread.</li>
+<li><strong>The native algorithms.</strong> Lap building (<code>sub_1129bc</code>) and the orientation estimator
+(<code>sub_f57f0</code>) are located but not read. So: the “too short” lap threshold, the speed below which
+orientation estimation stops, the window sizes and the filter constants are unknown.</li>
+<li><strong>GPS processing.</strong> There are GPS acceleration and lean-angle filters, but I did not read whether a
+phone fix is smoothed, interpolated or re-timed before it reaches the channel store, or which clock stamps it.</li>
+<li><strong>The NMEA branch.</strong> I saw a flag that registers an NMEA listener instead of the satellite-status
+callback. I did not trace what sets it, or whether the phone's NMEA stream feeds any channel.</li>
+<li><strong>Roles of <code>JniApiC</code>, <code>JniApiK</code>, <code>JniApiE</code></strong>, and the purpose of the
+rotation-vector listener <code>eh2</code>.</li>
+<li><strong>Channel-file names.</strong> The first three numbers of <code>channel_a_b_c_d_e</code> are unexplained.
+Example 2's external channels (ids 4, 10024, 10027, 10071) are not decoded.</li>
+<li><strong>The <code>.rcz</code> layout.</strong> I assume it is the session folder zipped. Not checked.</li>
+<li><strong>Anything dynamic.</strong> Reflection, dynamically loaded code, server-side behaviour, and what the
+app does on a given phone. A “zero references” finding means zero by name in this DEX.</li>
+<li><strong>Genuineness.</strong> The signature verifies, but I had nothing to compare it to.</li>
+<li><strong>Only the arm64 engine was analysed.</strong> The other three ABIs were not opened; I assume the same
+code.</li>
+<li><strong>Rejected finding.</strong> The string <code>exynos9810</code> appears twice in the engine, next to
+<code>ro.arch</code>. I traced both uses: they are the compiler runtime's check that turns off ARM large-system
+atomics on that SoC. It is the NDK's code, not RaceChrono logic, and says nothing about the Note 10.</li>
+</ul>
+
+<h2 id="against-trackday-buddy">15. Set against trackday-buddy</h2>
+<p>These are observations, not proposals. The right-hand column is only my reading of
+<a href="../00-principles.html">the principles</a> and CLAUDE.md.</p>
+<table>
+<thead><tr><th>Topic</th><th>RaceChrono 10.2.4</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Position source</td><td>The <code>gps</code> provider's fixes only. No raw GNSS, no carrier phase.</td><td>There is no carrier-phase path here to learn from. The absence is by name search in the DEX.</td></tr>
+<tr><td>Uncertainty</td><td>Reads horizontal accuracy only; never speed, bearing or vertical accuracy.</td><td>Nothing to borrow for “every number ships with an uncertainty”.</td></tr>
+<tr><td>Where the maths lives</td><td>One C++ engine; a replay-parser class suggests recordings go through the same code as live data.</td><td>Same shape as <code>:core</code> plus <code>:replay</code>. The replay part is inference from a class name.</td></tr>
+<tr><td>IMU</td><td>Three sensors at the game rate; flat-surface calibration; orientation estimated from GPS acceleration windows; orientation lock; gyro bias.</td><td>All of it assumes a rigid mount. Principle 5 says the phone is in a pocket and the IMU measures the rider, so this machinery does not carry over.</td></tr>
+<tr><td>Clock alignment between sensors</td><td>Estimates device-vs-GPS delay by cross-correlating channels, with a one-tap “auto-detect”.</td><td>Worth a look if IMU-to-GNSS alignment matters. I did not check whether trackday-buddy already does it.</td></tr>
+<tr><td>Track model</td><td>Traps with centre, width (mm), bearing and a one-way flag. Example 1: all seven traps 50&nbsp;m wide. Example 2: 75&nbsp;m start and finish, 50&nbsp;m splits. Library plus auto-detect.</td><td>Width is stored per trap, set by whoever drew it. trackday-buddy derives it from the track.</td></tr>
+<tr><td>Lap sanity</td><td>A lap with no finish, no traps and a short length is dropped. Threshold unread.</td><td>The idea exists there too. See <a href="../decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a> for how trackday-buddy gets its number.</td></tr>
+<tr><td>Raw versus derived</td><td>Recorded channels on disk; computed ones are “virtual channels”; there is a <code>regenerate</code> call.</td><td>Looks like “logger writes raw only”. Inference from names.</td></tr>
+<tr><td>Units on disk</td><td>Fixed-point integers: ms, mm, mm/s, milli-degrees, 1e-5 arc-minutes.</td><td>If anyone ever imports a RaceChrono session, the coordinate unit is the trap (<a href="#files">section 8</a>).</td></tr>
+</tbody>
+</table>
+
+<h3>Against TrackAddict</h3>
+<p>From <a href="../trackaddict-how-it-works/index.html">the TrackAddict page</a>, quoted from its own summary and
+<strong>not re-checked by me</strong>.</p>
+<table>
+<thead><tr><th>Topic</th><th>RaceChrono 10.2.4</th><th>TrackAddict 4.8.2</th></tr></thead>
+<tbody>
+<tr><td>Gyroscope</td><td>Registered</td><td>Never registered</td></tr>
+<tr><td>GPS request</td><td>0&nbsp;ms / 0&nbsp;m</td><td>Every 50&nbsp;ms</td></tr>
+<tr><td>Accelerometer rate</td><td><code>SENSOR_DELAY_GAME</code></td><td>100&nbsp;Hz asked</td></tr>
+<tr><td>Background</td><td>Foreground service (location, connected-device, data-sync) and background-location permission</td><td>Foreground-only; “Background recording not supported”</td></tr>
+<tr><td>Engine</td><td>C++, 1.8&nbsp;MB on arm64, 65 native methods in 10 classes</td><td>C++, about 11&nbsp;MB per ABI, 205 JNI functions in 11 classes</td></tr>
+</tbody>
+</table>
+
+<h2 id="reproduce">16. Reproducing this</h2>
+<p>Each command works as typed on this machine. The first block reads the APK; the second extracts it into a fresh
+directory; the third runs <code>rea</code> on the arm64 engine.</p>
+<pre><code>/home/parth/Android/Sdk/build-tools/36.0.0/aapt2 dump badging /home/parth/Downloads/com.racechrono.app_10.2.4.apk
+/home/parth/Android/Sdk/build-tools/36.0.0/aapt2 dump xmltree --file AndroidManifest.xml /home/parth/Downloads/com.racechrono.app_10.2.4.apk
+/home/parth/Android/Sdk/build-tools/36.0.0/apksigner verify --print-certs -v /home/parth/Downloads/com.racechrono.app_10.2.4.apk
+</code></pre>
+<pre><code>mkdir /tmp/racechrono-apk
+unzip -q /home/parth/Downloads/com.racechrono.app_10.2.4.apk -d /tmp/racechrono-apk
+/home/parth/Android/Sdk/build-tools/36.0.0/dexdump -d /tmp/racechrono-apk/classes.dex &gt; /tmp/racechrono-apk.dexdump.txt
+</code></pre>
+<pre><code>node /home/parth/.npm/_npx/9b9809298fe40d2c/node_modules/rea-agents/scripts/rea.mjs inspect-artifact /home/parth/Downloads/com.racechrono.app_10.2.4.apk
+node /home/parth/.npm/_npx/9b9809298fe40d2c/node_modules/rea-agents/scripts/rea.mjs analyze /tmp/racechrono-apk/lib/arm64-v8a/libRaceChronoEngine.so
+node /home/parth/.npm/_npx/9b9809298fe40d2c/node_modules/rea-agents/scripts/rea.mjs trace /tmp/racechrono-apk/lib/arm64-v8a/libRaceChronoEngine.so "removing, no finish"
+node /home/parth/.npm/_npx/9b9809298fe40d2c/node_modules/rea-agents/scripts/rea.mjs decompile /tmp/racechrono-apk/lib/arm64-v8a/libRaceChronoEngine.so 0x1129bc
+</code></pre>
+<p>The addresses (<code>sub_1129bc</code>, <code>sub_f57f0</code>, <code>sub_10e218</code>) are for the arm64 engine with
+SHA-256 <code>361ae076fcd8acfe943dae2742e773e79d96783e806570ec1218102cc2ad017b</code>. To read the Java side
+properly, install a jadx-headless-mcp 0.7.1 JAR and set <code>REA_JADX_MCP_JAR</code>; then
+<code>rea inspect-android-package</code>, <code>search-android-classes</code> and <code>inspect-android-method</code>
+become available.</p>
+</main>
+</body>
+</html>
