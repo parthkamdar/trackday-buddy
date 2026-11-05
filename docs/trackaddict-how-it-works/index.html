@@ -85,7 +85,7 @@ work fell back to the Android SDK tools and two small parsers I wrote (binary ma
 <tr><td><code>lib/*/libnative-lib.so</code></td><td>43.8&nbsp;MB (4 ABIs)</td><td>arm64-v8a 11.0&nbsp;MB, armeabi-v7a 10.0&nbsp;MB, x86 11.2&nbsp;MB, x86_64 11.6&nbsp;MB. Stripped, built with NDK r21b (clang 9.0.8). Needs only <code>liblog</code>, <code>libm</code>, <code>libdl</code>, <code>libc</code></td></tr>
 <tr><td><code>res/raw</code></td><td>8.0&nbsp;MB</td><td>Demo session as CSV (5.3&nbsp;MB) and as <code>.tad</code> (1.7&nbsp;MB); <code>obd.hptdb</code> and <code>vin.hptdb</code> (opaque databases); four short MP3 cues (<code>lap</code>, <code>lapbest</code>, <code>alert</code>, <code>dingding</code>); <code>version.txt</code></td></tr>
 <tr><td>images (<code>drawable*</code>, <code>mipmap*</code>)</td><td>6.7&nbsp;MB</td><td>Icons and artwork</td></tr>
-<tr><td><code>res/layout*</code></td><td>0.4&nbsp;MB</td><td>90 layouts; 37 belong to the app (one per Activity, 4 fragments, 5 list rows)</td></tr>
+<tr><td><code>res/layout*</code></td><td>0.4&nbsp;MB</td><td>90 files in <code>res/layout</code>. About 43 are the app's own: 30 Activity screens, 4 fragments, 4 shared pieces (header, nav bar, track point), 5 list rows. The rest are library layouts</td></tr>
 <tr><td><code>resources.arsc</code></td><td>0.48&nbsp;MB</td><td>Only <strong>49 default-locale string resources</strong>, nearly all from libraries. The app's UI text is built in code and in the native library, not in resources</td></tr>
 </tbody>
 </table>
@@ -120,11 +120,10 @@ strings, so I would not assume the rest are downloaded — I could not tell wher
 <text x="78" y="112">fixes</text><text x="212" y="112">samples</text><text x="346" y="112">preview frames</text><text x="480" y="112">map tiles</text><text x="614" y="112">bytes</text>
 </g>
 
-<text x="10" y="128" font-size="10" fill="#4a4a4a" letter-spacing="0.6" opacity="0">.</text>
 <g fill="#f1efe9" stroke="#b4ada1">
 <rect x="10" y="136" width="262" height="72"/><rect x="282" y="136" width="254" height="72"/><rect x="546" y="136" width="124" height="72"/>
 </g>
-<text x="672" y="226" text-anchor="end" font-size="10" fill="#4a4a4a" letter-spacing="0.6">JAVA SHELL · classes.dex</text>
+<text x="312" y="222" font-size="10" fill="#4a4a4a" letter-spacing="0.6">JAVA SHELL · classes.dex</text>
 <g>
 <text x="20" y="157" font-weight="bold" font-size="12">OurApp (Application class)</text>
 <text x="20" y="173">owns the location and sensor listeners</text>
@@ -166,7 +165,7 @@ strings, so I would not assume the rest are downloaded — I could not tell wher
 <text x="515" y="390" font-weight="bold" font-size="12">ExtCamera  (8)</text><text x="515" y="408">GoPro, Garmin VIRB,</text><text x="515" y="422">SJCAM, Fly360</text>
 </g>
 </svg>
-<figcaption>The Java layer is a shell. Android callbacks land in <code>OurApp</code>, which pushes every sample into the
+<figcaption style="margin-top:.5rem;font-size:.9rem;color:#4a4a4a">The Java layer is a shell. Android callbacks land in <code>OurApp</code>, which pushes every sample into the
 native <code>DataHub</code> (red arrows cross the JNI boundary); activities pull finished bitmaps out of <code>RRDV</code>.
 The only traffic the other way is native code asking Java to make HTTP calls. Numbers in brackets are native
 methods per class; they add up to 205.</figcaption>
@@ -214,7 +213,7 @@ I did not decompile (<a href="#not-verified">section 16</a>).</p>
 </g>
 <g text-anchor="middle">
 <text x="405" y="72" font-weight="bold" fill="#8a3b12">gate</text>
-<text x="405" y="85" fill="#8a3b12">drop the phone fix if</text><text x="405" y="98" fill="#8a3b12">an external fix is &lt; 5 s old</text>
+<text x="405" y="85" fill="#8a3b12">drop the phone fix if</text><text x="405" y="98" fill="#8a3b12">external fix &lt; 5 s old</text>
 <text x="405" y="237" font-weight="bold">OurApp compass field</text><text x="405" y="250">degrees, 0–360</text>
 <text x="405" y="367" font-weight="bold">OurApp.onObdUpdate</text><text x="405" y="380">Java round trip</text>
 <text x="617" y="38" font-weight="bold" font-size="13">DataHub</text><text x="617" y="53">(C++ via JNI)</text>
@@ -249,7 +248,7 @@ I did not decompile (<a href="#not-verified">section 16</a>).</p>
 <text x="478" y="74">gpsUpdate</text><text x="478" y="97">t = arrival</text>
 </g>
 </svg>
-<figcaption>Six inputs, four routes into <code>DataHub</code>. The red path is the one that decides which GPS the engine
+<figcaption style="margin-top:.5rem;font-size:.9rem;color:#4a4a4a">Six inputs, four routes into <code>DataHub</code>. The red path is the one that decides which GPS the engine
 believes. The magnetometer never leaves <code>OurApp</code>. OBD goes native → Java → native.</figcaption>
 </figure>
 
@@ -307,7 +306,7 @@ background handler tests as “recording”, which is my reason for reading it t
 </table>
 <p>The record screen shows these states, as text found in <code>RecordActivity</code>: <q>WAITING FOR GPS…</q>,
 <q>WAITING FOR MOVEMENT…</q>, <q>WAITING…</q>, <q>STARTING…</q>, <q>TAP TO RECORD NOW</q>, <q>RECORDING</q>, and
-<q>COME TO A STOP…</q>. I read the strings, not the transitions between them. Tapping to record calls
+<q>COME TO A STOP…</q>. I read the strings, not the transitions between them. A tap on the record screen calls
 <code>DataHub.sessionStartTimingManual</code>; auto start/stop strings (<code>AutoStartAccel</code>, “Auto-stop
 triggered”) exist too. <em>(bytecode, strings)</em></p>
 
@@ -347,8 +346,8 @@ actually detected — interpolation, debounce, direction test — is in native c
 <p><code>DataHub.getLapInfo()</code> returns: best lap number and time, current lap number, start time and distance,
 previous lap number and time, split number and start time, previous split number, time and current-lap flag,
 <strong>predicted lap time</strong> and <strong>theoretical best lap time</strong>. Pit status is one of
-<code>NotAvailable</code>, <code>Ready</code>, <code>InPit</code>, <code>InPitOverspeed</code> — so there is a pit-lane speed
-alert. <em>(bytecode)</em></p>
+<code>NotAvailable</code>, <code>Ready</code>, <code>InPit</code>, <code>InPitOverspeed</code> — so there is probably a
+pit-lane speed alert. <em>(bytecode; “alert” is inference)</em></p>
 
 <h3 id="builtin-tracks">The built-in track database</h3>
 <ul>
@@ -399,8 +398,8 @@ suppression field. That is not an exhaustive search. <em>(bytecode, demo file)</
 <code>DataHub.sessionMarkVideoStart</code> ties the clip to the data. <em>(bytecode)</em></li>
 <li><strong>Drawing is done by the native library on the CPU</strong>, returning <code>int[]</code> bitmaps that Java puts in
 an <code>ImageView</code>. The library links only <code>liblog</code>, <code>libm</code>, <code>libdl</code> and
-<code>libc</code> — no GLES, no <code>libjnigraphics</code>. Text is drawn by Java (<code>hpt.RenderText</code>) on request.
-<em>(bytecode, native; “CPU” is inference from the link list)</em></li>
+<code>libc</code> — no GLES, no <code>libjnigraphics</code>. A Java class named <code>hpt.RenderText</code> probably draws the text on request.
+<em>(bytecode, native; “CPU” and the text helper's role are inference, the first from the link list, which is the same in all four ABIs)</em></li>
 <li><strong>Maps:</strong> Google Maps v2 for the track map screen; <code>RRDV</code> also has its own <code>mapCreate</code>.</li>
 <li><strong>Audio cues:</strong> four short MP3s (<code>lap</code>, <code>lapbest</code>, <code>alert</code>, <code>dingding</code>) and
 user-set alert trigger levels on data channels. <em>(resource names, strings)</em></li>
@@ -452,7 +451,7 @@ user-set alert trigger levels on data channels. <em>(resource names, strings)</e
 <text x="175" y="248">LiveTelemetry: id +</text><text x="175" y="270">login hash</text>
 </g>
 </svg>
-<figcaption>One session, four ways out. Import also exists: <code>SessionsActivity</code> accepts <code>.csv</code> files opened
+<figcaption style="margin-top:.5rem;font-size:.9rem;color:#4a4a4a">One session, four ways out. Import also exists: <code>SessionsActivity</code> accepts <code>.csv</code> files opened
 from other apps.</figcaption>
 </figure>
 
@@ -477,7 +476,7 @@ pressure altitude, <code>OBD_Update</code>, then one column per OBD channel. <em
 <thead><tr><th>Measure</th><th>Value</th></tr></thead>
 <tbody>
 <tr><td>Rows, duration</td><td>33,737 rows over 1,259&nbsp;s (21.0&nbsp;min); laps numbered 0 to 8</td></tr>
-<tr><td>Row rate</td><td>26.8 rows a second on average; one row is written whenever <em>any</em> source updates, and the other channels hold their last value. Lat/lon repeat on rows where <code>GPS_Update</code> is 0, which is how I know</td></tr>
+<tr><td>Row rate</td>26.8 rows a second on average. Channels hold their last value between updates: lat/lon repeat on rows where <code>GPS_Update</code> is 0. Some rows have neither the GPS nor the OBD flag set, so something else triggers rows too — most plausibly accelerometer samples (not verified)</tr>
 <tr><td><code>GPS_Update = 1</code></td><td>10,663 rows (8.5 a second on average)</td></tr>
 <tr><td><code>OBD_Update = 1</code></td><td>3,794 rows (3.0 a second on average)</td></tr>
 <tr><td>Reported accuracy</td><td>2.5&nbsp;m on 27,328 rows, 2.6&nbsp;m on 4,721 rows</td></tr>
