@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12 — Working agreement (Ubuntu ⇄ macOS)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="12--working-agreement-ubuntu--macos">12 — Working agreement (Ubuntu ⇄ macOS)</h1>
+<p>The project moves between two machines and the work happens in local Claude Code sessions that do not share memory. Everything needed to resume must therefore be <strong>in the repo</strong>, not in a conversation.</p>
+<hr>
+<h2 id="1-the-rule">1. The rule</h2>
+<blockquote>
+<p>Any work session must be resumable by someone — or some agent — who has only the repo and no memory of the previous session.</p>
+</blockquote>
+<p>Three artefacts carry that load:</p>
+<table>
+<thead>
+<tr><th>File</th><th>Answers</th><th>Updated</th></tr>
+</thead>
+<tbody>
+<tr><td><code>CLAUDE.md</code></td><td>"what is this project, what are the rules"</td><td>rarely, when principles or architecture change</td></tr>
+<tr><td><code>docs/STATUS.html</code></td><td>"where are we right now, what is next, what is half-finished"</td><td><strong>every work session, always</strong></td></tr>
+<tr><td><code>docs/decisions/NNNN-*.html</code></td><td>"why is it like this"</td><td>when a decision is made that someone would otherwise re-litigate</td></tr>
+<tr><td><code>docs/16-what-we-measured.html</code></td><td>"what do we actually know about the device, the rides, the receiver"</td><td>when something is measured</td></tr>
+</tbody>
+</table>
+<p><code>STATUS.html</code> is the handoff. If only one thing is updated at the end of a session, it is this one.</p>
+<hr>
+<h2 id="2-docsstatusmd">2. <code>docs/STATUS.html</code></h2>
+<p>Short, current, no history. Git holds the history.</p>
+<p><strong>Hard limit: 200 lines.</strong> Not a style note — an enforceable one. This file reached 967 lines by being appended to every session and never pruned, at which point the onboarding it exists to provide cost ~15k tokens and nobody read to the end. Pruning is part of updating it: a session that adds to the top takes something off the bottom.</p>
+<p>Where things go when they come off:</p>
+<ul>
+<li><strong>what happened</strong> → nowhere. <code>git log</code> has it.</li>
+<li><strong>what we measured</strong> → <a href="16-what-we-measured.html">16-what-we-measured.html</a></li>
+<li><strong>why we chose it</strong> → an ADR in <a href="decisions/">decisions/</a></li>
+<li><strong>what the code is held to</strong> → <a href="10-product-spec.html">10-product-spec.html</a>, with a section number, because source cites it</li>
+</ul>
+<pre><code class="language-markdown"># Status
+
+Updated: &lt;date&gt; · Machine: &lt;ubuntu|mac&gt; · Branch: &lt;branch&gt;
+
+## Now
+Phase N — &lt;what is being built&gt;
+
+## Done
+- &lt;phase//milestone, one line each&gt;
+
+## In flight
+- &lt;what is half-finished, which files, what state it is in&gt;
+- &lt;anything that does not compile or does not pass, and why&gt;
+
+## Next
+1. &lt;the very next concrete action&gt;
+2. ...
+
+## Blocked / needs a real ride
+- &lt;things that cannot progress without going to a track or capturing a fixture&gt;
+
+## Open questions
+- &lt;decisions deferred, with the options&gt;</code></pre>
+<p><strong>"In flight" is the important section.</strong> Being honest that the smoother is half-written and currently fails the closed-loop drift gate saves an hour of rediscovery on the other machine.</p>
+<hr>
+<h2 id="3-adrs">3. ADRs</h2>
+<p>One file per decision that a future reader would otherwise question. <code>docs/decisions/0001-kotlin-core-over-python-analyser.html</code>, and so on.</p>
+<pre><code class="language-markdown"># NNNN — &lt;title&gt;
+Date · Status: proposed | accepted | superseded by NNNN
+## Context      (what forced a decision)
+## Decision     (what we chose)
+## Consequences (what this makes easy, what it makes hard, what it forecloses)
+## Alternatives (what else was considered and why not)</code></pre>
+<p>Write one when: a principle changes, a dependency is chosen, a filter formulation is settled, a format is fixed, or a tempting option is rejected. Do not write one for ordinary code.</p>
+<p>The ADRs that already need writing are listed in <code>STATUS.html</code> under open questions.</p>
+<hr>
+<h2 id="4-session-ritual">4. Session ritual</h2>
+<p><strong>Start of a session, on either machine:</strong></p>
+<pre><code class="language-bash">git pull --rebase &amp;&amp; git lfs pull</code></pre>
+<p>Then read <code>docs/STATUS.html</code>. That is the entire onboarding.</p>
+<p><strong>End of every session, without exception:</strong></p>
+<ol>
+<li>Update <code>docs/STATUS.html</code> — Now / In flight / Next / Blocked / Open questions, and <strong>prune it back under 200 lines</strong>. There is no "Done" section: that is <code>git log</code>.</li>
+<li>Write an ADR if a real decision was made.</li>
+<li>Commit everything, including work in progress. A <code>wip:</code> commit on a branch is infinitely better than uncommitted work stranded on the other machine.</li>
+<li>Push.</li>
+</ol>
+<p>Never leave a machine with uncommitted changes. The cost of a messy commit is zero; the cost of stranded work is an evening.</p>
+<hr>
+<h2 id="5-keeping-the-two-machines-identical">5. Keeping the two machines identical</h2>
+<ul>
+<li><strong>Gradle wrapper + version catalog.</strong> Nobody installs a build tool by hand.</li>
+<li><strong>JDK 17</strong>, pinned. Record the exact version in <code>docs/dev-setup.html</code>; use SDKMAN on both machines so they match.</li>
+<li><p><strong>Two gitignored files a fresh clone needs</strong>, and nothing else is machine-specific:</p>
+<ul>
+<li><code>local.properties</code> — the Android SDK path.</li>
+<li><code>.mapbox-token</code> — a public <code>pk....</code> token. Without it the app builds and runs, the map draws from geometry, and <em>Download track maps</em> fails with "this build has no Mapbox token". Nothing breaks; the satellite backdrop is simply absent, which is ADR 0006's rule holding. Put it in place before building an APK you intend to take to a trackday.</li>
+</ul></li>
+<li><strong>No absolute paths</strong> anywhere in committed code or config.</li>
+<li><strong>CI is the arbiter.</strong> If it passes in GitHub Actions, the machines agree. Any "works on my machine" is a bug in the build, not a quirk to live with.</li>
+<li><strong>Git LFS for fixtures.</strong> Raw sessions are tens of MB. <code>git lfs pull</code> is part of the start ritual precisely because forgetting it produces confusing test failures.</li>
+<li><strong>One branch at a time across both machines.</strong> Do not start parallel work on the two laptops; the merge cost is not worth it for a solo project.</li>
+</ul>
+<h2 id="6-claudemd">6. <code>CLAUDE.md</code></h2>
+<p>Lives at the repo root and is loaded automatically by Claude Code on both machines. It holds the principles in compressed form, the architecture in one diagram, the conventions, and a pointer to <code>STATUS.html</code>. It is the reason a fresh session on the other laptop is productive in one message instead of ten.</p>
+<p>Keep it short. It is context, not documentation — when it starts duplicating <code>docs/</code>, cut it back to pointers.</p>
+</main>
+</body>
+</html>

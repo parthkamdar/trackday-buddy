@@ -66,7 +66,7 @@ class MercatorViewTest {
 
     /**
      * Aruani Grid's mapped layout: 812 m round, inside a 168 x 143 m box
-     * (docs/17-first-trackday-rca.md §1). Centred where the backdrop cached on the
+     * (docs/17-first-trackday-rca.html §1). Centred where the backdrop cached on the
      * phone on 2026-10-30 was centred, so this is the framing that actually happened.
      */
     private val aruaniBox = GeoBounds(

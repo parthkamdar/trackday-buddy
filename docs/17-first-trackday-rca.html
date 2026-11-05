@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>17 — Aruani, 2026-11-01: what went wrong</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="17--aruani-2026-11-01-what-went-wrong">17 — Aruani, 2026-11-01: what went wrong</h1>
+<p>Three sessions at Aruani Grid. Every headline number the app produced was wrong, and the trajectory did not follow the circuit. This is the post-mortem.</p>
+<p><strong>Rule for reading it:</strong> every number below is measured from the logs or from RaceChrono's export. Where something is inferred rather than measured, it says so and carries a confidence. Nothing here is guessed.</p>
+<hr>
+<h2 id="1-what-was-recorded">1. What was recorded</h2>
+<table>
+<thead>
+<tr><th></th><th>S1 <code>20261101-072534</code></th><th>S2 <code>20261101-080440</code></th><th>S3 <code>20261101-085238</code></th></tr>
+</thead>
+<tbody>
+<tr><td>wall clock</td><td>1043 s</td><td>1075 s</td><td>930 s</td></tr>
+<tr><td>GNSS fixes</td><td>1012</td><td>930</td><td>706</td></tr>
+<tr><td>fixes <strong>lost</strong> vs 1 Hz</td><td>3 %</td><td>13 %</td><td><strong>24 %</strong></td></tr>
+<tr><td>median h-accuracy</td><td>8 m</td><td><strong>24 m</strong></td><td><strong>24 m</strong></td></tr>
+<tr><td>p90 h-accuracy</td><td>24 m</td><td>48 m</td><td>48 m</td></tr>
+<tr><td>median satellites</td><td>15</td><td>9</td><td>9</td></tr>
+<tr><td>median speed accuracy</td><td>0.55 m/s</td><td>1.20 m/s</td><td>1.13 m/s</td></tr>
+<tr><td>our distance</td><td>6.60 km</td><td>7.66 km</td><td>6.67 km</td></tr>
+<tr><td>odometer</td><td>8.9 km</td><td>12.3 km</td><td>10.6 km</td></tr>
+<tr><td>laps shown</td><td>3</td><td>4</td><td>1</td></tr>
+<tr><td>lap times shown</td><td>1:28 / 2:58 / 5:03</td><td>3:54 / 1:00 / 1:46 / 4:23</td><td>5:06</td></tr>
+<tr><td><strong>laps RaceChrono timed</strong></td><td><strong>6</strong></td><td><strong>13</strong></td><td><strong>9</strong></td></tr>
+<tr><td><strong>its best lap</strong></td><td><strong>1:03.36</strong></td><td><strong>1:00.24</strong></td><td><strong>1:00.32</strong></td></tr>
+<tr><td><strong>its session distance</strong></td><td><strong>9.222 km</strong></td><td><strong>12.444 km</strong></td><td><strong>10.714 km</strong></td></tr>
+</tbody>
+</table>
+<p>Mount field on all three: <strong>"In pants pocket"</strong>. The checklist said breast pocket.</p>
+<p>For scale: <strong>Aruani's mapped layout is 812 m round and fits in a 168 × 143 m box</strong> (OSM way 956134919, <code>highway=raceway, sport=karting</code>, verified against the live API on 2026-11-02). The start/finish gate is 42 m wide.</p>
+<hr>
+<h2 id="2-findings-ranked">2. Findings, ranked</h2>
+<h3 id="f1--the-receiver-collapsed-the-moment-he-started-riding-confirmed">F1 — The receiver collapsed the moment he started riding. <strong>Confirmed.</strong></h3>
+<p>Per two-minute block, session 1:</p>
+<table>
+<thead>
+<tr><th>minute</th><th>satellites</th><th>median accuracy</th><th>speed accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>0–6 (stationary)</td><td>23–26</td><td><strong>6 m</strong></td><td>0.2–0.4 m/s</td></tr>
+<tr><td>6–16 (riding)</td><td><strong>9–12</strong></td><td><strong>16–24 m</strong></td><td>0.9–1.3 m/s</td></tr>
+<tr><td>16–17 (stopped)</td><td>22</td><td><strong>6 m</strong></td><td>0.05 m/s</td></tr>
+</tbody>
+</table>
+<p>The same shape in all three sessions: ~26 satellites and 6–8 m while stopped, 7–9 satellites and 24–32 m while riding, recovery at the end. <strong>The receiver loses roughly 70 % of its satellites when the bike moves, and gets them back when it stops.</strong></p>
+<p>The 34-minute ride to the circuit that morning, <strong>same phone, same pocket</strong>, recorded 1998 fixes in 2025 s — 8 m median accuracy, 12 unusable fixes, 8 dropouts. So a trouser pocket is not fatal on the road.</p>
+<p><strong>Hypothesis:</strong> track riding, not the pocket alone, is what kills it — tucked body position, lean angles, and (likely) a leather suit over the pocket, which upright road riding does not reproduce. <strong>Confidence: high for "riding posture at a circuit is the dominant factor", low for which of posture / leathers / lean dominates.</strong> Not yet separated by experiment.</p>
+<p><strong>This is first-order.</strong> At 24 m position noise on a 168 m circuit, the reported position is uncertain by a seventh of the whole site. Nothing downstream can recover from that.</p>
+<h3 id="f2--lap-timing-by-gate-crossing-cannot-work-at-this-noise-confirmed">F2 — Lap timing by gate crossing cannot work at this noise. <strong>Confirmed.</strong></h3>
+<p>The gate is 42 m long; 1σ position noise was 24 m. A crossing is detected when the straight segment between two consecutive usable fixes intersects the gate. At 1 Hz and 15 m/s that segment is 15 m long, and it has to land on a 42 m target that the noise moves by ±24–48 m. It misses, often.</p>
+<p>Measured: geometric passes within 30 m of the start/finish point were 12 / 19 / 8, against 3 / 4 / 1 laps actually detected.</p>
+<p><strong>Added 2026-11-02, and this is the sharper number.</strong> The gate test itself produced only <strong>5 / 7 / 3 candidate crossings</strong> across three sessions holding <strong>28 ridden laps</strong> (<code>AruaniLapDebounceTest</code>). The crossings do not exist to be filtered — which is why the debounce was the wrong suspect (see the correction under F3) and why <strong>F2 is the cause of the lap counts, not F3.</strong></p>
+<h3 id="f3--the-re-trigger-filter-makes-missed-crossings-worse-mechanism-confirmed-the-aruani-evidence-for-it-was-wrong--corrected-2026-11-02-below">F3 — The re-trigger filter makes missed crossings worse. <strong>Mechanism confirmed; the Aruani evidence for it was wrong — corrected 2026-11-02 below.</strong></h3>
+<p><code>LapDetector</code> derives the typical lap length from the <strong>median gap between the crossings it found</strong>, then rejects anything closer than half of that (<code>MIN_LAP_DISTANCE_FRACTION</code>). The reports say:</p>
+<ul>
+<li>S1: <em>"1 re-trigger rejected below 857 m"</em></li>
+<li>S3: <em>"1 re-trigger rejected below 1069 m"</em></li>
+</ul>
+<p>A lap at Aruani is 812 m. <strong>Both thresholds are above a real lap</strong>, so genuine crossings were thrown away. The loop is self-reinforcing: miss crossings → the median gap looks like two or three laps → the floor rises → reject more crossings.</p>
+<p>The circuit's own length was available in the track file the whole time and was not used.</p>
+<blockquote>
+<p><strong>Correction, 2026-11-02.</strong> The mechanism above is real and has been fixed (<a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>). <strong>The claim that it threw away genuine crossings at Aruani is wrong.</strong> It was reasoned from the floors standing above a lap length, not from the crossings themselves.</p>
+<p>Every candidate crossing is now pinned in <code>AruaniLapDebounceTest</code>. The gaps the debounce rejected are <strong>135 m</strong> (S1), <strong>357 m</strong> and <strong>230 m</strong> (S2) and <strong>346 m</strong> (S3), against a measured lap of about 500 m. <strong>None of them is a lap</strong>, and the new 404 m floor rejects all three exactly as the old one did. Lowering the floor from 1069 m to 404 m recovers nothing: the lap counts are still <strong>3 / 4 / 1</strong> against RaceChrono's 6 / 13 / 9.</p>
+<p>"The floor stood above a lap length" was true, and alarming, and not the cause. <strong>The cause is <a href="#f2--lap-timing-by-gate-crossing-cannot-work-at-this-noise-confirmed">F2</a>.</strong> Across three sessions holding 28 ridden laps, the gate test produced only <strong>5, 7 and 3 candidate crossings at all.</strong> The gate is not being crossed, so there was nothing for the debounce to throw away. The figures and the reasoning are in ADR 0015 §"The correction to 17 §F3".</p>
+<p><strong>What this means for the roadmap.</strong> A4 fixed a real defect — a rule that cannot recover from its own blind spots, and one that would have fired the moment B1/B2 started finding more crossings — and it did <strong>not</strong> fix lap detection at Aruani. That is F2 and Group B.</p>
+</blockquote>
+<h3 id="f4--speed-and-bearing-are-recorded-as-0-when-the-receiver-did-not-supply-them-confirmed">F4 — Speed and bearing are recorded as <code>0</code> when the receiver did not supply them. <strong>Confirmed.</strong></h3>
+<p><code>CaptureService.locationListener</code>:</p>
+<pre><code class="language-kotlin">speedMps = location.speed,          // no hasSpeed() guard
+bearingDeg = location.bearing,      // no hasBearing() guard
+speedAccuracyMps = if (location.hasSpeedAccuracy()) … else -1f,   // guarded</code></pre>
+<p>Android returns <code>0.0f</code> from <code>getSpeed()</code> when <code>hasSpeed()</code> is false, so "unknown" is logged as "stationary" — exactly the nullable-double-pretending-to-be-a-value that P4 forbids.</p>
+<p><strong>Measured magnitude: small.</strong> Fixes with speed exactly 0 whose neighbours show the bike moving faster than 3 m/s: 13 / 24 / 14 per session, about 130–200 m of distance, <strong>2–3 %</strong>. It is a real defect and it is not the cause of the distance shortfall.</p>
+<p>Bearing matters more: 210 fixes in S1 carried no bearing and were logged as 0°, and bearing is what <code>SessionDigest.peakLateralMps2</code> differentiates. See F5.</p>
+<h3 id="f5--hardest-turn-265-g-shipped-to-the-rider-and-that-is-my-design-error-confirmed">F5 — "Hardest turn 2.65 g" shipped to the rider, and that is my design error. <strong>Confirmed.</strong></h3>
+<p>A motorcycle cannot pull 2.65 g laterally; about 1.3 g is the limit of a sports tyre. The figure comes from <code>|Δbearing| / Δt × speed</code>, built on a bearing channel that was absent for 210 fixes and logged as 0°.</p>
+<p>The deeper mistake is mine, in <strong>ADR 0010</strong>. I argued that an <em>observation</em> may bypass the validation gate because it "restates the receiver's own channel". Distance, speed and moving time do. <strong>Lateral acceleration does not</strong> — it is a derivative of a derivative, and it reached the rider precisely because I put it in <code>OBSERVATIONS</code> without applying my own test. The exemption was drawn one metric too wide.</p>
+<h3 id="f6--the-app-presented-all-of-this-as-fact-confirmed">F6 — The app presented all of this as fact. <strong>Confirmed.</strong></h3>
+<p>Every lap was flagged "0 clean of 3", and the figures were printed anyway: a distance, a top speed, three lap times. There is no session-level verdict that says <em>this session's position data is too poor to time</em>. The app had every number it needed to know that — 24 m median accuracy, 24 % fix loss — and used none of them to hold itself back.</p>
+<h3 id="f7--the-satellite-backdrop-is-requested-beyond-the-available-imagery-confirmed-cosmetic">F7 — The satellite backdrop is requested beyond the available imagery. <strong>Confirmed, cosmetic.</strong></h3>
+<p><code>MercatorView.cover</code> picks the largest zoom that fits, which for a 215 m frame is zoom</p>
+<ol start="19">
+<li>Mapbox has no native imagery at Aruani above about zoom 17–18, so it upsamples and the backdrop is a blur. At zoom 17 the circuit is perfectly sharp.</li>
+</ol>
+<hr>
+<h3 id="f8--our-distance-under-reads-by-3040--and-the-odometer-was-right-confirmed">F8 — Our distance under-reads by 30–40 %, and the odometer was right. <strong>Confirmed.</strong></h3>
+<p>6.60 / 7.66 / 6.67 km against RaceChrono's 9.222 / 12.444 / 10.714 and a trip meter reading 8.9 / 12.3 / 10.6. While riding we report 29–34 km/h where the real figure is about 52. Both our speed channel and our position stream fall short, because both are outputs of the same 8-satellite solution. Full evidence and the arithmetic in §4.</p>
+<p><strong>This is the finding that matters most after F1</strong>, because unlike lap timing it cannot be fixed by a better algorithm over the same input.</p>
+<h2 id="3-what-is-not-the-cause">3. What is <strong>not</strong> the cause</h2>
+<p>Ruled out with evidence, so the fix does not chase them.</p>
+<p><strong>Not our location request.</strong> Over the 121 s that RaceChrono's export and our log share, the median difference between the two apps' positions is <strong>2.5 / 4.1 / 8.2 m</strong>, and their reported accuracies agree. Both apps saw the same receiver behaving the same way. (RaceChrono's export is only the first 121 s of each session — see §5 — so this comparison covers the paddock, not the riding.)</p>
+<p><strong>Not the quality filter.</strong> Distance computed over <em>all raw fixes</em> and over <em>usable fixes only</em> differs by less than 1 % (6.541 vs 6.600 km in S1). Rejecting bad fixes costs nothing in distance.</p>
+<p><strong>The Doppler <em>method</em> is sound where the fix is sound.</strong> On the ride to the circuit, Doppler integration and chord-summing agree to <strong>3 %</strong> over 22 km (22.19 vs 22.86 km), at 1.36 × the straight-line distance — a normal road circuity. The arithmetic is not the problem.</p>
+<blockquote>
+<p><strong>Correction, 2026-11-02.</strong> An earlier version of this section also claimed "not speed attenuation under poor signal", on the grounds that mean speed was flat across accuracy bands. <strong>That test was wrong and the claim was wrong.</strong> It conditioned on fixes already moving faster than 3 m/s, which is precisely the set that excludes a collapsed speed estimate. Redone over all fixes, §4 shows the speed channel loses about 40 % while riding. The fix request, the quality filter and the dropouts above remain ruled out.</p>
+</blockquote>
+<hr>
+<h2 id="4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">4. The distance shortfall: resolved — <strong>we are wrong, not the odometer</strong></h2>
+<p>RaceChrono's full lap tables arrived on 2026-11-02 and settle it. They were not in the CSV exports (§5); they are in the app.</p>
+<table>
+<thead>
+<tr><th></th><th>S1 07:25</th><th>S2 08:05</th><th>S3 08:52</th></tr>
+</thead>
+<tbody>
+<tr><td>RaceChrono timed laps</td><td>6</td><td><strong>13</strong></td><td><strong>9</strong></td></tr>
+<tr><td>best lap</td><td>1:03.36</td><td>1:00.24</td><td>1:00.32</td></tr>
+<tr><td>its lap distance</td><td>0.88–0.91 km</td><td>0.86–0.92 km</td><td>0.86–0.92 km</td></tr>
+<tr><td><strong>RaceChrono session</strong></td><td><strong>9.222 km</strong></td><td><strong>12.444 km</strong></td><td><strong>10.714 km</strong></td></tr>
+<tr><td><strong>odometer</strong></td><td><strong>8.9 km</strong></td><td><strong>12.3 km</strong></td><td><strong>10.6 km</strong></td></tr>
+<tr><td><strong>ours</strong></td><td><strong>6.60 km</strong></td><td><strong>7.66 km</strong></td><td><strong>6.67 km</strong></td></tr>
+</tbody>
+</table>
+<p><strong>RaceChrono and the trip meter agree to 1–4 %.</strong> Two independent references, one of them mechanical. My earlier hypothesis that the odometer over-read was wrong, and I had put it at about even odds; it is now excluded.</p>
+<h3 id="it-does-not-even-need-racechronos-distance">It does not even need RaceChrono's distance</h3>
+<p>The strongest form of the argument uses only its lap <strong>count</strong> and lap <strong>times</strong>, plus the circuit's own surveyed length:</p>
+<blockquote>
+<p>Session 2 holds <strong>13 timed laps</strong>. The circuit is 812 m by OSM survey. Thirteen laps is therefore <strong>at least 10.6 km</strong>, before the out lap and the in lap. Our total for the whole session is <strong>7.64 km</strong>.</p>
+<p>Session 3 holds <strong>9 timed laps</strong> — at least 7.3 km. Our total is 6.69 km.</p>
+</blockquote>
+<p>You cannot go round an 812 m loop thirteen times and record 7.6 km.</p>
+<h3 id="where-it-is-lost-the-speed-channel-while-riding">Where it is lost: the speed channel, while riding</h3>
+<p>Binned by satellites used, over <strong>all</strong> fixes (the correction in §3):</p>
+<table>
+<thead>
+<tr><th>satellites</th><th>share of session</th><th>our mean speed</th><th>speed implied by our own positions</th></tr>
+</thead>
+<tbody>
+<tr><td>20+ (stationary, paddock)</td><td>24 %</td><td>3.3 km/h</td><td>4.6 km/h</td></tr>
+<tr><td>14–19</td><td>13 %</td><td>27.0 km/h</td><td>31.4 km/h</td></tr>
+<tr><td>10–13</td><td>20 %</td><td>34.0 km/h</td><td>39.5 km/h</td></tr>
+<tr><td>7–9</td><td>26 %</td><td>31.0 km/h</td><td>37.7 km/h</td></tr>
+<tr><td>4–6</td><td>17 %</td><td>29.3 km/h</td><td>34.0 km/h</td></tr>
+</tbody>
+</table>
+<p>While riding we report <strong>29–34 km/h</strong>. RaceChrono's lap times and distances put the real figure at <strong>52 km/h</strong> (0.88 km in 61 s). We are low by about 40 %.</p>
+<p><strong>And it is not only the speed channel.</strong> The speed implied by differencing our own reported <em>positions</em> is 31–40 km/h — also far below 52. The position stream is travelling a shorter path than the motorcycle did. That is why the trajectory looks like a shrunken tangle inside the circuit rather than a lap of it.</p>
+<p><strong>Both come from the same place.</strong> Position and Doppler velocity are two outputs of one degraded solution computed from 8 satellites. When the solution collapses, the engine smooths — and a smoothed path is a <em>shorter</em> path, with corners cut and speed sagging.</p>
+<p>Dropouts are <strong>not</strong> the mechanism: across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges. The trapezoid integrates across a gap correctly. The loss is spread through the riding, not concentrated at the holes.</p>
+<h3 id="the-one-thing-still-unexplained">The one thing still unexplained</h3>
+<p><strong>How RaceChrono got it right on the same phone at the same moment.</strong> It read the same receiver — over the window its export covers, the two apps' positions differ by a median of 2.5–8.2 m — and yet its session distances match a mechanical odometer to 1–4 %.</p>
+<p>Three candidates, none tested:</p>
+<table>
+<thead>
+<tr><th></th><th>Confidence</th><th>How to test</th></tr>
+</thead>
+<tbody>
+<tr><td>It uses the <strong>fused provider</strong> (GNSS blended with the phone's own inertial sensors) rather than raw <code>GPS_PROVIDER</code>, so it dead-reckons through the signal collapse</td><td>~45 %</td><td>log both providers simultaneously for one session</td></tr>
+<tr><td>It requests a <strong>higher update rate</strong>, keeping the GNSS engine in continuous tracking instead of letting it duty-cycle</td><td>~30 %</td><td>request 5–10 Hz and compare</td></tr>
+<tr><td>It computes its own velocity from <strong>raw GNSS measurements</strong> rather than trusting the chipset's solution</td><td>~25 %</td><td>this is our phase 2 either way</td></tr>
+</tbody>
+</table>
+<p>The third is the one we were going to build anyway, and §6 of our own <code>tdb inspect</code> output is the reason to expect it to work: <strong>the receiver was tracking 43 satellites per epoch while using 8 in its position solution.</strong> There is far more signal in the raw measurements than the chipset's PVT is making use of.</p>
+<h2 id="5-the-reference-data-and-what-it-took-to-get-it">5. The reference data, and what it took to get it</h2>
+<p>RaceChrono's three <strong>CSV exports</strong> each stop at <strong>elapsed_time 121.0 s</strong> — 2420 rows, all of them before or at the very start of riding. They are not a lap-time reference and not a distance reference.</p>
+<p>They were still worth having, for the one thing they prove: over the window they cover, the two apps' reported positions differ by a median of 2.5 / 4.1 / 8.2 m. Both were reading the same receiver, so our fix request is not the difference between us.</p>
+<p><strong>The lap tables are in the RaceChrono app, not in the export</strong>, and they are what resolved §4: lap count, lap times, per-lap distance and session distance for all three sessions. Screenshots on 2026-11-02.</p>
+<p><strong>For the next trackday the CSV export must cover the whole session</strong>, or the comparison gate in <a href="11-engineering.html">11 §5</a> still has nothing to run against — and nothing can be wired into CI from a screenshot.</p>
+<h2 id="6-evidence">6. Evidence</h2>
+<p>Working files from this analysis, outside the repo: <code>/tmp/claude-1000/-home-parth-Projects-trackday-buddy/324f3bc7-4bab-4592-a339-c575a3fcd30a/scratchpad/trackday/</code> — pulled <code>.tdblog</code> files, <code>fixes_*.csv</code>, the RaceChrono copies, and <code>s1_on_z17.png</code>, which draws session 1 and the bundled centreline over sharp satellite imagery.</p>
+<p>Commands that reproduce the headline numbers:</p>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb inspect ~/sessions/20261101-072534.tdblog</code></pre>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb laps ~/sessions/20261101-072534.tdblog --track tracks/aruani-grid.tdbtrack</code></pre>
+<hr>
+<h2 id="7-the-roadmap-out">7. The roadmap out</h2>
+<p>Ordered by what unblocks what, not by effort. <strong>Nothing here needs a trackday except the last group.</strong></p>
+<h3 id="group-a--stop-the-app-asserting-things-it-cannot-know">Group A — stop the app asserting things it cannot know</h3>
+<p>Cheap, and it is the difference between a bad day and a misleading one. A session like S3 should have opened with <em>"this session cannot be timed"</em>, not with a lap time.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Change</th><th>Where</th></tr>
+</thead>
+<tbody>
+<tr><td>A1</td><td><strong>A session-level trust verdict.</strong> Median accuracy, fix loss and satellite count are already logged. Above a threshold the debrief leads with "the position data is too poor to time this session", laps are suppressed entirely rather than shown unclean, and the map is drawn with a health warning.</td><td><code>:core</code> new <code>SessionTrust</code>, used by <code>DebriefPipeline</code></td></tr>
+<tr><td>A2</td><td><strong><code>hasSpeed()</code> / <code>hasBearing()</code> guards.</strong> An absent channel must reach <code>:core</code> as absent, not as <code>0.0</code>. <code>FixSample</code> gains <code>speedKnown</code> / <code>bearingKnown</code>; <code>SessionDigest</code> skips unknown samples instead of integrating zeros. Log format bump.</td><td><code>CaptureService</code>, <code>:format</code>, <code>:core</code></td></tr>
+<tr><td>A3</td><td><strong>Take lateral acceleration out of <code>OBSERVATIONS</code>.</strong> It is a second derivative, not a restatement of a channel, and ADR 0010's exemption was drawn one metric too wide. Add a physical ceiling so no acceleration above about 1.5 g can ever be printed.</td><td><code>MetricValidation</code>, <code>SessionDigest</code></td></tr>
+<tr><td>A4</td><td><strong>Derive the lap debounce from the track, not from the crossings found.</strong> The track file knows the circuit is 812 m. Using the median gap between detected crossings makes missed crossings self-reinforcing (F3).</td><td><code>LapDetector</code></td></tr>
+<tr><td>A5</td><td><strong>Stop pre-filling the mount field.</strong> All three sessions are labelled "In pants pocket" from a stale preference. A session that does not say how the phone was carried cannot be compared with any other — so make it a choice, every time.</td><td><code>MainActivity</code></td></tr>
+</tbody>
+</table>
+<h3 id="group-b--get-a-usable-velocity-at-all">Group B — get a usable velocity at all</h3>
+<p>Reordered on 2026-11-02, once §4 showed the speed channel is 40 % low while riding. Lap timing is downstream of this: an algorithm cannot recover distance the input never contained.</p>
+<p><strong>B0 comes first because it is cheap and it might be a one-line fix.</strong> RaceChrono, on the same phone at the same moment, measured the distance correctly. Until we know how, we may be building a Kalman filter to solve a problem that a different <code>LocationRequest</code> solves for free.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Change</th><th>Why it is the answer</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>B0</strong></td><td><strong>Log <code>GPS_PROVIDER</code> and the fused provider side by side for one ride</strong>, plus a run at 5–10 Hz, and compare distance against a known route. One hour, no trackday.</td><td>§4 names three candidates for how RaceChrono succeeded and this test separates them</td></tr>
+<tr><td>B1</td><td><strong>Phase 2 — TDCP velocity.</strong> Carrier phase is present and valid in all three sessions, and <code>tdb inspect</code> reports the receiver <strong>tracking 43 satellites per epoch while using 8 in its fix</strong>. Computing velocity ourselves from the raw measurements bypasses the chipset's collapsed solution entirely. This is no longer a phase in a list; it is the critical path.</td><td>the signal is in the log, the chipset is throwing it away</td></tr>
+<tr><td>B2</td><td><strong>Lap detection from path shape, not from an absolute gate.</strong> With a good relative path from B1, find the lap period by correlating the path against itself and cut laps at the best-matching point. A circuit is the only closed curve the rider repeats; that is a signal that survives a 24 m absolute offset, because the offset is common to both passes.</td><td>removes the dependence on knowing <em>where</em> you are</td></tr>
+<tr><td>B3</td><td><strong>A noise-aware gate, as the fallback.</strong> Widen the crossing test by the receiver's own reported accuracy and require the direction of travel to agree, so a gate is missed loudly rather than silently.</td><td>honest degradation</td></tr>
+<tr><td>B4</td><td><strong>Replay harness for all three sessions as committed fixtures.</strong> Every change above gets judged against real Aruani data instead of synthetic laps that never surprise anyone.</td><td>the sessions are the first real fixtures this project has</td></tr>
+</tbody>
+</table>
+<h3 id="group-c--fix-the-input-which-is-the-biggest-single-lever">Group C — fix the input, which is the biggest single lever</h3>
+<p>No amount of processing recovers a 70 % satellite loss. This is worth more than B.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Change</th></tr>
+</thead>
+<tbody>
+<tr><td>C1</td><td><strong>A placement experiment, one session, measured.</strong> Breast pocket versus trouser pocket, and leathers versus textile, with the phone logging the whole time and the satellite count as the readout. F1 says riding posture is the dominant factor; it does not say which part. One 20-minute session settles it.</td></tr>
+<tr><td>C2</td><td><strong>A known-distance run</strong> to settle §4: a marked kilometre or two satellite-fixed points, comparing trip meter, our distance and the map. Ten minutes, no trackday. This is what lets <code>DISTANCE_RIDDEN</code> become the first validated metric.</td></tr>
+<tr><td>C3</td><td><strong>Full-session RaceChrono exports</strong> next time. The 121-second exports cannot test anything that matters.</td></tr>
+</tbody>
+</table>
+<h3 id="group-d--small-and-already-understood">Group D — small, and already understood</h3>
+<ul>
+<li>Cap the backdrop zoom at 17; Mapbox has no native imagery above that at Aruani (F7).</li>
+<li>Check whether Aruani's day layout is the 812 m OSM loop. If it is not, the track file is wrong and so is every per-lap distance.</li>
+</ul>
+</main>
+</body>
+</html>

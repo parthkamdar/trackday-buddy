@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 — How to beat them on accuracy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<blockquote>
+<p><strong>Background research, and parts of it are now wrong.</strong> Written before the project constraints were set, and kept for the analysis rather than as a plan.</p>
+<p>Read this first, because the document below does not know it:</p>
+<ul>
+<li><strong>The phone rides in the rider's pocket and is never mounted to the motorcycle</strong>, so the IMU measures a torso. <strong>Lean angle, bike roll rate, trail braking and the g-g diagram are impossible</strong>, not merely hard, and any passage here estimating them from a mounted IMU describes something we cannot build (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>, <a href="13-metrics-feasibility.html">13</a>).</li>
+<li><strong>There is no ESKF.</strong> With no usable attitude there is nothing to propagate inertially; stages that rely on one are replaced by carrier-phase velocity and a backward smoother (<a href="11-engineering.html">11 §4</a>).</li>
+<li><strong>There is no live UI at all</strong> — no lap board, no voice, nothing on track.</li>
+<li>Also out of scope throughout: external hardware, video, audio RPM, cars, and a Python desktop analyser.</li>
+</ul>
+<p><a href="00-principles.html">00-principles.html</a> is binding. <a href="10-product-spec.html">10</a>, <a href="11-engineering.html">11</a> and <a href="13-metrics-feasibility.html">13</a> are the plan.</p>
+</blockquote>
+<h1 id="03--how-to-beat-them-on-accuracy">03 — How to beat them on accuracy</h1>
+<p>Twelve levers, ordered by <strong>return on effort</strong>. The first six are where almost all the gain is. None of them requires buying hardware.</p>
+<hr>
+<h2 id="1-treat-doppler-velocity-as-your-primary-channel-not-position">1. Treat Doppler velocity as your primary channel, not position</h2>
+<p>The GNSS chipset computes velocity from the <strong>Doppler shift</strong> of the carrier, not by differentiating position. These are completely different error regimes:</p>
+<table>
+<thead>
+<tr><th></th><th>typical error</th></tr>
+</thead>
+<tbody>
+<tr><td>Position</td><td>2–5 m</td></tr>
+<tr><td>Position differenced over 1 s</td><td>~3–7 m/s of noise — useless</td></tr>
+<tr><td>Doppler velocity</td><td><strong>0.05–0.2 m/s</strong></td></tr>
+</tbody>
+</table>
+<p>So: never differentiate position to get speed. And conversely, <strong>integrate velocity to get displacement</strong> between fixes — over one second the integrated-velocity displacement is good to a few centimetres, far better than the 2–5 m absolute position. Position anchors you globally and slowly; velocity carries all the fast information.</p>
+<p>This one change alone makes every derived channel (<code>a_x</code>, corner radius, distance along track) dramatically cleaner.</p>
+<blockquote>
+<p>Caveat worth knowing: at least one study found a constant Doppler bias on some Android handsets that needed removing. Estimate and subtract a per-session bias; your own lap-closure condition (you end where you started) is a free calibration.</p>
+</blockquote>
+<hr>
+<h2 id="2-log-raw-gnss-measurements-and-disable-duty-cycling">2. Log raw GNSS measurements and disable duty cycling</h2>
+<p><code>GnssMeasurementsEvent</code> gives you, per satellite: pseudorange, pseudorange rate, accumulated delta range (carrier phase), C/N0, constellation and carrier frequency. Mandatory from Android 10. On Android 12+, <code>GnssMeasurementRequest.Builder</code> lets you ask for <strong>full tracking</strong> (no duty cycling) and <code>intervalMillis = 0</code> for the fastest rate the chipset will give.</p>
+<p>What this buys you:</p>
+<ul>
+<li><strong>Measurements often arrive faster than the 1 Hz fix.</strong> You may get 5–10 Hz of raw data on a chipset that only hands the OS 1 Hz positions. Compute your own PVT.</li>
+<li><strong>TDCP velocity</strong> (time-differenced carrier phase) — more accurate than Doppler when carrier lock holds, though less available. Use it when available, fall back to Doppler.</li>
+<li><strong>C/N0 per satellite</strong> lets you detect and down-weight multipath (pit buildings, grandstands, tree lines, that one bridge).</li>
+<li><strong>Dual-frequency L1+L5</strong> on most phones since ~2018. L5 is markedly more multipath-resistant. Prefer it; weight L1 down when both are present.</li>
+</ul>
+<p>Be honest about the ceiling: smartphone carrier phase suffers cycle slips and the antenna is poor, so <strong>phone RTK is not realistic</strong>. Don't plan around centimetre-level <em>absolute</em> position. Plan around excellent <em>relative</em> accuracy, which is what coaching needs.</p>
+<hr>
+<h2 id="3-tight-gnssimu-fusion-error-state-kalman-filter">3. Tight GNSS/IMU fusion (error-state Kalman filter)</h2>
+<p>This is the big one. A 15-state ESKF:</p>
+<pre><code>state error:  δp (3)  δv (3)  δθ (3)  b_a (3)  b_g (3)
+propagate:    at IMU rate (200–500 Hz) using strapdown mechanisation
+update:       at GNSS rate with position + Doppler velocity</code></pre>
+<p>Plus two things that matter enormously on a motorcycle:</p>
+<ul>
+<li><strong>Mounting rotation estimation.</strong> You do not know how the phone is bolted to the bike. Add the device→body rotation to the state (or solve it in a pre-pass from straight-line accelerations plus the constraint that mean roll over a full lap ≈ 0). Get this right and the phone can be mounted at any angle you like.</li>
+<li><strong>Non-holonomic constraints.</strong> A motorcycle's lateral and vertical velocity in the body frame are ≈ 0. Feed those in as pseudo-measurements at IMU rate. They are nearly free and they massively constrain the attitude solution between GNSS updates.</li>
+</ul>
+<p>Output: <strong>position, velocity and full attitude at 200+ Hz</strong>, with no lag. A 1 Hz phone GPS now behaves better than a 25 Hz standalone logger, because the IMU is filling in the dynamics rather than a spline pretending to.</p>
+<hr>
+<h2 id="4-run-a-backward-smoother--the-unfair-advantage">4. Run a backward smoother — the unfair advantage</h2>
+<p>RaceChrono and LapTrophy must run causally: they show you a number while you are riding, so they can only ever use the past. You are analysing in the paddock afterwards, so you can use the future too.</p>
+<p>Run the ESKF forward, store every state and covariance, then run an <strong>RTS (Rauch–Tung–Striebel) fixed-interval smoother</strong> backwards over the session. Typical result: error roughly halved, all filter lag removed, and transients (a GNSS outage under a bridge, a dropped fix) reconstructed from both sides instead of just recovered from after.</p>
+<p>This is free, it is a hundred lines of code on top of the filter you already wrote, and it is structurally impossible for a live app to do.</p>
+<hr>
+<h2 id="5-build-the-track-map-from-your-own-laps">5. Build the track map from your own laps</h2>
+<p>You drive the same tarmac 40 times in a session. That redundancy is pure signal and both apps discard it.</p>
+<ol>
+<li>Rough-align all laps by arc length.</li>
+<li>Average them into a <strong>centreline</strong>: a dense <code>(s → lat, lon, heading, curvature)</code> polyline.</li>
+<li>Register each individual lap to the centreline (ICP, or just a 2-D rigid+slow-drift fit of <code>n(s)</code> residuals).</li>
+<li>The per-lap residual you take out <em>is</em> the slowly-varying GNSS bias. Remove it.</li>
+</ol>
+<p>Afterwards, lap-to-lap <em>relative</em> line accuracy lands in the <strong>tens of centimetres</strong>, even though absolute accuracy is still metres. Since coaching is entirely about relative line, this is exactly the accuracy you need and nobody sells it to you.</p>
+<p>Bonus: the averaged centreline, with curvature, gives you an automatic corner segmentation for free — corners are the regions where |curvature| exceeds a threshold.</p>
+<hr>
+<h2 id="6-compute-the-line-crossing-from-the-continuous-state">6. Compute the line crossing from the continuous state</h2>
+<p>With the smoothed 200 Hz trajectory, don't interpolate between fixes. Define the signed perpendicular distance to the finish line <code>d(t)</code> and solve <code>d(t) = 0</code> by bisection or a local cubic fit. Crossing-time uncertainty drops from tens of milliseconds to <strong>single-digit milliseconds</strong>, dominated by the residual position bias rather than the sample rate.</p>
+<p>Then apply the same thing to all 250 micro-sector boundaries. That's what makes micro-sector deltas meaningful rather than noise.</p>
+<hr>
+<h2 id="7-get-the-timestamps-right-the-boring-one-that-silently-ruins-everything">7. Get the timestamps right (the boring one that silently ruins everything)</h2>
+<ul>
+<li>Use <code>SystemClock.elapsedRealtimeNanos()</code> as the <strong>only</strong> clock. It is monotonic and it is the one clock <code>SensorEvent.timestamp</code> and <code>Location.getElapsedRealtimeNanos()</code> can both be expressed in. Never use wall-clock time.</li>
+<li>Android sensor timestamps are famously inconsistent between vendors — some report the sample instant, some the delivery instant. Estimate a constant per-sensor latency offset in a calibration pass (shake the phone, cross-correlate accel against the GNSS velocity derivative on a known hard braking event) and store it per device.</li>
+<li>Log the raw timestamps untouched. Correct in post, never in the logger. If you bake a correction into the logger you can never un-bake it.</li>
+<li>A 20 ms accel/gyro misalignment at 150 km/h is 0.8 m of position error through the filter. It matters.</li>
+</ul>
+<hr>
+<h2 id="8-sample-the-imu-as-fast-as-the-hardware-allows">8. Sample the IMU as fast as the hardware allows</h2>
+<p><code>SENSOR_DELAY_FASTEST</code> as a floor; use <code>SensorDirectChannel</code> (hardware FIFO, shared memory) on devices that support it for 200–800 Hz with low jitter and no risk of the Android main loop dropping batches. Set the sensor batch/FIFO so you're not woken per sample. Drop nothing — a gap in the gyro is a permanent hole in the attitude solution.</p>
+<hr>
+<h2 id="9-use-the-barometer-for-everything-vertical">9. Use the barometer for everything vertical</h2>
+<p>GNSS height is 2–3× worse than horizontal and drifts. A barometer gives <strong>relative</strong> altitude good to a few centimetres over minutes. Fuse it as a vertical constraint and you get:</p>
+<ul>
+<li>a clean elevation profile of the circuit, averaged over all your laps</li>
+<li>gradient, which you need to correct longitudinal g (otherwise a downhill braking zone reads as weak braking and an uphill exit reads as weak drive)</li>
+<li>suppression of the vertical wander that otherwise leaks into the attitude solution</li>
+</ul>
+<p>Handle the slow pressure drift over a session with a per-lap bias state.</p>
+<hr>
+<h2 id="10-mount-it-properly">10. Mount it properly</h2>
+<p>No filter fixes a phone flopping around in a tank bag. You want a rigid mount with a vibration-isolating interface — handlebar mounts transmit enough high-frequency buzz to saturate the accelerometer and alias into the band you care about. A tail-section or subframe mount is usually quieter than the bars.</p>
+<p>With mounting-rotation estimation (lever 3) the <em>orientation</em> doesn't matter. The <em>rigidity</em> absolutely does.</p>
+<hr>
+<h2 id="11-validate-against-ground-truth-every-time">11. Validate against ground truth, every time</h2>
+<p>Build this in from day one, not after you've convinced yourself it works:</p>
+<ul>
+<li>Run your logger <strong>and</strong> RaceChrono simultaneously on the same session. Compare lap times. A consistent offset is fine (different line definitions); scatter is a bug.</li>
+<li>A cheap 10/25 Hz external receiver (RaceBox Mini, or a u-blox M10/F9P over USB-OTG) is the best £100 you can spend on this project — not to use in anger, but as a reference to validate the phone-only pipeline against.</li>
+<li>Keep a <strong>regression corpus</strong>: a handful of recorded raw sessions committed as test fixtures, with expected lap times. Every change to the filter reruns against them. You will break things subtly and this is the only way you'll notice.</li>
+<li>Cross-validate internally: compute lateral g two ways (<code>v·ψ̇</code> and body-frame accelerometer) and alarm when they diverge. Check lap closure — the integrated trajectory should return to its start.</li>
+</ul>
+<hr>
+<h2 id="12-know-what-you-cannot-claim">12. Know what you cannot claim</h2>
+<p>Keeping yourself honest is part of the accuracy work:</p>
+<ul>
+<li><strong>Absolute position</strong>: metres, not centimetres. Phone RTK is not happening.</li>
+<li><strong>Absolute lap time</strong>: ±0.02–0.05 s after all of the above, limited by the residual position bias at the line. Better than the apps' ±0.05–0.15 s, not a transponder.</li>
+<li><strong>Relative, within-session</strong>: this is where you win — tens of centimetres of line, ~1° of lean, ~0.01 s of micro-sector delta.</li>
+<li><strong>Lean angle</strong>: ~1° with a good mount and a converged filter, degrading when GNSS drops out for long (gyro bias walks).</li>
+<li><strong>Audio RPM</strong>: good on straights, degrades under wind noise at speed.</li>
+</ul>
+<p>Report uncertainty alongside every number. "Corner 4 cost you 0.21 ± 0.03 s" is a usable statement; "0.213 s" is a lie with a decimal point.</p>
+<hr>
+<h2 id="expected-end-state">Expected end state</h2>
+<table>
+<thead>
+<tr><th></th><th>RaceChrono / LapTrophy (phone only)</th><th>This pipeline (phone only)</th></tr>
+</thead>
+<tbody>
+<tr><td>State rate</td><td>1 Hz</td><td>200–500 Hz</td></tr>
+<tr><td>Speed</td><td>chipset Doppler, 1 Hz</td><td>Doppler + IMU fused, smoothed</td></tr>
+<tr><td>Lap time repeatability</td><td>±0.05–0.15 s</td><td>±0.02–0.05 s</td></tr>
+<tr><td>Micro-sector delta</td><td>not available</td><td>~±0.01 s at 10 m resolution</td></tr>
+<tr><td>Line, lap-to-lap</td><td>metres</td><td>tens of cm after map registration</td></tr>
+<tr><td>Lean angle</td><td>GPS-only estimate, lagged and smoothed</td><td>ESKF, ~1°, no lag</td></tr>
+<tr><td>Attitude, pitch, slip</td><td>none</td><td>yes</td></tr>
+<tr><td>Corner segmentation</td><td>manual sectors</td><td>automatic, from curvature</td></tr>
+<tr><td>Time-loss attribution</td><td>none</td><td>per corner, per phase</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="sources">Sources</h2>
+<ul>
+<li><a href="https://developer.android.com/guide/topics/sensors/gnss">Android — Raw GNSS Measurements</a></li>
+<li><a href="https://d.android.com/reference/kotlin/android/location/GnssMeasurementRequest.Builder"><code>GnssMeasurementRequest.Builder</code> — full tracking, interval</a></li>
+<li><a href="https://cambridge.org/core/journals/journal-of-navigation/article/characterisation-and-positionaiding-performance-analysis-of-doppler-observation-from-android-smartphones/B5163AAD5F99C885E4ADB5F27DD93B75">Characterisation and position-aiding performance of Doppler observation from Android smartphones</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9919037">Precise position estimation using smartphone raw GNSS data — two-step optimisation (TDCP vs Doppler availability)</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9788430/">Smartphone GNSS limitations: duty cycling, antenna quality, cycle slips (Sensors, 2022)</a></li>
+<li><a href="https://athene-forschung.rz.unibw-muenchen.de/doc/126165/126165.pdf">Smartphone carrier-phase quality / RTK feasibility — Univ. der Bundeswehr</a></li>
+<li><a href="https://arxiv.org/pdf/2302.06265">Mimmo &amp; Zanzi — lean angle estimation, GNSS + IMU observer, track-validated</a></li>
+</ul>
+</main>
+</body>
+</html>

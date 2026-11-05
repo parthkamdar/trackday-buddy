@@ -6,7 +6,7 @@ Branch: `packet/0003-session-export`
 
 ## Goal
 
-Part of phase 8 in `docs/11-engineering.md` §7 — "CSV and VBO export". One command that
+Part of phase 8 in `docs/11-engineering.html` §7 — "CSV and VBO export". One command that
 turns a recorded session into a file something else can open:
 
 ```

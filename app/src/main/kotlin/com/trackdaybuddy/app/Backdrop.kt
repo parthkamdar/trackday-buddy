@@ -75,7 +75,7 @@ internal object Backdrop {
      * The zoom is capped at [MercatorView.SATELLITE_MAX_ZOOM] by `cover` itself, so
      * the phone and `tdb map --satellite` ask for the same thing. Above that ceiling
      * Mapbox upsamples rather than failing, which is why this was a blur and not an
-     * error (docs/17-first-trackday-rca.md §F7).
+     * error (docs/17-first-trackday-rca.html §F7).
      *
      * Blocking. Call it off the main thread.
      */

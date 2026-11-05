@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
  *
  * All three say "In pants pocket" because a text field was pre-filled from the last
  * answer and nobody retyped it, so what the phone was actually doing on 2026-11-01 is
- * now unknowable (docs/17-first-trackday-rca.md §1, item A5). These tests exist so that
+ * now unknowable (docs/17-first-trackday-rca.html §1, item A5). These tests exist so that
  * pre-fill cannot come back by accident.
  */
 class MountChoiceTest {

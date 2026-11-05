@@ -5,7 +5,7 @@ package com.trackdaybuddy.format
  *
  * Every timestamp is `SystemClock.elapsedRealtimeNanos()` on the capture device, exactly
  * as the sensor reported it — uncorrected, so that per-device latency calibration stays
- * a decision made downstream (docs/03-accuracy-playbook.md §7).
+ * a decision made downstream (docs/03-accuracy-playbook.html §7).
  */
 public sealed interface LogRecord {
     /** Capture-device monotonic clock, nanoseconds. */
@@ -51,7 +51,7 @@ public sealed interface LogRecord {
      *
      * [speedMps] is Doppler-derived and is an order of magnitude better than
      * differentiating [latDeg]/[lonDeg] — it is the primary channel, not the position
-     * (docs/03-accuracy-playbook.md §1).
+     * (docs/03-accuracy-playbook.html §1).
      */
     public data class GnssFix(
         override val tNanos: Long,
@@ -169,7 +169,7 @@ public sealed interface LogRecord {
         val note: String,
     ) : LogRecord
 
-    /** Samples were lost. Never silent — see docs/10-product-spec.md. */
+    /** Samples were lost. Never silent — see docs/10-product-spec.html. */
     public data class CaptureError(
         override val tNanos: Long,
         val kind: CaptureErrorKind,
@@ -192,7 +192,7 @@ public sealed interface LogRecord {
  * rather than a preference: at Aruani on 2026-11-01 our `GPS_PROVIDER` stream
  * under-read distance by 30-40 % while RaceChrono, on the same phone at the same
  * moment, agreed with the bike's odometer to within 4 %
- * (docs/17-first-trackday-rca.md §4). One candidate explanation is that it was not
+ * (docs/17-first-trackday-rca.html §4). One candidate explanation is that it was not
  * reading `GPS_PROVIDER`. This enum is what lets the two be compared on one ride
  * instead of argued about.
  */

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review — phase 8&#x27;s three screens</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="review--phase-8s-three-screens">Review — phase 8's three screens</h1>
+<p>For you, on the Note 10. Three screens landed without ever being seen on a phone: the <strong>debrief</strong>, the <strong>map</strong>, and <strong>placing a start/finish</strong> on it. 412 tests say the arithmetic is right. Not one of them says a thumb can hit the buttons, or that any of it is readable in sunlight, which is where it gets used.</p>
+<p>I do not tick these. I cannot see the screen, and a verdict on something I have not observed is a guess wearing the clothes of a verification.</p>
+<p>About twenty minutes, plus a ride if you want rows 26–31.</p>
+<h2 id="before-you-start">Before you start</h2>
+<pre><code class="language-bash">./gradlew :app:assembleDebug :app:lintDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+<p>You need <strong>one session on the phone with laps in it</strong>. The two road fixtures have none — they are point-to-point rides, not loops. If the phone has no lapped session, rows 1–19 still work but will say "no laps", which is the correct answer and not a useful test. Record two minutes of circuits round a block first, or push a session across:</p>
+<pre><code class="language-bash">adb push tests/fixtures/sessions/road-bangalore-thighbag-20261028.tdblog /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/</code></pre>
+<p><strong>Do this part outdoors.</strong> Everything from row 20 is about a line placed on real positions, and an indoor session has none worth placing on.</p>
+<h2 id="what-i-most-expect-to-be-wrong">What I most expect to be wrong</h2>
+<p>Worth knowing before you start, so you look at them properly rather than past them.</p>
+<ul>
+<li><strong>Row 7.</strong> The corner table is one <code>TextView</code> per line in a vertical stack, with no column alignment. On a 1080-wide screen with nine corners I think it wraps and turns into mush.</li>
+<li><strong>Row 12.</strong> Nothing on the map is scaled to screen density. The fix dots are 2.6 px and the gate lines 5 px — hard numbers, not <code>dp</code>. On the Note 10 at ~400 dpi they may be close to invisible.</li>
+<li><strong>Row 22.</strong> The tap target is a bare pixel. There is no finger-size tolerance and no zoom, so on a 1 km track one pixel is about a metre and your thumb covers thirty.</li>
+</ul>
+<h2 id="the-debrief">The debrief</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Sessions tab</td><td>Every row now has <strong>two</strong> buttons: <code>Debrief</code> and <code>Map</code>. Both are reachable with a thumb without stretching.</td></tr>
+<tr><td>2</td><td>Tap <code>Debrief</code> on a lapped session</td><td>A new screen opens at once saying it is reading. It does not freeze, and it does not sit blank.</td></tr>
+<tr><td>3</td><td>Wait for it</td><td>The screen fills. Note roughly how long — if it is over ~10 s on a 20-minute session, say so.</td></tr>
+<tr><td>4</td><td>Read the top</td><td>Track name, then session filename under it. The track is the one you actually rode at.</td></tr>
+<tr><td>5</td><td><strong>THREE THINGS</strong></td><td>Right now this should say <em>nothing to show</em> and then explain that findings were made and none may be shown. <strong>An empty section with no sentence is a bug</strong> — that is the whole point of it.</td></tr>
+<tr><td>6</td><td><strong>SESSION</strong></td><td>Laps clean, best, theoretical, on the table, consistency. Consistency reads as a sentence about not being validated, not as a blank or a zero.</td></tr>
+<tr><td>7</td><td><strong>CORNERS</strong></td><td>One row per corner: direction, radius, lap count. Under each, min / exit / brake as <code>—</code>. <strong>Does this read as a table, or has it wrapped into mush?</strong> This is the row I expect to fail.</td></tr>
+<tr><td>8</td><td><strong>WHAT THIS CANNOT TELL YOU YET</strong></td><td>Present, and the sentences are in plain English. No <code>NOT_VALIDATED</code>, no underscores, no enum names anywhere.</td></tr>
+<tr><td>9</td><td>Scroll to the bottom and back</td><td>Smooth. Nothing cut off at either end.</td></tr>
+<tr><td>10</td><td>Take it outside into the sun</td><td>Can you read the three-things text at arm's length? That is the one piece that matters in a paddock.</td></tr>
+<tr><td>11</td><td>Rotate the phone</td><td>It survives. Whatever it does, it does not crash.</td></tr>
+<tr><td>12</td><td>Press back, open a different session</td><td>The second debrief is that session's, not the first one's left over.</td></tr>
+</tbody>
+</table>
+<h2 id="the-map">The map</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>13</td><td>Tap <code>Map</code> on the same session</td><td>Opens, says it is reading, then draws.</td></tr>
+<tr><td>14</td><td>Look at the track</td><td>A pale band at track width with a dashed centreline, not a hairline. <strong>Can you see the dots along your own line?</strong> This is the row I expect to fail.</td></tr>
+<tr><td>15</td><td>Look at your own line</td><td>Coloured blue through yellow. Yellow is where you were quickest <em>this session</em>, not an absolute scale.</td></tr>
+<tr><td>16</td><td>Find the start/finish</td><td>A red line across the track. Any other gate is amber.</td></tr>
+<tr><td>17</td><td>Look for a dashed gate</td><td>If one is dashed, its label says <code>(no bearing)</code>. Aruani's import has one.</td></tr>
+<tr><td>18</td><td>Bottom-left</td><td>A scale bar with a round number of metres, and <code>N ↑</code> at the right.</td></tr>
+<tr><td>19</td><td>Under the map</td><td>The caption line, then notes: the sampling caveat, the assumed 7 m width, and any attribution. All legible, none cut off.</td></tr>
+<tr><td>20</td><td>Compare the shape against what you know of the venue</td><td>Does the circuit look like the circuit? North up, corners the right way round, nothing stretched.</td></tr>
+</tbody>
+</table>
+<h2 id="placing-a-startfinish">Placing a start/finish</h2>
+<p>This is the part that writes a file. It is also the one place the app can produce something actively wrong, so it gets the most rows.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>21</td><td>Tap <code>Place start/finish</code></td><td>The button becomes <code>Cancel</code>. The note under the map tells you to touch where the line goes.</td></tr>
+<tr><td>22</td><td>Tap a spot on a <strong>straight</strong> part of your line</td><td>A bright green line appears across it, with an arrow showing the direction of travel. <strong>Did it land where your finger went?</strong> This is the row I expect to fail.</td></tr>
+<tr><td>23</td><td>Check the arrow</td><td>It points the way you were actually riding. If it points backwards, stop and tell me — everything downstream depends on it.</td></tr>
+<tr><td>24</td><td>Read the headline</td><td>A lap count and a lap distance, e.g. <code>7 laps, 809 m each</code>. <strong>That number is the answer</strong>: if the laps are right, the line is right.</td></tr>
+<tr><td>25</td><td>Read the detail under it</td><td>The facing in degrees, the width in metres, and a line saying the width came from this session's own GPS accuracy.</td></tr>
+<tr><td>26</td><td>Now tap a spot <strong>in a corner</strong></td><td>It warns you that the spot is in a corner and a gate on a straight does not miss.</td></tr>
+<tr><td>27</td><td>Tap somewhere well off your line — the infield, or a building</td><td>It warns that the point is N metres from anywhere you rode, and says it moved the line onto your path.</td></tr>
+<tr><td>28</td><td>Tap somewhere you were stopped (the start of the session, before you set off)</td><td>It refuses, and says you were not moving there. It does <strong>not</strong> place a line.</td></tr>
+<tr><td>29</td><td>Go back to a good spot and tap <code>Save line</code></td><td>The caption says it saved, and names the file. The green line disappears.</td></tr>
+<tr><td>30</td><td>Press back, tap <code>Debrief</code> on the same session</td><td>The lap times are now measured from <strong>your</strong> line. If the session had no laps before, it has them now.</td></tr>
+<tr><td>31</td><td>Press back, <code>Map</code> again</td><td>Your saved line is drawn in red as the start/finish, in the place you put it.</td></tr>
+<tr><td>32</td><td>Place a line a second time and save</td><td>It <strong>replaces</strong> the first one. You do not end up with two tracks of the same name.</td></tr>
+<tr><td>33</td><td><code>Place start/finish</code>, then <code>Cancel</code> without tapping the map</td><td>Everything goes back to how it was. <code>Save line</code> is greyed out.</td></tr>
+<tr><td>34</td><td>Tap the map while <strong>not</strong> in placing mode</td><td>Nothing happens. No line, no panel.</td></tr>
+</tbody>
+</table>
+<h2 id="afterwards">Afterwards</h2>
+<p>Pull anything you made and tell me what it looks like:</p>
+<pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/tracks/ ./pulled-tracks/</code></pre>
+<p>Write the row number against anything that failed and what it did instead. "Row 7 wraps after the second corner" is enough — I do not need a diagnosis, just what you saw.</p>
+<p>If a row is wrong because <em>I</em> described it wrong rather than because the app is wrong, that is worth more than the row passing. It means I built something other than what I thought I was building.</p>
+</main>
+</body>
+</html>

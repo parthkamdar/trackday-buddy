@@ -10,7 +10,7 @@ import com.trackdaybuddy.format.SessionManifest
  * This is the Phase 0 gate: capture a real ride, replay it, and read off whether the
  * device gave us what the device profile claimed. It stays useful afterwards — the
  * debrief surfaces [integrity] so a session with dropped samples is never quietly
- * presented as sound (docs/10-product-spec.md, non-functional requirements).
+ * presented as sound (docs/10-product-spec.html, non-functional requirements).
  */
 public data class SessionSummary(
     val manifest: SessionManifest?,

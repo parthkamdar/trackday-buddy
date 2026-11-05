@@ -3,7 +3,7 @@ package com.trackdaybuddy.format
 /**
  * The on-disk raw session log ("tdblog").
  *
- * Design constraints, from docs/00-principles.md and docs/11-engineering.md:
+ * Design constraints, from docs/00-principles.html and docs/11-engineering.html:
  *  - The logger writes **raw only**. Nothing here is smoothed, corrected or converted.
  *    Timestamps are exactly what the sensor reported.
  *  - A session interrupted by a crash or a dead battery must still be fully processable
@@ -19,7 +19,7 @@ package com.trackdaybuddy.format
  * All multi-byte scalars are big-endian. `frameLen` counts the type byte plus payload.
  *
  * Rationale for a hand-rolled container rather than protobuf: see
- * docs/decisions/0002-raw-log-format.md.
+ * docs/decisions/0002-raw-log-format.html.
  */
 public object LogFormat {
     public val MAGIC: ByteArray = byteArrayOf(
@@ -36,7 +36,7 @@ public object LogFormat {
      * v2 was bumped because carrier phase is useless without satellite geometry and a
      * receiver clock. v3 is bumped for the same class of reason: a session that does
      * not say which provider a fix came from cannot answer the question in
-     * docs/17-first-trackday-rca.md §4, and the information is not recoverable later.
+     * docs/17-first-trackday-rca.html §4, and the information is not recoverable later.
      * Older logs read back unchanged; see LogReader.
      */
     public const val FORMAT_VERSION: Int = 3
@@ -94,7 +94,7 @@ public enum class MarkerKind {
 
 /**
  * Why a capture error was recorded. Any of these means samples were lost, which the
- * debrief must surface rather than hide (docs/10-product-spec.md, non-functional
+ * debrief must surface rather than hide (docs/10-product-spec.html, non-functional
  * requirements).
  */
 public enum class CaptureErrorKind {

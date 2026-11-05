@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What we can actually measure</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="what-we-can-actually-measure">What we can actually measure</h1>
+<p>Date: 2026-10-28 · Supersedes the metric groups in <a href="10-product-spec.html">10-product-spec.html</a> §1</p>
+<p>This is the honest list, written against <strong>measured data</strong> from two Note 10 road sessions (2026-10-28, 5.2 and 21.7 minutes, 1.86 M records, both clean) rather than against what the hardware brochure allows. Where a number here has a source, it is one of those two sessions.</p>
+<h2 id="the-two-facts-everything-else-follows-from">The two facts everything else follows from</h2>
+<p><strong>1. The phone rides in the inside breast pocket of a racing suit.</strong> Not on the bike — mounts are not allowed at most trackdays. So the IMU measures the <em>rider's torso</em>, not the motorcycle, and its orientation relative to the bike is never known. Measured on the two rides, with the bike stopped, the gravity direction moved a median of <strong>14.5°/s</strong> in a trouser pocket and <strong>1.09°/s</strong> in a thigh bag. A chest pocket inside leathers should be the steadiest of the three, but it is still a body, and the body is not the bike.</p>
+<p><strong>2. There is no live UI.</strong> The app records; the rider looks afterwards. This removes every real-time constraint and hands us one real advantage: <strong>we can process the session backwards as well as forwards.</strong> A forward-only filter is the best a live app can do. A smoother that has seen the whole session is strictly better at every point in it, and RaceChrono cannot do this. That is where our accuracy edge comes from — not from better hardware, which we do not have.</p>
+<h3 id="what-the-gnss-actually-delivers">What the GNSS actually delivers</h3>
+<p>From the 21.7-minute session, split by whether the bike was moving:</p>
+<table>
+<thead>
+<tr><th></th><th>stationary</th><th><strong>moving (&gt;5 m/s)</strong></th></tr>
+</thead>
+<tbody>
+<tr><td>speed accuracy (median)</td><td>0.18 m/s</td><td><strong>0.58 m/s</strong> (2.1 km/h)</td></tr>
+<tr><td>heading accuracy (median)</td><td>—</td><td><strong>10°</strong> (p90 26°)</td></tr>
+<tr><td>position accuracy bucket</td><td>6–8 m</td><td><strong>8–24 m</strong></td></tr>
+<tr><td>fix rate</td><td>1.00 Hz</td><td>1.00 Hz</td></tr>
+</tbody>
+</table>
+<p>Accuracy degrades under motion, and the honest headline numbers are the right-hand column, not the whole-session medians.</p>
+<p><strong>Caveat that matters: this was a night ride on urban roads, between buildings.</strong> That is close to the worst case for multipath. A kart track with open sky is close to the best. These numbers should improve at Aruani Grid, possibly a lot, and several items in the <em>low confidence</em> bucket below may move up once we have a session there. They should not be assumed to have moved until measured.</p>
+<p>Also measured: GNSS altitude wandered <strong>71 m</strong> over a flat 1 km loop. Vertical position from GNSS is useless; the barometer is the only vertical channel.</p>
+<hr>
+<h2 id="high-confidence">High confidence</h2>
+<p>Ship these. All are GNSS-derived, and GNSS does not care how the phone is carried.</p>
+<table>
+<thead>
+<tr><th>Metric</th><th>Why it holds up</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Lap time</strong></td><td>Line crossing, interpolated between 1 Hz fixes using Doppler speed. Errors are strongly correlated lap to lap — same satellites, same geometry, same multipath — so lap <em>comparison</em> is far better than absolute position accuracy suggests. Must still be validated against RaceChrono on the same ride.</td></tr>
+<tr><td><strong>Sector and micro-sector times</strong></td><td>Same mechanism as the lap, split finer. Slightly weaker, because a shorter segment divides the same timing noise by a smaller number.</td></tr>
+<tr><td><strong>Speed trace over the lap</strong></td><td>Doppler speed, smoothed forwards and backwards. The strongest channel we have.</td></tr>
+<tr><td><strong>Top speed per straight</strong></td><td>Direct from the speed trace.</td></tr>
+<tr><td><strong>Minimum speed per corner</strong></td><td>Direct from the speed trace, and probably the single most coachable number for a rider at this level.</td></tr>
+<tr><td><strong>Lap-to-lap consistency</strong> of all of the above</td><td>Spread, not absolute value — exactly where correlated errors cancel. This is the metric that tells a developing rider the most.</td></tr>
+<tr><td><strong>Time gained or lost against your own best lap, by sector</strong></td><td>The core debrief artifact. Built entirely from the two rows above it.</td></tr>
+<tr><td><strong>Which corners cost you the most time</strong></td><td>A ranking, derived from sector deltas. Three findings, not forty charts.</td></tr>
+<tr><td><strong>Lap count, lap distance, session duration, distance ridden</strong></td><td>Bookkeeping, but it has to be right.</td></tr>
+</tbody>
+</table>
+<h2 id="low-confidence">Low confidence</h2>
+<p>Buildable, and honest only if shipped with its uncertainty attached. Several of these improve with open sky, with more laps, or with carrier-phase processing.</p>
+<table>
+<thead>
+<tr><th>Metric</th><th>What limits it</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Racing line / path shape</strong></td><td>At 1 Hz and 100 km/h the fixes are ~28 m apart, with an 8–24 m accuracy bucket. Good enough to see "you went in wide", nowhere near apex precision. Carrier-phase (TDCP) velocity integration improves the <em>shape</em> between fixes; it does not add sample points.</td></tr>
+<tr><td><strong>Braking point location</strong></td><td>Two different problems. The <em>onset</em> of braking is a sharp event in the 500 Hz accelerometer and is detectable in time even from a pocket. Turning that instant into a <em>place on the track</em> inherits the 1 Hz position. So: when you braked, reasonably; where you braked, roughly.</td></tr>
+<tr><td><strong>Braking and acceleration force (g)</strong></td><td>From GNSS speed differences this is a 1-second average — too coarse to describe a braking event that lasts three. From the IMU it is blocked outright: without knowing the phone's orientation, gravity cannot be separated from longitudinal acceleration.</td></tr>
+<tr><td><strong>Corner segmentation</strong> (where each corner begins and ends)</td><td>Needs curvature, which comes from heading, which is ±10° per fix. Noisy on one lap; stabilises as the track map is learned over many laps.</td></tr>
+<tr><td><strong>Lean angle, estimated kinematically</strong></td><td><code>atan(v²/gR)</code> from speed and path curvature — no IMU attitude needed, so a pocket is no obstacle. But it inherits the curvature noise above, and it ignores camber, suspension and the rider hanging off. A coarse number that degrades honestly. It is <em>not</em> the ±1.5° metric in the spec and must never be presented as one.</td></tr>
+<tr><td><strong>How much the rider moves on the bike</strong></td><td>The chest-pocket IMU genuinely measures torso motion, and that is a real thing about riding. But it is unvalidated, has no agreed definition, and is rider motion rather than bike motion. Interesting; not yet a metric.</td></tr>
+<tr><td><strong>Relative elevation and gradient</strong></td><td>Barometer at 10 Hz. Relative change over a lap is sound; it drifts with weather across a session, and absolute altitude is meaningless. Low value on flat Indian circuits regardless.</td></tr>
+</tbody>
+</table>
+<h2 id="cannot">Cannot</h2>
+<p>Not "later" — not from this hardware in this pocket. Listing them so they stop being re-proposed.</p>
+<table>
+<thead>
+<tr><th>Metric</th><th>Why not</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Lean angle to ±1.5°</strong> (the original spec target)</td><td>Requires a rigid mount to the motorcycle. The phone is on the rider. The information is not in the data, so no filter recovers it.</td></tr>
+<tr><td><strong>Bike roll rate, steering angle, suspension travel</strong></td><td>Same reason.</td></tr>
+<tr><td><strong>RPM, gear, throttle position, brake pressure</strong></td><td>No ECU, no CAN, no external sensors — <a href="00-principles.html">P2</a>.</td></tr>
+<tr><td><strong>Tyre temperature, pressure, slip angle, grip</strong></td><td>No sensor exists on a phone for any of these.</td></tr>
+<tr><td><strong>Trail braking</strong> (brake force overlapped with lean)</td><td>Needs both lean angle and brake force. We have neither.</td></tr>
+<tr><td><strong>Racing line to better than a metre; apex position</strong></td><td>1 Hz sampling, 8–24 m position buckets.</td></tr>
+<tr><td><strong>Wheelie and stoppie detection</strong></td><td>Needs bike attitude.</td></tr>
+<tr><td><strong>Absolute altitude</strong></td><td>71 m of wander over a flat loop, measured.</td></tr>
+<tr><td><strong>Anything live</strong></td><td>Removed by scope — see <a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>.</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="what-this-changes">What this changes</h2>
+<p>The product is a <strong>data logger with a good debrief</strong>, and it should stop pretending otherwise. The live lap board, the TTS, the black-screen-with-one-number — all gone. What is left is narrower and considerably more defensible: lap and sector timing, speed, and consistency, computed better than a real-time app can compute them because we are not in a hurry.</p>
+<p>The ±1.5° lean angle was the most technically interesting target in the spec and it is the one the mounting reality kills outright. It should be removed from <a href="10-product-spec.html">10-product-spec.html</a> rather than left in as aspiration.</p>
+</main>
+</body>
+</html>

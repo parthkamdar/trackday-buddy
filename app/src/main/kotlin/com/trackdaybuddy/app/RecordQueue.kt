@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
  * The contract that matters: **a full queue is a hard, counted, reported error, never a
  * silent drop.** A gap in the gyro is a permanent hole in the attitude solution, so a
  * session that lost samples must be marked rather than quietly presented as sound
- * (docs/10-product-spec.md, non-functional requirements).
+ * (docs/10-product-spec.html, non-functional requirements).
  *
  * Capacity is generous on purpose. At ~430 samples/s a 16k queue is ~37 seconds of
  * slack, which is far more than any plausible write stall, so an overrun means

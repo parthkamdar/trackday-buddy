@@ -138,7 +138,7 @@ public data class MapBounds(
      * This is how a rider places a start/finish by touching the map, so it has to be
      * the exact inverse — a tap that lands a few metres from where the finger went is
      * a gate a few metres from where they meant it, and the whole reason the line is
-     * placed by hand is that those metres matter (docs/10-product-spec.md §2.5).
+     * placed by hand is that those metres matter (docs/10-product-spec.html §2.5).
      */
     public fun unproject(
         viewX: Double,

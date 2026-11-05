@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev setup</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="dev-setup">Dev setup</h1>
+<p>Two machines, Ubuntu and macOS, which must build identically. The rule from <a href="12-working-agreement.html">12-working-agreement.html</a>: if CI passes, the machines agree.</p>
+<hr>
+<h2 id="what-you-need">What you need</h2>
+<table>
+<thead>
+<tr><th></th><th>Version</th><th>Why pinned</th></tr>
+</thead>
+<tbody>
+<tr><td>JDK</td><td><strong>17</strong> (Temurin)</td><td>Gradle toolchain target for every module</td></tr>
+<tr><td>Gradle</td><td>9.8.2, <strong>via the wrapper</strong></td><td>nobody installs Gradle; <code>./gradlew</code> fetches it</td></tr>
+<tr><td>Android SDK</td><td>platform 36, build-tools 36.0.0</td><td>only needed to build <code>:app</code></td></tr>
+<tr><td>Git LFS</td><td>any</td><td>fixture sessions under <code>tests/fixtures/</code></td></tr>
+</tbody>
+</table>
+<p>Everything else comes from <a href="../gradle/libs.versions.toml"><code>gradle/libs.versions.toml</code></a>, which is the single source of truth for dependency versions.</p>
+<h2 id="jvm-modules--no-android-sdk-needed">JVM modules — no Android SDK needed</h2>
+<pre><code class="language-bash">./gradlew check</code></pre>
+<p>This builds and tests <code>:core</code>, <code>:format</code> and <code>:replay</code>, and runs the Android-free check. It works on a machine with nothing but a JDK, which is deliberate: phases 1–5 are desktop work and the phone is only needed to capture fixtures.</p>
+<p><code>./gradlew</code> needs a JDK on <code>PATH</code> or in <code>JAVA_HOME</code>; <code>./tdb</code> does not. If <code>./gradlew</code> reports <em>"JAVA_HOME is not set"</em>, point your shell at whichever JDK 17 you have, e.g.:</p>
+<pre><code class="language-bash">echo 'export JAVA_HOME="$HOME/.local/opt/jdk-17.0.21+9"' &gt;&gt; ~/.bashrc
+echo 'export PATH="$JAVA_HOME/bin:$PATH"' &gt;&gt; ~/.bashrc</code></pre>
+<p>If you have no JDK:</p>
+<pre><code class="language-bash">curl -s "https://get.sdkman.io" | bash &amp;&amp; sdk install java 17.0.21-tem</code></pre>
+<p>Or download Temurin 17 from <a href="https://adoptium.net">adoptium.net</a> and point <code>JAVA_HOME</code> at it. Any JDK 17 works — the Gradle toolchain pins the language level, not the vendor.</p>
+<h2 id="android-sdk--needed-only-for-app">Android SDK — needed only for <code>:app</code></h2>
+<p><code>:app</code> is <strong>skipped automatically</strong> when no SDK is present; <code>settings.gradle.kts</code> checks <code>ANDROID_HOME</code>, <code>ANDROID_SDK_ROOT</code> and <code>local.properties</code> and logs a line saying so.</p>
+<p>Easiest path: install Android Studio, which bundles the SDK, then create <code>local.properties</code>:</p>
+<pre><code>sdk.dir=/home/you/Android/Sdk</code></pre>
+<p>That file is gitignored and is the only machine-specific file in the repo.</p>
+<p>Command-line path, if you prefer no IDE:</p>
+<pre><code class="language-bash">export ANDROID_HOME="$HOME/Android/Sdk"
+mkdir -p "$ANDROID_HOME/cmdline-tools"
+# download commandlinetools-&lt;os&gt;-&lt;build&gt;_latest.zip from
+# https://developer.android.com/studio#command-line-tools-only
+# unzip so that the tools land in $ANDROID_HOME/cmdline-tools/latest/
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+  "platform-tools" "platforms;android-36" "build-tools;36.0.0"</code></pre>
+<p>Installing implies accepting the <a href="https://developer.android.com/studio/terms">Android SDK terms</a>. The separate <code>sdkmanager --licenses</code> step is gone — the current tool reports that the option "is no longer needed" and prompts during install instead.</p>
+<p>Then point the build at it:</p>
+<pre><code class="language-bash">echo "sdk.dir=$ANDROID_HOME" &gt; local.properties</code></pre>
+<p>Then:</p>
+<pre><code class="language-bash">./gradlew :app:assembleDebug</code></pre>
+<h2 id="git-lfs">Git LFS</h2>
+<pre><code class="language-bash">git lfs install &amp;&amp; git lfs pull</code></pre>
+<p>Part of the start-of-session ritual. Forgetting it produces confusing test failures, because fixtures come down as pointer files rather than session logs. The fixture tests detect that case and skip with an explanatory message rather than failing obscurely, but a skipped accuracy test is still a test that is not protecting anything.</p>
+<p><strong><code>git-lfs</code> is a separate binary from <code>git</code> and is not installed by default.</strong> On this Ubuntu machine it was installed without sudo, the same way as the JDK — download the release tarball, check it against the project's signed <code>sha256sums.asc</code>, and drop the binary into <code>~/.local/bin</code>, which is already on <code>PATH</code>:</p>
+<pre><code class="language-bash">curl -sSL -O https://github.com/git-lfs/git-lfs/releases/download/v3.7.0/git-lfs-linux-amd64-v3.7.0.tar.gz
+tar -xzf git-lfs-linux-amd64-v3.7.0.tar.gz
+install -m 755 git-lfs-3.7.0/git-lfs ~/.local/bin/git-lfs
+git lfs install</code></pre>
+<p>On macOS, <code>brew install git-lfs</code>. Either way, run <code>git lfs install</code> inside the clone afterwards — without it, <code>.gitattributes</code> promises LFS storage that nothing is there to provide, and large sessions get committed into git history as plain blobs.</p>
+<hr>
+<h2 id="the-replay-harness">The replay harness</h2>
+<pre><code class="language-bash">./tdb help</code></pre>
+<p>Inspect a real session pulled off the phone:</p>
+<pre><code class="language-bash">adb shell ls /sdcard/Android/data/com.trackdaybuddy.app/files/sessions
+adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/&lt;name&gt;.tdblog
+./tdb inspect &lt;name&gt;.tdblog</code></pre>
+<p>Build and lint the app:</p>
+<pre><code class="language-bash">./gradlew :app:assembleDebug :app:lintDebug</code></pre>
+<p>Lint has <code>abortOnError</code>, deliberately: it is the only thing in the build that checks API levels against <code>minSdk</code>, and it has already caught a crash that would only have appeared on the Note 10.</p>
+<p><code>inspect</code> exits non-zero when the session is not clean — truncated, dropped samples, or out-of-order timestamps — so it can gate a script.</p>
+<p>When a number in <code>inspect</code> looks wrong, dump the channel behind it and check by hand. Both dumps are raw: no smoothing, no filtering, no unit conversion.</p>
+<pre><code class="language-bash">./tdb fixes &lt;name&gt;.tdblog &gt; fixes.csv          # one row per GNSS fix
+./tdb imu   &lt;name&gt;.tdblog --every 10 &gt; imu.csv # every 10th accel and gyro sample</code></pre>
+<p>To <em>look</em> at a session rather than read it, draw it:</p>
+<pre><code class="language-bash">./tdb map &lt;name&gt;.tdblog --track tracks/aruani-grid.tdbtrack --out map.svg</code></pre>
+<p>The trajectory is coloured by speed, relative to that session, and every GNSS fix is drawn as a dot so the 1 Hz sampling is visible rather than hidden behind interpolation. A track file's timing lines are laid over it — red for the start/finish, amber for sectors and unclassified lines, dashed when the file carried no bearing. This is how you check that a start/finish line is where you think it is, which is not a question any table of numbers can answer.</p>
+<p>To put a satellite image behind the map, add <code>--satellite</code>:</p>
+<pre><code class="language-bash">./tdb map &lt;name&gt;.tdblog --track tracks/aruani-grid.tdbtrack --satellite --out maps/aruani.svg</code></pre>
+<p>That needs a Mapbox access token. <strong>Never pass it as an argument</strong> — arguments are visible to every process on the machine and are saved into shell history. Use one of:</p>
+<pre><code class="language-bash">export MAPBOX_TOKEN='pk....'</code></pre>
+<p>or write it to <code>.mapbox-token</code> in the repository root, which is gitignored. A public <code>pk....</code> token from mapbox.com is what you want; a secret <code>sk....</code> token has no business being here.</p>
+<p>Without a token the map still draws, from geometry, and says why. That is deliberate — the backdrop is a presentation layer and nothing may depend on it (<a href="decisions/0006-satellite-backdrop-with-an-offline-data-layer.html">ADR 0006</a>). The rendered SVG embeds the image bytes rather than the request URL, so a map you send to someone does not carry your token.</p>
+<p>Time the laps in a session against a track's start/finish line:</p>
+<pre><code class="language-bash">./tdb laps &lt;name&gt;.tdblog --track tracks/aruani-grid.tdbtrack</code></pre>
+<p>It prints the ingest report first — usable fixes, where the session frame was anchored, anything rejected, any dropout — because a lap list over bad input looks exactly like a lap list over good input. It exits non-zero when no laps were found, so it can gate a script.</p>
+<p>To look at a rendered map without opening a browser — useful for checking alignment:</p>
+<pre><code class="language-bash">chromium --headless --disable-gpu --screenshot="$PWD/maps/road-sat.png" \
+  --window-size=1000,700 "file://$PWD/maps/road-sat.svg"</code></pre>
+<p>Write the PNG inside the project. A snap-packaged Chromium cannot write to <code>/tmp</code>.</p>
+<p><code>imu</code> emits a magnitude column, which is the cheapest standing sanity check available: over a settled stretch the accelerometer magnitude must sit on local gravity (9.78 m/s² in Bangalore). If it does not, the units or the write path are wrong, and no filter downstream will tell you so.</p>
+<p>Generate a synthetic session when you need to exercise the plumbing without a bike:</p>
+<pre><code class="language-bash">./tdb synth out.tdblog --laps 6
+./tdb synth bad.tdblog --laps 3 --gnss-gap --drop-samples --truncate</code></pre>
+<p>Synthetic data is for plumbing tests only. It is a constant-speed circle with noise, not a vehicle model, and <strong>no accuracy claim may ever rest on it</strong>.</p>
+<h2 id="capturing-a-real-session">Capturing a real session</h2>
+<ol>
+<li>Build and install <code>:app</code> on the phone — step by step in <a href="15-android-build-and-install.html">15-android-build-and-install.html</a>.</li>
+<li>Run the <strong>capability probe</strong> first — 30 seconds outdoors with a clear sky view. It writes <code>device-profile.json</code>, and capture refuses to start without one, because a session we cannot interpret later is not worth recording.</li>
+<li><strong>Inside breast pocket of the riding suit</strong>, and say so in the mount field. The phone is never clamped to the bike (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>); a session that does not record how it was carried cannot be compared with any other.</li>
+<li>Start capture, ride, stop.</li>
+<li>Pull the log and <code>tdb inspect</code> it.</li>
+</ol>
+<p>For testing without going to a circuit, see <a href="14-road-testing.html">14-road-testing.html</a>.</p>
+<h2 id="common-problems">Common problems</h2>
+<p><strong><code>:app</code> is missing from the build.</strong> No Android SDK found. Check the lifecycle line Gradle prints at configuration time, and set <code>sdk.dir</code> in <code>local.properties</code>.</p>
+<p><strong>Gradle wrapper fails to validate the distribution URL.</strong> Known: the URL 307-redirects to GitHub and Gradle's pre-flight check does not follow it. <code>validateDistributionUrl</code> is off in <code>gradle-wrapper.properties</code>; the pinned <code>distributionSha256Sum</code> is the real integrity guarantee.</p>
+<p><strong><code>Error resolving plugin [id: 'org.jetbrains.kotlin.android']</code></strong> — "already on the classpath with an unknown version". Every plugin must be declared once in the root <code>build.gradle.kts</code> with <code>apply false</code>; a versioned request in a subproject fails once another subproject has put the same artifact on the build classpath.</p>
+<p><strong><code>The 'org.jetbrains.kotlin.android' plugin is no longer required since AGP 9.0</code>.</strong> AGP 9 compiles Kotlin itself. <code>:app</code> applies only <code>com.android.application</code>, and there is no <code>kotlin { }</code> block in it. See <a href="https://kotl.in/gradle/agp-built-in-kotlin">kotl.in/gradle/agp-built-in-kotlin</a>.</p>
+<p><strong><code>./replay/build/install/tdb/bin/tdb: No such file or directory</code>.</strong> The CLI was built into <code>replay/build/</code>, which a clean removes. Use <code>./tdb</code>, which rebuilds when needed.</p>
+<p><strong><code>checkNoAndroid</code> fails.</strong> Something in <code>:core</code>, <code>:format</code> or <code>:replay</code> imported <code>android.*</code>. That is the one structural rule in the repo — move the code to <code>:app</code> rather than relaxing the check.</p>
+</main>
+</body>
+</html>

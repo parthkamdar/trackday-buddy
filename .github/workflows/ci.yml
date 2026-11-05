@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   # The pure-JVM modules build and test without an Android SDK anywhere in sight.
-  # That is the structural rule from docs/11-engineering.md §2, enforced rather than
+  # That is the structural rule from docs/11-engineering.html §2, enforced rather than
   # trusted: if :core or :format ever picks up an Android dependency, this job stops
   # being able to run and we find out immediately.
   jvm:

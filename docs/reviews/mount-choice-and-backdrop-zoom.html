@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review — the mount question, and the backdrop&#x27;s sharpness</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="review--the-mount-question-and-the-backdrops-sharpness">Review — the mount question, and the backdrop's sharpness</h1>
+<p>For you, on the Note 10. Two changes from <a href="../17-first-trackday-rca.html#7-the-roadmap-out">17 §7</a>: <strong>A5</strong>, which replaces the pre-filled mount text field with a choice that has to be made every session, and <strong>D1</strong>, which caps the satellite backdrop at zoom 17.</p>
+<p>A5 is the one that needs you. It adds friction to the one screen you use with gloves nearby, in a paddock, between sessions — and friction added for a good reason is still friction. The tests prove the gate cannot be bypassed and that nothing is carried over. <strong>Nothing in them says it is bearable</strong>, and if it is not, it will get worked around, which puts us back where we started with worse ergonomics.</p>
+<p>I do not tick these. I have not seen the screen.</p>
+<p>About ten minutes, plus one recording.</p>
+<h2 id="install">Install</h2>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./gradlew :app:assembleDebug :app:lintDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+<h2 id="what-i-most-expect-to-be-wrong">What I most expect to be wrong</h2>
+<ul>
+<li><strong>Row 2.</strong> Five stacked radio rows push the Record button further down step 3 than it was. On the Note 10 it may now be below the fold, so recording means scrolling first. That would be a real regression at the moment you are about to ride.</li>
+<li><strong>Row 9.</strong> Being asked again between back-to-back sessions is the entire point of A5, and it is also exactly the moment you will find it most irritating. Say so if it is.</li>
+<li><strong>Row 5.</strong> The row height is forced to 56 dp for gloves, which I guessed. I have not held it.</li>
+</ul>
+<h2 id="1--the-mount-question">1 — The mount question</h2>
+<p>Open the app, <strong>Actions</strong> tab, scroll to step 3.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Look at step 3 on a fresh launch</td><td><strong>Nothing is selected.</strong> Four placements plus <em>Something else…</em>, all unchecked. No text in any box. If anything is pre-selected, A5 has failed outright.</td></tr>
+<tr><td>2</td><td>Look at where <code>Start capture</code> is</td><td>Reachable without scrolling, or say that it is not. The button is <strong>greyed out</strong>, with a yellow line above it saying to say where the phone is.</td></tr>
+<tr><td>3</td><td>Tap <code>Start capture</code> while greyed out</td><td>Nothing happens. It does not start a session and then complain.</td></tr>
+<tr><td>4</td><td>Tap <code>Breast pocket</code></td><td>The hint disappears and <code>Start capture</code> becomes live.</td></tr>
+<tr><td>5</td><td><strong>Put a glove on and try the other three rows</strong></td><td>Each row is hittable without aiming. This is the row the design rests on — tell me if it is fiddly.</td></tr>
+<tr><td>6</td><td>Tap <code>Something else…</code></td><td>A text box appears under the list. <code>Start capture</code> goes <strong>back to greyed out</strong> and the hint changes to say to type it. The two hints are different sentences.</td></tr>
+<tr><td>7</td><td>Type a space, then delete it</td><td>Still greyed out. Whitespace is not an answer.</td></tr>
+<tr><td>8</td><td>Type <code>jacket inside pocket</code></td><td>Live again.</td></tr>
+</tbody>
+</table>
+<h2 id="2--it-must-not-remember">2 — It must not remember</h2>
+<p>This is the finding. All three Aruani sessions claim <em>"In pants pocket"</em> because a text field held the last answer and nobody retyped it, and which pocket it really was is now unknowable.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>9</td><td>Pick a placement, record ~30 s, <code>Stop capture</code></td><td>On stop, <strong>the list clears itself</strong> and <code>Start capture</code> greys out again. You are asked afresh for the next session.</td></tr>
+<tr><td>10</td><td>Without reopening the app, pick a different placement and record again</td><td>Works, and records the second answer — not the first.</td></tr>
+<tr><td>11</td><td>Force-stop the app (<code>adb shell am force-stop com.trackdaybuddy.app</code>), reopen it</td><td>Nothing selected, nothing typed.</td></tr>
+<tr><td>12</td><td>Start a capture, rotate the phone</td><td>The choice is <strong>locked</strong> (greyed rows) because it is already in the log — but <code>■ Stop capture</code> is still live and still stops it. A running capture with no way to stop it is the 2026-10-29 bug; it must not come back.</td></tr>
+<tr><td>13</td><td>Pull the last two sessions and read their mount notes (command below)</td><td><strong>Two different notes</strong>, each the one you picked for that session. The note lives in the manifest inside the <code>.tdblog</code>, so this is the only thing that proves the answer actually reached the log. A session printing no <code>mount</code> line at all means it did not.</td></tr>
+<tr><td>14</td><td><strong>Say whether this is annoying</strong></td><td>One extra tap per session, on a screen you touch twice a session. If it is worse than that in practice, say so — the fix is a better control, not going back to remembering the answer.</td></tr>
+</tbody>
+</table>
+<p>Row 13, on the laptop with the phone plugged in:</p>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; rm -rf /tmp/tdb-mount-check &amp;&amp; mkdir -p /tmp/tdb-mount-check &amp;&amp; adb shell 'ls -t /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/*.tdblog | head -2' | tr -d '\r' | while read f; do adb pull "$f" /tmp/tdb-mount-check/; done; for f in /tmp/tdb-mount-check/*.tdblog; do echo "== $(basename "$f")"; ./tdb inspect "$f" | grep -i mount; done</code></pre>
+<h2 id="3--the-backdrop">3 — The backdrop</h2>
+<p>F7: the frame round Aruani fits zoom 19, so that is what was requested, and Mapbox returned an <strong>upsampled blur</strong> rather than an error. The cap is 17, where the circuit is sharp. The ceiling is the imagery's, not a preference.</p>
+<p><strong>The cached file on the phone is the old one.</strong> <code>satellite-v9_12.87680_77.74268_z19_865x739.jpg</code>, fetched 2026-10-30, is a zoom-19 request. The cache key contains the zoom, so the capped request is a different filename and will <strong>download afresh</strong> — which needs signal. Nothing has been deleted; the z19 file is simply orphaned now.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Do this</th><th>It should</th></tr>
+</thead>
+<tbody>
+<tr><td>15</td><td>On wi-fi: <strong>Actions → Download track maps</strong></td><td>Reports Aruani again. It is fetching a new file, not reusing the old one.</td></tr>
+<tr><td>16</td><td><code>adb shell ls /sdcard/Android/data/com.trackdaybuddy.app/files/backdrops/</code></td><td>A new <code>..._z17_...jpg</code> beside the old <code>..._z19_...jpg</code>. Leave both; the old one costs 138 kB.</td></tr>
+<tr><td>17</td><td>Open the map on an Aruani session</td><td>The photograph is <strong>sharp</strong> — kerbs and track edges crisp, not soft. Compare against your memory of 2026-10-30 if you saw it then.</td></tr>
+<tr><td>18</td><td>Look at how much of the circuit is framed</td><td>The whole circuit, with a margin. The cap must not have cropped anything — if an edge is cut off, that is a bug, not a trade-off.</td></tr>
+<tr><td>19</td><td>Your own line against the photo</td><td>Still sits on the track. The image is 4× fewer pixels now, so if the overlay scaling were wrong this is where it shows.</td></tr>
+<tr><td>20</td><td>Flight mode, force-stop, reopen the map</td><td>The new image comes back offline, footer reading <em>(cached on this phone)</em>. The paddock test, again, because the cached file changed.</td></tr>
+</tbody>
+</table>
+<h2 id="afterwards">Afterwards</h2>
+<p>Write the row number against anything that failed and what it did instead. For row 14, a sentence is enough.</p>
+<p>If a row is wrong because I described it wrong rather than because the app is wrong, that is worth more than the row passing.</p>
+</main>
+</body>
+</html>

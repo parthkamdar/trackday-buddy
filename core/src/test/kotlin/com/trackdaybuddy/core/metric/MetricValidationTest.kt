@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 /**
  * The gate between "we computed a number" and "we show a rider a number".
  *
- * This is docs/decisions/0008-build-and-validation-are-separate-tracks.md made
+ * This is docs/decisions/0008-build-and-validation-are-separate-tracks.html made
  * enforceable. The whole point of building ahead of validation is that nothing built
  * that way can reach a rider by accident, and the only way to be sure of that is a
  * test that fails the moment something does.

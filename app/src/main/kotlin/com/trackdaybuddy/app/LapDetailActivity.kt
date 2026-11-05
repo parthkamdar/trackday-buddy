@@ -31,7 +31,7 @@ import kotlin.concurrent.thread
  * The map is on top and the figures underneath, because a lap time means nothing until
  * you can see which lap it was — the one where you ran wide at the hairpin reads as an
  * ordinary slow lap in a table and is obvious in a picture
- * (docs/10-product-spec.md §2.6).
+ * (docs/10-product-spec.html §2.6).
  *
  * Only this lap's trajectory is drawn, and that is the point of the screen rather than
  * a detail of it. The session map shows every lap on top of every other, which at a

@@ -13,7 +13,7 @@ import kotlin.math.hypot
  *
  * [sM] is distance along the centreline from the start/finish line, and [nM] is how far
  * to the side of it. Together they are stage 8 of the pipeline
- * (docs/11-engineering.md §4) and the frame every later stage works in, because they
+ * (docs/11-engineering.html §4) and the frame every later stage works in, because they
  * are the only coordinates in which two laps are comparable: east and north say where
  * the motorcycle was, and `(s, n)` says where it was *on the lap*.
  */

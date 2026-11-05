@@ -7,14 +7,14 @@ package com.trackdaybuddy.core.metric
  * we know it, or we do not and we say why. There is no nullable double meaning "unknown"
  * and no silent fallback to a degraded estimate.
  *
- * This is docs/00-principles.md P4 expressed as a type — "if the pipeline cannot assign
+ * This is docs/00-principles.html P4 expressed as a type — "if the pipeline cannot assign
  * a confidence to a value, the value does not ship".
  */
 public sealed interface Metric {
 
     /**
      * @param value in the channel's SI unit. Rider-facing units are applied at the UI
-     *   edge only (docs/11-engineering.md §6).
+     *   edge only (docs/11-engineering.html §6).
      * @param uncertainty one standard deviation, same unit. Never negative; zero means
      *   exact, which in practice only applies to counts.
      */
@@ -78,7 +78,7 @@ public enum class SuppressionReason(public val riderFacing: String) {
      * Computed, but never checked against a reference at a track.
      *
      * The default for every metric until a fixture validates it
-     * (docs/decisions/0008-build-and-validation-are-separate-tracks.md). A number
+     * (docs/decisions/0008-build-and-validation-are-separate-tracks.html). A number
      * whose accuracy nobody has measured is not a number this project shows a rider,
      * and the honest way to say that is to suppress it rather than to caveat it.
      */
@@ -114,7 +114,7 @@ public enum class SuppressionReason(public val riderFacing: String) {
      * Computed, and the answer is not physically possible.
      *
      * The app told a rider at Aruani his hardest change of direction was **2.65 g**
-     * (docs/17-first-trackday-rca.md F5). A sports tyre gives about 1.3 g, so the
+     * (docs/17-first-trackday-rca.html F5). A sports tyre gives about 1.3 g, so the
      * figure was not a remarkable lap, it was a broken bearing channel — absent for
      * 210 fixes and logged as `0°` — differentiated into nonsense.
      *
@@ -122,7 +122,7 @@ public enum class SuppressionReason(public val riderFacing: String) {
      * [NOT_VALIDATED], which says nobody has checked it. This one says the value
      * contradicts the physics of a motorcycle, so no amount of validation could rescue
      * it: something upstream is wrong. It is guard 2 of
-     * docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.md.
+     * docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.html.
      */
     ABOVE_PHYSICAL_LIMIT("higher than a motorcycle can physically do, so something upstream is wrong"),
 }

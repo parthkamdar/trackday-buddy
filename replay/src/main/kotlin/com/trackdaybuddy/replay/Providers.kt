@@ -13,7 +13,7 @@ import java.util.Locale
  * The two location providers, side by side, over one ride.
  *
  * This is the whole point of ADR 0014, and the question it exists to answer is in
- * docs/17-first-trackday-rca.md §4: at Aruani our `GPS_PROVIDER` stream under-read
+ * docs/17-first-trackday-rca.html §4: at Aruani our `GPS_PROVIDER` stream under-read
  * distance by 30-40 %, while RaceChrono on the same phone at the same moment agreed
  * with the bike's odometer to within 4 %. One candidate explanation is that RaceChrono
  * was not reading `GPS_PROVIDER`.

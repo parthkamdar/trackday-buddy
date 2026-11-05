@@ -94,7 +94,7 @@ class RoadSessionFixtureTest {
         assumeTrue(
             f.length() > LFS_POINTER_MAX_BYTES,
             "${f.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.md.",
+                "`git lfs pull` — see docs/dev-setup.html.",
         )
         return f
     }

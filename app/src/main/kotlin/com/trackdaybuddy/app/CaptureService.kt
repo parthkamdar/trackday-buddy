@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Records a session. Raw only — no analysis, no smoothing, no timestamp correction.
  *
- * Three things this is built around, all from docs/11-engineering.md §3:
+ * Three things this is built around, all from docs/11-engineering.html §3:
  *  - `SystemClock.elapsedRealtimeNanos()` is the only clock, and sensor timestamps go in
  *    exactly as reported so that per-device latency stays a downstream decision.
  *  - Sensor callbacks never touch the disk. They push to a bounded queue; one writer
@@ -287,7 +287,7 @@ public class CaptureService : Service(), SensorEventListener {
      * old `minTime = 0`: it states the quality we want explicitly, and it asks for
      * 100 ms. The Note 10's GNSS engine answers at 1 Hz regardless — but *whether* a
      * higher request keeps the engine out of duty cycling is one of the three
-     * candidates in docs/17-first-trackday-rca.md §4, and this is what lets the next
+     * candidates in docs/17-first-trackday-rca.html §4, and this is what lets the next
      * ride answer it. The pre-31 path is the old call unchanged.
      */
     @SuppressLint("MissingPermission")
@@ -336,7 +336,7 @@ public class CaptureService : Service(), SensorEventListener {
                 // hasSpeed()/hasBearing() are checked because Android returns 0.0f for
                 // an absent channel, so "unknown" would be logged as "stationary" —
                 // exactly the nullable-double-pretending-to-be-a-value that
-                // docs/00-principles.md P4 forbids. 210 fixes in one Aruani session
+                // docs/00-principles.html P4 forbids. 210 fixes in one Aruani session
                 // carried no bearing at all (docs/17 §F4).
                 speedMps = if (location.hasSpeed()) location.speed else Float.NaN,
                 bearingDeg = if (location.hasBearing()) location.bearing else Float.NaN,
@@ -547,7 +547,7 @@ public class CaptureService : Service(), SensorEventListener {
     private fun thermalHeadroom(): Float =
         // API 30, and minSdk is 29. The guard wraps the call itself so lint can verify
         // it — the last time an unguarded API slipped through here it killed the process
-        // on the primary device (docs/16-what-we-measured.md).
+        // on the primary device (docs/16-what-we-measured.html).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { powerManager.getThermalHeadroom(THERMAL_FORECAST_SECONDS) }
                 .getOrDefault(Float.NaN)
@@ -721,7 +721,7 @@ public class CaptureService : Service(), SensorEventListener {
          *
          * GNSS is asked for 100 ms deliberately: whether a faster request keeps the
          * engine out of duty cycling is one of the three candidates in
-         * docs/17-first-trackday-rca.md §4, and the Note 10 answering at 1 Hz anyway
+         * docs/17-first-trackday-rca.html §4, and the Note 10 answering at 1 Hz anyway
          * is itself the answer to that one.
          *
          * The fused provider is asked for 1 Hz, not 100 ms, because it throttles. A

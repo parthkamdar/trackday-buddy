@@ -293,7 +293,7 @@ class DebriefScreenTest {
 
     @Test
     fun `a session that cannot be timed leads with that, and the map carries it too`() {
-        // docs/17-first-trackday-rca.md F6. 24 m of position accuracy on a circuit
+        // docs/17-first-trackday-rca.html F6. 24 m of position accuracy on a circuit
         // 168 m across, and the old screen opened on a lap time.
         val screen = screen(accuracyM = 24.0, satellites = 9)
 

@@ -7,7 +7,7 @@ package com.trackdaybuddy.app.ui
  * that cost the project its first three track sessions.** All three are labelled
  * "In pants pocket" because the field already said so and nobody retyped it; the
  * checklist for that day said breast pocket. Which it actually was is now unknowable
- * (docs/17-first-trackday-rca.md §1 and §7 item A5).
+ * (docs/17-first-trackday-rca.html §1 and §7 item A5).
  *
  * That matters more than it looks. Placement is the largest single error term we have —
  * the receiver loses about 70 % of its satellites once track riding starts, and §F1
@@ -27,8 +27,8 @@ package com.trackdaybuddy.app.ui
  * there only for the unusual case. The presets are the placements that actually appear
  * in the fixtures and the docs, not a guess at what someone might do:
  * breast pocket and trouser pocket (`tests/fixtures/sessions/README.md`,
- * docs/13-metrics-feasibility.md §1), thigh bag (the primary road fixture) and tank bag
- * (docs/03-accuracy-playbook.md §12).
+ * docs/13-metrics-feasibility.html §1), thigh bag (the primary road fixture) and tank bag
+ * (docs/03-accuracy-playbook.html §12).
  *
  * Free of any Android type, like [StepState], so the rule that recording is blocked
  * until this is answered can be tested without a phone — which is the part that broke.
@@ -42,7 +42,7 @@ internal object MountChoice {
      * The placements we have actually recorded, in the order they are worth offering.
      *
      * Breast pocket first because that is where the phone is supposed to live
-     * (docs/13-metrics-feasibility.md §1), and trouser pocket second because that is
+     * (docs/13-metrics-feasibility.html §1), and trouser pocket second because that is
      * where it has mostly been.
      */
     val PRESETS: List<Preset> = listOf(

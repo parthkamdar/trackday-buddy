@@ -26,7 +26,7 @@ import kotlin.random.Random
  * noise the Note 10 reports while moving — because noise does not cancel when lengths
  * are added. A random walk is longer than the line through it.
  *
- * The fix is docs/03-accuracy-playbook.md §1 applied: integrate the Doppler speed, which
+ * The fix is docs/03-accuracy-playbook.html §1 applied: integrate the Doppler speed, which
  * is the channel this project trusts over position. These tests pin that, so nobody
  * "simplifies" it back to the obvious version.
  */

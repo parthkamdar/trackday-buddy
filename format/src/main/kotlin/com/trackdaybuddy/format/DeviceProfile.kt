@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
  * What a specific phone can actually do, as measured rather than assumed.
  *
  * This is the output of the capability probe and it is committed alongside every
- * fixture. The pipeline reads it instead of guessing (docs/11-engineering.md §3.1).
+ * fixture. The pipeline reads it instead of guessing (docs/11-engineering.html §3.1).
  *
  * Two uses that matter:
  *  - deciding whether the per-satellite raw-GNSS path is worth running at all;
@@ -127,7 +127,7 @@ public data class ThermalSnapshot(
  * Session metadata, written as the first record of every log.
  *
  * [trackId] may be null: the rider can record at a venue we have never seen and name it
- * afterwards, which is the primary track-creation path (docs/10-product-spec.md §2.5).
+ * afterwards, which is the primary track-creation path (docs/10-product-spec.html §2.5).
  */
 @Serializable
 public data class SessionManifest(

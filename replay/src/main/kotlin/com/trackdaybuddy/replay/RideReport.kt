@@ -70,7 +70,7 @@ internal object RideReport {
 
     /**
      * Rider units at the edge, never earlier. SI runs the whole way through `:core`
-     * (docs/11-engineering.md §6).
+     * (docs/11-engineering.html §6).
      */
     private const val G = 9.80665
 

@@ -23,7 +23,7 @@ public data class GeoPoint(
  * Local East-North-Up frame, metres, tangent to the ellipsoid at [origin].
  *
  * Every piece of geometry in this project happens here. Latitude and longitude exist
- * only at ingest and export (docs/11-engineering.md §6) — a degree of longitude is not a
+ * only at ingest and export (docs/11-engineering.html §6) — a degree of longitude is not a
  * degree of latitude, and doing trigonometry on degrees is the classic way to produce
  * results that are subtly wrong everywhere except the equator.
  *

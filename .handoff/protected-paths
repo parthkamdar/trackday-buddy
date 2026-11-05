@@ -29,7 +29,7 @@ testdata/*
 *.golden
 
 # --- Binding project decisions. ------------------------------------------------------
-docs/00-principles.md
+docs/00-principles.html
 docs/decisions/*
 
 # --- The contract itself. ------------------------------------------------------------

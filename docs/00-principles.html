@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>00 — Binding principles</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="00--binding-principles">00 — Binding principles</h1>
+<p>These six constraints are <strong>binding</strong>. Every other document in this repo is subordinate to this one. If an earlier document contradicts this, this wins.</p>
+<hr>
+<h2 id="p1--android-only">P1 — Android only</h2>
+<p>No iOS, no web, no desktop app. The desktop exists only as a <strong>development tool</strong> (replay harness, tests) and never as something a rider touches.</p>
+<p><em>Consequence:</em> we can depend on Android-specific APIs (<code>GnssMeasurementsEvent</code>, <code>SensorDirectChannel</code>, <code>SystemClock.elapsedRealtimeNanos</code>) without abstraction layers. We will not pay the cross-platform tax for a platform we are not shipping.</p>
+<h2 id="p2--phone-hardware-only">P2 — Phone hardware only</h2>
+<p>Everything must come from a stock Android phone: GNSS, accelerometer, gyroscope, magnetometer, barometer, microphone, camera. <strong>No external GNSS, no OBD-II, no BLE sensors, no heart-rate straps, no CAN.</strong></p>
+<p><em>Consequence:</em> the following are deleted from scope, not deferred — external receivers, OBD channels, tyre temperature, heart rate. The accuracy work in <a href="03-accuracy-playbook.html">03-accuracy-playbook.html</a> that depends on a phone's <em>own</em> raw GNSS and IMU stays; everything that needed hardware is gone.</p>
+<p><em>Note:</em> a reference receiver may be used <strong>by us, during development</strong>, to validate the pipeline. It is a test instrument, never a product dependency.</p>
+<h2 id="p3--motorcycle-track-riding-only">P3 — Motorcycle track riding only</h2>
+<p>Circuit riding on tarmac. No cars, no motocross, no rally, no karting-as-karting, no street mode, no navigation.</p>
+<p><em>Consequence:</em> we can bake in motorcycle physics as hard assumptions — single track, lean-to-turn, non-holonomic lateral constraint, roll angle is a first-class state. A car-capable app cannot do this. This is an accuracy advantage, not a limitation.</p>
+<h2 id="p4--accuracy-over-quantity">P4 — Accuracy over quantity</h2>
+<p>A small number of metrics, each one defensible. Every number we display must have a known uncertainty and must be <strong>suppressed when we cannot stand behind it</strong>.</p>
+<p><em>The rule:</em> if the pipeline cannot assign a confidence to a value, the value does not ship. A greyed-out "not enough signal quality in Turn 3 this lap" is a better product than a confident wrong number.</p>
+<p><em>Consequence:</em> no metric enters the product without (a) a stated accuracy target, (b) a test that measures it, and (c) a defined failure/suppression mode. See <a href="11-engineering.html">11-engineering.html</a>.</p>
+<h2 id="p5--beginners-and-intermediates">P5 — Beginners and intermediates</h2>
+<p>The user is someone on their 1st to ~30th trackday. They are still building reference points, consistency and confidence. They will graduate to real hardware eventually, and that is a success, not churn.</p>
+<p><em>Consequence:</em> the product's job is <strong>teaching, not telemetry</strong>. Forty charts is a failure. Three things to work on next session is a success. We never prescribe a racing line, never encourage riding beyond the rider's reference points, and never put something on screen that invites a glance at speed.</p>
+<h2 id="p6--indian-tracks-and-trivial-track-creation">P6 — Indian tracks, and trivial track creation</h2>
+<p>Ship with the handful of real Indian circuits. Assume we will never have complete coverage — go-kart tracks, airstrip days and makeshift venues matter here and change constantly.</p>
+<p><em>Consequence:</em> <strong>adding a track must be easier than looking one up.</strong> The primary path is "ride a lap, we figure it out". The secondary path is "a mate sends you a file on WhatsApp". A map editor is the third path, not the first.</p>
+<hr>
+<h2 id="derived-rules">Derived rules</h2>
+<p>These fall straight out of the six above and settle most arguments before they start.</p>
+<ol>
+<li><strong>Raw is sacred.</strong> The logger writes raw sensor data and nothing else. All derived values are reproducible from raw, forever. (P4)</li>
+<li><strong>One implementation of the maths.</strong> The processing core is written once, runs on-device and in the desktop replay harness from the same source. No port, no reimplementation, no drift between "the research code" and "the app". (P4)</li>
+<li><strong>Nothing on track.</strong> There is no live UI. The phone rides in the inside breast pocket of the rider's suit — mounts are not allowed at most Indian trackdays — so there is nothing to look at and nothing to hear. The app records; the rider looks afterwards. This also means the IMU measures the <em>rider</em>, never the motorcycle. (P5, and <a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>)</li>
+<li><strong>No cloud, no account, no social.</strong> All data stays on the device. Sharing is a file the rider chooses to send. (P5, and it removes an entire class of work)</li>
+<li><strong>Thermal budget is a feature.</strong> An Indian trackday is 35–45 °C in direct sun. A phone that throttles or shuts down mid-session has failed completely, regardless of how good the maths was. (P1, P6)</li>
+<li><strong>Every number carries an uncertainty.</strong> Internally always; in the UI wherever it changes what the rider should conclude. (P4)</li>
+<li><strong>We do not ship a metric we cannot test.</strong> (P4)</li>
+</ol>
+<hr>
+<h2 id="explicitly-out-of-scope">Explicitly out of scope</h2>
+<p>Deleted, not deferred — do not re-litigate without changing a principle above:</p>
+<table>
+<thead>
+<tr><th>Not building</th><th>Killed by</th></tr>
+</thead>
+<tbody>
+<tr><td>iOS, web, desktop rider app</td><td>P1</td></tr>
+<tr><td>External GNSS, OBD-II, CAN, BLE sensors, heart rate, tyre temps</td><td>P2</td></tr>
+<tr><td>Car / kart / motocross / street / navigation modes</td><td>P3</td></tr>
+<tr><td>Video recording and overlay</td><td>P4 (thermal, battery, effort), P5</td></tr>
+<tr><td>Engine RPM from audio, gear detection</td><td>P4 (unreliable at speed), P5 (not actionable)</td></tr>
+<tr><td>Slip angle, wheelie detection, suspension inference</td><td>P4 (we cannot defend the numbers)</td></tr>
+<tr><td>Cloud sync, accounts, leaderboards, social feed</td><td>P5, derived rule 4</td></tr>
+<tr><td>Prescribed "ideal" racing lines</td><td>P5 (safety)</td></tr>
+<tr><td>Live on-screen delta graph, map or traces while riding</td><td>P5 (safety), derived rule 3</td></tr>
+<tr><td>Any live UI that requires touching the phone mid-session</td><td>P5 (safety)</td></tr>
+<tr><td><strong>Any live UI at all</strong>, lap board and TTS included</td><td>derived rule 3, <a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a></td></tr>
+<tr><td><strong>Mounting the phone on the motorcycle</strong></td><td>not allowed at most Indian trackdays</td></tr>
+<tr><td><strong>Lean angle, bike roll rate, trail braking, wheelie detection</strong></td><td>needs motorcycle attitude; the phone is on the rider (<a href="13-metrics-feasibility.html">13</a>)</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="scope-changes">Scope changes</h2>
+<p>Changing a principle is allowed, but it is an explicit decision with a written record. Add an ADR under <code>docs/decisions/</code> and update this file in the same commit.</p>
+</main>
+</body>
+</html>

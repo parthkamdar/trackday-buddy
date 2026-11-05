@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Before Aruani — ten minutes, at home</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="before-aruani--ten-minutes-at-home">Before Aruani — ten minutes, at home</h1>
+<p>Row 0 is the one that cannot be done later. Everything else can be done in the car park; the imagery cannot, because downloading it needs signal and Aruani has none.</p>
+<h2 id="install">Install</h2>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./gradlew :app:assembleDebug :app:lintDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+<h2 id="0--already-done">0 — Already done</h2>
+<p><strong>Actions → Download track maps</strong> ran on 2026-10-30 at 23:49 and reported <code>✓ 1 on this phone: Aruani</code>. The image is on the phone and a session there draws it offline, footer reading <em>(cached on this phone)</em>. Nothing to do unless you reinstall over it.</p>
+<p><strong>The day's instructions are in the app now</strong>: Actions → <strong>Trackday checklist</strong>. This document is the reasoning behind it; that one is the list.</p>
+<h2 id="1--record-two-minutes-outdoors-moving">1 — Record two minutes outdoors, moving</h2>
+<p>Walk or ride. It does not matter where. Stop the recording and open <strong>Check last session</strong>.</p>
+<table>
+<thead>
+<tr><th></th><th>What to look for</th><th>Why it matters</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><strong>THIS SESSION RECORDED</strong> is green, with a duration and a fix count</td><td>if this is red, nothing below is worth reading</td></tr>
+<tr><td>2</td><td><strong>WHAT YOU RODE</strong> appears, with a distance and a top speed</td><td>this is the whole point of today's work</td></tr>
+<tr><td>3</td><td>distance is roughly right for what you did</td><td>the first real check of the Doppler integration outside a simulator</td></tr>
+<tr><td>4</td><td>top speed is plausible — not 3× what you did</td><td>a single bad fix becoming the headline is the failure mode</td></tr>
+<tr><td>5</td><td>no figure reads <code>—</code> that obviously should not</td><td>a dash means suppressed; the footnotes say why</td></tr>
+<tr><td>6</td><td>no cell contains a literal <code>%</code></td><td><code>.format</code> binding has bitten three times</td></tr>
+</tbody>
+</table>
+<h2 id="2--open-the-map">2 — Open the map</h2>
+<table>
+<thead>
+<tr><th></th><th>What to look for</th><th>Why it matters</th></tr>
+</thead>
+<tbody>
+<tr><td>7</td><td><strong>a satellite photograph appears behind your line</strong></td><td>never seen on a phone. Needs row 0 to have run, or signal</td></tr>
+<tr><td>8</td><td>your line sits <strong>on the road you were actually on</strong>, not beside it</td><td>the one failure that does not throw. See the note below — the projection itself is confirmed; what is not is how the phone scales the image into the view</td></tr>
+<tr><td>9</td><td>the footer credits Mapbox / OpenStreetMap / Maxar</td><td><code>attribution=false</code> is only lawful because this is drawn</td></tr>
+<tr><td>10</td><td>turn flight mode on, kill the app, reopen the map</td><td><strong>the paddock test.</strong> If the photo comes back offline, Aruani is covered. If it does not, row 0 did not work</td></tr>
+<tr><td>11</td><td>the line is still readable against the photo</td><td>it is dimmed for this reason; say if it is not enough</td></tr>
+</tbody>
+</table>
+<p><strong>If row 8 fails, tell me before you ride.</strong> A map that puts your line in the wrong place is worse than no map, because it looks authoritative.</p>
+<p>What has been checked, so you know what you are actually testing: the framing and the projection were rendered over the real Mapbox image on the desktop, with the same two functions the phone calls (<code>BackdropFrame.of</code>, <code>MercatorView.cover</code>), and the line follows the roads for the full 1.8 km. <strong>What that does not cover</strong> is the phone's own part: fitting the image into the view rectangle, and <code>unproject</code> turning a touch back into a ground position (unit-tested, never tapped). Those are rows 8 and 12.</p>
+<h2 id="3--place-a-startfinish">3 — Place a start/finish</h2>
+<p>Still outdoors, on a session where you went round something twice.</p>
+<table>
+<thead>
+<tr><th></th><th>What to look for</th><th>Why it matters</th></tr>
+</thead>
+<tbody>
+<tr><td>12</td><td>tapping over the satellite image puts the line <strong>where you tapped</strong></td><td>the projection's inverse — new today, tested only on the JVM</td></tr>
+<tr><td>13</td><td>the verdict under it says WORKS, or says why not</td><td>placing a line that does not time the ride is the failure it exists to catch</td></tr>
+<tr><td>14</td><td>after saving, the debrief's <strong>Lap data</strong> tab shows the table with Δ to best</td><td>new today</td></tr>
+<tr><td>15</td><td>tapping a lap opens that lap alone on a map, with its own figures</td><td>new today. Checked against a synthetic Aruani session, never against a real one</td></tr>
+</tbody>
+</table>
+<h2 id="at-the-track">At the track</h2>
+<p>The capture protocol from <a href="../decisions/0008-build-and-validation-are-separate-tracks.html">ADR 0008</a> still stands, and today changes nothing about it:</p>
+<ul>
+<li>two minutes stationary first, for the noise floor</li>
+<li>N clean laps</li>
+<li>one lap with the phone somewhere deliberately wrong</li>
+<li>one deliberately slow lap</li>
+<li><strong>RaceChrono running throughout</strong>, and export its session to CSV afterwards — <a href="../11-engineering.html">10 §10</a>'s comparison gate has no fixture yet because no RaceChrono <em>session</em> export exists</li>
+</ul>
+<p>One extra, because of today: <strong>note your bike's own trip meter at the start and end of each session.</strong> It is the only independent check on the distance figure that exists, it costs nothing, and it is what turns <code>DISTANCE_RIDDEN</code> from an observation into a validated metric.</p>
+<h2 id="what-today-did-not-fix">What today did not fix</h2>
+<ul>
+<li>Every corner metric is still suppressed. <code>MetricValidation.VALIDATED</code> is empty and tomorrow is what starts draining it (<a href="../decisions/0008-build-and-validation-are-separate-tracks.html">ADR 0008</a>).</li>
+<li>The lap table and the lap page have been checked on the Note 10 only against a <strong>synthetic</strong> 6-lap Aruani session. The times matched <code>tdb laps</code> exactly, but synthetic data never surprises anyone.</li>
+<li>The 34 rows in <a href="phase8-screens.html">phase8-screens.html</a> are still unwalked. They cover sunlight readability, tap targets and table wrapping — none of which any test here can answer.</li>
+<li><code>20261030-102245</code> recorded <strong>24 dropouts and 83 unusable fixes in 9½ minutes</strong>, with 12 m typical accuracy. The second commute that day managed 2 dropouts and 8 m. If tomorrow's sessions look like the first one, the breast pocket is blocking sky and that is worth knowing early — check the first session before the second one starts.</li>
+</ul>
+</main>
+</body>
+</html>

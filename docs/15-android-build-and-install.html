@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building the app and getting it onto the phone</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="building-the-app-and-getting-it-onto-the-phone">Building the app and getting it onto the phone</h1>
+<p>Written for someone who has not done Android development before. Every command here has been run on the Ubuntu machine against the Note 10.</p>
+<p><a href="dev-setup.html">dev-setup.html</a> covers installing the toolchain once. This covers the thing you do every time.</p>
+<hr>
+<h2 id="the-two-commands">The two commands</h2>
+<pre><code class="language-bash">./gradlew :app:assembleDebug</code></pre>
+<pre><code class="language-bash">adb install -r app/build/outputs/apk/debug/app-debug.apk</code></pre>
+<p>That is the whole loop. The rest of this file explains what those are doing and what to do when one of them complains.</p>
+<p>If <code>./gradlew</code> says <em>"JAVA_HOME is not set"</em>, your shell has not picked up the setting. Open a new terminal, or run <code>source ~/.bashrc</code>.</p>
+<hr>
+<h2 id="the-words-you-need">The words you need</h2>
+<p><strong>APK</strong> — the app, as one file. Like a <code>.exe</code> on Windows. Building produces one; <code>adb</code> copies it to the phone and the phone installs it.</p>
+<p><strong>adb</strong> — <em>Android Debug Bridge</em>. The command-line tool that talks to a phone over USB (or Wi-Fi). Installing apps, copying files off, reading crash logs — all adb.</p>
+<p><strong>Gradle</strong> — the build tool. <code>./gradlew</code> is a small script in this repo that downloads the right version of Gradle and runs it, so everyone builds identically. The <code>w</code> is for "wrapper". Always use <code>./gradlew</code>, never a Gradle you installed yourself.</p>
+<p><strong>debug vs release</strong> — a <em>debug</em> build is signed with a throwaway key, is not optimised, and can be installed over USB. A <em>release</em> build is what goes to the Play Store. This project only builds debug, and that is correct for now.</p>
+<p><strong><code>:app</code></strong> — the Android part of this repo. The other three parts (<code>:core</code>, <code>:format</code>, <code>:replay</code>) are plain Java and do not need a phone or an Android SDK at all.</p>
+<hr>
+<h2 id="one-time-phone-setup">One-time phone setup</h2>
+<p>You have done this already on the Note 10, but if you switch to the Pixel:</p>
+<ol>
+<li><strong>Settings → About phone → Software information</strong> → tap <strong>Build number</strong> seven times. It will say "You are now a developer".</li>
+<li><strong>Settings → Developer options → USB debugging</strong> → on.</li>
+<li>Plug the phone in. A dialog appears on the phone asking to allow USB debugging from this computer — tick <em>Always allow</em> and accept.</li>
+</ol>
+<p>Check it worked:</p>
+<pre><code class="language-bash">adb devices -l</code></pre>
+<p>You want a line ending in <code>device</code>. If it says <code>unauthorized</code>, the dialog on the phone has not been accepted. If nothing is listed, see <strong>When it goes wrong</strong> below.</p>
+<hr>
+<h2 id="building">Building</h2>
+<pre><code class="language-bash">./gradlew :app:assembleDebug</code></pre>
+<p>First run after a <code>git pull</code> takes a minute or two. After that it is seconds, because Gradle only rebuilds what changed.</p>
+<p><strong>On a machine that has never built this before</strong>, put a public Mapbox token in <code>.mapbox-token</code> at the repository root first. It is gitignored, so it does not travel with the repo. Without it everything still builds and runs — the map draws from geometry and says why — but there is no satellite backdrop and <em>Download track maps</em> reports "this build has no Mapbox token". The build prints a line at configuration time when the token is missing, so you will not find out at the circuit.</p>
+<p><strong>Where the APK lands:</strong></p>
+<pre><code>app/build/outputs/apk/debug/app-debug.apk</code></pre>
+<p>Everything under any <code>build/</code> directory is generated and gitignored — it is safe to delete at any time, and <code>./gradlew clean</code> does exactly that.</p>
+<p>To build <em>and</em> run the checks that catch real bugs:</p>
+<pre><code class="language-bash">./gradlew :app:assembleDebug :app:lintDebug</code></pre>
+<p>Lint is worth the extra seconds. It has already caught a crash that would only have appeared on the Note 10 and on no other phone — a method that does not exist below Android 13, called on a phone that stops at Android 12.</p>
+<hr>
+<h2 id="installing">Installing</h2>
+<pre><code class="language-bash">adb install -r app/build/outputs/apk/debug/app-debug.apk</code></pre>
+<p><code>-r</code> means <em>replace</em> — install over the existing copy and keep its data. Without it, installing over an existing app fails.</p>
+<p>You want <code>Success</code>. The app does not open by itself; find <strong>trackday-buddy</strong> in the app drawer, or:</p>
+<pre><code class="language-bash">adb shell monkey -p com.trackdaybuddy.app -c android.intent.category.LAUNCHER 1</code></pre>
+<h3 id="did-the-new-build-actually-install">Did the new build actually install?</h3>
+<p>This used to be unanswerable, which is why it is worth its own section. Every build carried the same version string, so the phone could not tell you whether it had yesterday's APK or today's.</p>
+<p>Now each build is stamped with the git commit it came from. <strong>The app shows it in small grey text under the title</strong>, and you can also ask the phone:</p>
+<pre><code class="language-bash">adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+<pre><code>versionName=0.1.0-phase0+4236cb2-dirty</code></pre>
+<p>Compare it with what you are building from:</p>
+<pre><code class="language-bash">git describe --always --dirty --abbrev=7</code></pre>
+<p>If they match, the phone has this source. <code>-dirty</code> means there were uncommitted changes when it was built, which is normal while developing.</p>
+<h3 id="uninstalling">Uninstalling</h3>
+<pre><code class="language-bash">adb uninstall com.trackdaybuddy.app</code></pre>
+<p>This deletes the app <strong>and every session recorded with it</strong>. Pull anything you want first.</p>
+<hr>
+<h2 id="getting-sessions-off-the-phone">Getting sessions off the phone</h2>
+<p>List what is there:</p>
+<pre><code class="language-bash">adb shell ls -la /sdcard/Android/data/com.trackdaybuddy.app/files/sessions</code></pre>
+<p>Pull one:</p>
+<pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/20261029-215558.tdblog tests/fixtures/sessions/</code></pre>
+<p>Pull everything at once:</p>
+<pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/</code></pre>
+<p>Then read it:</p>
+<pre><code class="language-bash">./tdb inspect tests/fixtures/sessions/20261029-215558.tdblog</code></pre>
+<p><strong>Zero-byte files are normal in the old sessions</strong> and are the wreckage of the <code>SecurityException</code> crash from 2026-10-28. A new session should never be zero bytes.</p>
+<p>Delete the old ones off the phone when storage gets tight:</p>
+<pre><code class="language-bash">adb shell rm /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/20261028-134747.tdblog</code></pre>
+<hr>
+<h2 id="watching-what-the-app-is-doing">Watching what the app is doing</h2>
+<p>When something fails on the phone and the screen does not say why, the phone's log will.</p>
+<pre><code class="language-bash">adb logcat -s CaptureService:V</code></pre>
+<p>That shows only this app's capture service. Leave it running in one terminal while you use the app in the other hand. <code>Ctrl-C</code> stops it.</p>
+<p>To catch a crash, including ones from Android itself rather than our code:</p>
+<pre><code class="language-bash">adb logcat -b crash -d</code></pre>
+<p><code>-d</code> means <em>dump what is there and exit</em>, rather than following. <strong>Two of the worst bugs this project has had were found this way and by nothing else</strong> — no test here would have caught either.</p>
+<p>To start from a clean slate:</p>
+<pre><code class="language-bash">adb logcat -c</code></pre>
+<hr>
+<h2 id="without-a-cable">Without a cable</h2>
+<p>Useful when the phone is in a riding suit and the laptop is in the pits. The Note 10 is on Android 12, which supports this.</p>
+<p>On the phone: <strong>Developer options → Wireless debugging → on → Pair device with pairing code</strong>. It shows an IP, a port and a six-digit code.</p>
+<pre><code class="language-bash">adb pair 192.168.1.50:37123</code></pre>
+<p>It asks for the code. Then connect — note this is the <strong>other</strong> port, the one on the Wireless debugging screen itself, not the pairing one:</p>
+<pre><code class="language-bash">adb connect 192.168.1.50:5555</code></pre>
+<p>From then on every command above works the same. Pairing is once per network; connecting is once per session.</p>
+<pre><code class="language-bash">adb disconnect</code></pre>
+<hr>
+<h2 id="the-whole-loop-as-one-block">The whole loop, as one block</h2>
+<p>After changing code:</p>
+<pre><code class="language-bash">./gradlew :app:assembleDebug :app:lintDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+<p>Builds, checks, installs, and prints which commit is now on the phone. If any step fails, the rest do not run.</p>
+<hr>
+<h2 id="when-it-goes-wrong">When it goes wrong</h2>
+<table>
+<thead>
+<tr><th>What you see</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td><code>JAVA_HOME is not set</code></td><td>New terminal, or <code>source ~/.bashrc</code>. <code>./tdb</code> never needs this; <code>./gradlew</code> does.</td></tr>
+<tr><td><code>adb: command not found</code></td><td><code>sudo apt install adb</code>, or use <code>~/Android/Sdk/platform-tools/adb</code>.</td></tr>
+<tr><td><code>adb devices</code> lists nothing</td><td>Bad cable — many charge-only cables carry no data. Try another, and another port.</td></tr>
+<tr><td><code>unauthorized</code></td><td>The <em>Allow USB debugging</em> dialog on the phone has not been accepted. Unplug, replug, look at the phone.</td></tr>
+<tr><td><code>offline</code></td><td><code>adb kill-server &amp;&amp; adb devices</code> to restart it.</td></tr>
+<tr><td><code>INSTALL_FAILED_UPDATE_INCOMPATIBLE</code></td><td>A build signed with a different key is installed. <code>adb uninstall com.trackdaybuddy.app</code> first — this deletes recorded sessions, so pull them.</td></tr>
+<tr><td><code>INSTALL_FAILED_INSUFFICIENT_STORAGE</code></td><td>Phone is full. Session logs are tens of megabytes; clear the old ones.</td></tr>
+<tr><td><code>:app</code> missing from the build entirely</td><td>No Android SDK found. Check <code>local.properties</code> has <code>sdk.dir=</code>. See <a href="dev-setup.html">dev-setup.html</a>.</td></tr>
+<tr><td>Build succeeds, phone behaves the same</td><td>You probably did not install. Check <code>versionName</code> against <code>git describe</code>.</td></tr>
+<tr><td>App installs but crashes on open</td><td><code>adb logcat -b crash -d</code>.</td></tr>
+<tr><td><code>Permission denied</code> on the sessions directory</td><td>You pulled from the wrong path. It is <code>/sdcard/Android/data/...</code>, not <code>/data/data/...</code> — the second needs root.</td></tr>
+</tbody>
+</table>
+<hr>
+<h2 id="what-you-never-need">What you never need</h2>
+<ul>
+<li><strong>Android Studio.</strong> It is a convenient way to install the SDK and nothing more. Every command here works without it.</li>
+<li><strong>The Play Store, a developer account, or signing keys.</strong> Those are for publishing. A debug APK installs over USB with none of them.</li>
+<li><strong>Root.</strong> Nothing here requires it.</li>
+<li><strong>To understand Gradle.</strong> <code>./gradlew :app:assembleDebug</code> is the only invocation you need for the app, plus <code>./gradlew check</code> for the desktop parts.</li>
+</ul>
+</main>
+</body>
+</html>

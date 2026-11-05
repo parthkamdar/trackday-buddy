@@ -65,7 +65,7 @@ android {
             // Revisit when the real UI lands (phase 9).
             "SetTextI18n",
             // allowBackup=false is deliberate: session data stays on the device
-            // (docs/00-principles.md derived rule 4). The replacement attribute only
+            // (docs/00-principles.html derived rule 4). The replacement attribute only
             // narrows what is backed up, which is not what we want.
             "DataExtractionRules",
         )
@@ -99,7 +99,7 @@ if (mapboxToken.isEmpty()) {
 dependencies {
     // Deliberately the only dependency. Phase 0's capture activity uses plain framework
     // views, so there is no androidx surface to keep in sync yet. The real UI arrives in
-    // phase 9 (docs/11-engineering.md §7) and brings Compose with it.
+    // phase 9 (docs/11-engineering.html §7) and brings Compose with it.
     implementation(project(":core"))
 
     // Plain JVM unit tests, no emulator and no Robolectric. What they cover is the

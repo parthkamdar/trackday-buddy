@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing on the road, not at the track</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="testing-on-the-road-not-at-the-track">Testing on the road, not at the track</h1>
+<p>Aruani is a half-day and happens once a week at best. A loop near home happens any night you feel like it. This says what a road loop can and cannot prove, so track time is spent only on the things that genuinely need a track.</p>
+<p>The short version: <strong>almost everything can be tested on a road loop, and the road is the harder case for GNSS.</strong> Buildings and trees cause multipath; a kart track is open sky. Something that times laps correctly on a street block at night will not get worse at Aruani.</p>
+<h2 id="what-a-road-loop-proves-and-what-it-does-not">What a road loop proves, and what it does not</h2>
+<table>
+<thead>
+<tr><th></th><th>road loop</th><th>needs the track</th></tr>
+</thead>
+<tbody>
+<tr><td>The new v2 channels actually arrive on the phone</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td><code>tdb inspect</code> says READY for carrier-phase work</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>Distance is measured correctly</td><td><strong>yes</strong> — against an odometer</td><td></td></tr>
+<tr><td>Crossings are detected and laps counted</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>Lap-to-lap consistency (sigma) is computed</td><td><strong>yes</strong>, but see below</td><td></td></tr>
+<tr><td>Micro-sectors produce something a rider can read</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>The map overlay lands on the right ground</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>The phone records properly in a breast pocket</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>Pre-flight, Check last session, Lap times on the phone</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td>Battery and heat over 20–30 minutes</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td></td><td></td><td></td></tr>
+<tr><td>Battery and heat over four hours in direct sun</td><td></td><td><strong>track</strong></td></tr>
+<tr><td>Behaviour above ~100 km/h</td><td></td><td><strong>track</strong></td></tr>
+<tr><td>That <code>aruani-grid.tdbtrack</code> is right</td><td></td><td><strong>track</strong></td></tr>
+<tr><td>Accuracy gates against RaceChrono</td><td></td><td><strong>track</strong></td></tr>
+</tbody>
+</table>
+<p>Two caveats on the ones marked yes:</p>
+<ul>
+<li><strong>Sigma means less on a road.</strong> Lap-time spread at a track measures the rider. On a road it measures traffic lights and oncoming cars. Use it to check the number is produced and is plausible, not to judge consistency.</li>
+<li><strong>Speed range is wrong.</strong> A road loop is 30–50 km/h; Aruani is 40–80. Close enough that nothing about the sampling changes, far enough that lap times do not transfer.</li>
+</ul>
+<h2 id="picking-a-loop">Picking a loop</h2>
+<p>Four rules, and the first is the one that matters:</p>
+<ol>
+<li><strong>At least 500 m round, ideally 800 m to 1.5 km.</strong> At 1 Hz and 40 km/h the phone gives one fix every 11 metres. A 150 m roundabout is thirteen fixes a lap — not enough for lap detection to mean anything, and the timing gate would span a tenth of the loop. Aruani is 812 m; a loop near that size tests the real thing.</li>
+<li><strong>Closed, and ridden the same way round every time.</strong> The gate is one-way on purpose.</li>
+<li><strong>Five laps or more.</strong> Micro-sectors need at least two; five gives a spread worth looking at.</li>
+<li><strong>Pick the start/finish somewhere straight and slow-ish.</strong> A gate placed on the fastest part of the loop has to be wider to catch a noisy position, and a gate placed in a corner may face the wrong way. <code>tdb make-track</code> warns about both.</li>
+</ol>
+<p>A quiet block of streets, an empty industrial estate at night, or a large car park all work.</p>
+<h2 id="the-test-step-by-step">The test, step by step</h2>
+<h3 id="1-record">1. Record</h3>
+<p>Phone in the inside breast pocket, same as a trackday. On the app: <strong>Pre-flight</strong>, then start the capture, ride the loop five or more times, stop.</p>
+<p>While you are out there, <strong>note your odometer before and after</strong> — that is what checks the distance measurement, and it takes no extra time.</p>
+<h3 id="2-pull-the-file">2. Pull the file</h3>
+<pre><code class="language-bash">adb shell ls /sdcard/Android/data/com.trackdaybuddy.app/files/sessions</code></pre>
+<pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/&lt;name&gt;.tdblog tests/fixtures/sessions/</code></pre>
+<h3 id="3-check-the-recording-itself-before-anything-else">3. Check the recording itself, before anything else</h3>
+<pre><code class="language-bash">./tdb inspect tests/fixtures/sessions/&lt;name&gt;.tdblog</code></pre>
+<p>Looking for: <strong>clean</strong>, no losses, GNSS at 1.00 Hz, IMU at 500 Hz, and in the <strong>RAW GNSS PROCESSING</strong> block the word <strong>READY</strong>. Every session recorded before 2026-10-29 says NOT READY — if this one does too, the v2 channels are not arriving and nothing else matters until that is fixed.</p>
+<h3 id="4-make-a-track-out-of-the-loop">4. Make a track out of the loop</h3>
+<p>Open the loop in Google Maps, right-click the spot you want the start/finish, copy the coordinates. Then:</p>
+<pre><code class="language-bash">./tdb make-track tests/fixtures/sessions/&lt;name&gt;.tdblog tracks/home-loop.tdbtrack --at 12.9716,77.5946 --name "Home loop"</code></pre>
+<p>It places the line there, works out which way it faces from the path you actually rode, sizes the gate from the accuracy your receiver reported, and then <strong>times the ride it just came from</strong> so you find out immediately whether the line works. If it does not, it tells you what went wrong and what to run instead.</p>
+<p>If you would rather not hunt for coordinates, <code>--at-seconds 90</code> places the line wherever you were ninety seconds in.</p>
+<h3 id="5-read-the-laps">5. Read the laps</h3>
+<pre><code class="language-bash">./tdb laps tests/fixtures/sessions/&lt;name&gt;.tdblog --track tracks/home-loop.tdbtrack</code></pre>
+<h3 id="6-look-at-it">6. Look at it</h3>
+<pre><code class="language-bash">./tdb map tests/fixtures/sessions/&lt;name&gt;.tdblog --track tracks/home-loop.tdbtrack --satellite --out loop.svg</code></pre>
+<p>The trajectory should sit on the streets you rode. Where it wanders off them you are seeing GNSS error directly, which is more useful than reading about it.</p>
+<h2 id="what-good-looks-like">What good looks like</h2>
+<table>
+<thead>
+<tr><th></th><th>expected</th></tr>
+</thead>
+<tbody>
+<tr><td><code>inspect</code></td><td>clean, 1.00 Hz GNSS, 500 Hz IMU, <strong>READY</strong></td></tr>
+<tr><td>laps found</td><td>one fewer than the number you rode</td></tr>
+<tr><td>lap distances</td><td>all within a few percent of each other</td></tr>
+<tr><td>total distance</td><td>within ~2% of your odometer</td></tr>
+<tr><td>sigma</td><td>produced; the value itself means little on a road</td></tr>
+<tr><td>map</td><td>trajectory on the right streets</td></tr>
+</tbody>
+</table>
+<h2 id="what-each-failure-means">What each failure means</h2>
+<p><strong><code>inspect</code> says NOT READY.</strong> <code>GnssStatus</code> or <code>GnssClock</code> are not arriving. This is the one that must be fixed before Aruani — a session recorded without them can never be used for carrier-phase work, and the data cannot be recovered afterwards.</p>
+<p><strong>No laps, zero crossings.</strong> The line is not where you think it is. Draw the map with <code>--track</code> and look at where the gate sits.</p>
+<p><strong>One lap came out roughly double.</strong> A crossing was missed. <code>make-track</code> sweeps gate widths and tells you one that works.</p>
+<p><strong>One lap came out roughly half.</strong> The gate is catching the loop somewhere else too — it is too wide, or the loop doubles back near it.</p>
+<p><strong>Distance is off by about a third.</strong> The distance measurement regressed to summing positions instead of integrating speed. There is a test for this (<code>DistanceMeasurementTest</code>); it should have failed first.</p>
+<p><strong>Lap times are implausible but consistent.</strong> The gate is in the wrong place but catching something regularly — a side road crossed every lap, for instance. The map settles it.</p>
+<h2 id="keeping-the-good-ones">Keeping the good ones</h2>
+<p>A road session that exposes something is a fixture worth committing, same as the two from 2026-10-28. They are the only thing that stops a bug coming back.</p>
+</main>
+</body>
+</html>

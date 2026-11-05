@@ -19,7 +19,7 @@ import kotlin.random.Random
  *
  * This exists to exercise the plumbing - writer, reader, summariser, CLI - before the
  * first real fixture exists, and afterwards to produce the deliberately-degraded cases
- * the accuracy gates need (docs/11-engineering.md §5): GNSS gaps, dropped samples, a
+ * the accuracy gates need (docs/11-engineering.html §5): GNSS gaps, dropped samples, a
  * truncated tail.
  *
  * It is **not** a vehicle model and nothing about its physics should be trusted. A

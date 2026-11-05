@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0013 — An observation is a channel the receiver reports, not anything computable from one pass</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0013--an-observation-is-a-channel-the-receiver-reports-not-anything-computable-from-one-pass">0013 — An observation is a channel the receiver reports, not anything computable from one pass</h1>
+<ul>
+<li><strong>Status:</strong> accepted</li>
+<li><strong>Date:</strong> 2026-11-02</li>
+<li><strong>Amends:</strong> <a href="0010-the-road-ride-is-the-instrument.html">0010</a></li>
+</ul>
+<h2 id="context">Context</h2>
+<p>ADR 0010 opened one hole in P4's wall. Coaching metrics stay <code>Suppressed</code> until a fixture validates them; <em>observations</em> ship, because they "restate the receiver's own channel, carry the receiver's own accuracy, and can be checked against an odometer".</p>
+<p>Seven ids went into <code>MetricValidation.OBSERVATIONS</code>. Six of them meet that test. <code>PEAK_LATERAL_ACCELERATION</code> does not, and I did not notice, because I wrote the test and the list in the same sitting and never ran one against the other.</p>
+<p>At Aruani on 2026-11-01 the app told a rider his hardest change of direction was <strong>2.65 g</strong>. A motorcycle tyre gives about 1.3 g. The figure is <code>|Δbearing| / Δt × speed</code>, computed from a bearing channel that was absent for 210 fixes of that session and logged as <code>0°</code> (see <a href="../17-first-trackday-rca.html">17 §F4, §F5</a>).</p>
+<p>The number was wrong because the input was broken. It <strong>reached the rider</strong> because of the category error.</p>
+<h2 id="decision">Decision</h2>
+<p>An observation is a value the receiver reports directly, restated in rider units and carrying the receiver's own stated accuracy. Nothing else.</p>
+<p><code>OBSERVATIONS</code> is therefore:</p>
+<ul>
+<li><code>DISTANCE_RIDDEN</code> — the Doppler speed channel integrated over time</li>
+<li><code>MOVING_TIME</code> — the same channel thresholded</li>
+<li><code>SESSION_TOP_SPEED</code>, <code>MEAN_MOVING_SPEED</code> — the same channel</li>
+<li><code>PEAK_ACCELERATION</code>, <code>PEAK_DECELERATION</code> — the first derivative of that one channel, along the direction of travel, where the receiver's speed accuracy still bounds the answer</li>
+</ul>
+<p><code>PEAK_LATERAL_ACCELERATION</code> leaves the list. It combines <strong>two</strong> channels, one of them (bearing) that the receiver frequently does not supply at all, and it is a derivative of a derivative. It is suppressed until a fixture validates it, like every other inference.</p>
+<p>Two guards, so this cannot be re-litigated by accident:</p>
+<ol>
+<li>A metric may only enter <code>OBSERVATIONS</code> if every input is a channel the log records directly and the receiver states an accuracy for.</li>
+<li>A physical ceiling on every acceleration the app prints. Nothing above about 1.5 g reaches a rider; above that the correct output is a suppression, because no motorcycle did it.</li>
+</ol>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>One fewer figure on the debrief, and it was the only one on that page that was physically impossible.</li>
+<li>The road-ride-as-instrument argument is unchanged. Distance, speed and time are what a rider can check against an odometer; lateral acceleration never was.</li>
+<li>Guard 1 is a sentence, not a test, until someone writes the test. Until then the existing <code>MetricValidationTest</code> guard — which fails if a known coaching metric enters the list — is the only enforcement, and it would not have caught this one.</li>
+</ul>
+<h2 id="what-this-does-not-fix">What this does not fix</h2>
+<p>The bearing channel is still logged as <code>0°</code> when absent. That is a capture defect (17 §F4, roadmap A2), and it must be fixed whether or not this metric ships.</p>
+</main>
+</body>
+</html>

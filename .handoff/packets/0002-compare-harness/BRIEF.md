@@ -6,7 +6,7 @@ Branch: `packet/0002-compare-harness`
 
 ## Goal
 
-Phase 10 of `docs/11-engineering.md` §7. One command that takes a session we recorded
+Phase 10 of `docs/11-engineering.html` §7. One command that takes a session we recorded
 and a lap export from another timing system, lines the two lap lists up, and reports
 where they disagree:
 
@@ -14,7 +14,7 @@ where they disagree:
 tdb compare <session.tdblog> --track <file.tdbtrack> --reference <export.csv>
 ```
 
-This is the *competitive baseline* accuracy gate in `docs/11-engineering.md` §5 — our
+This is the *competitive baseline* accuracy gate in `docs/11-engineering.html` §5 — our
 lap times against RaceChrono's on the same ride, consistent offset, σ < 50 ms — turned
 into something that runs in CI instead of being rebuilt in a spreadsheet after every
 trackday. Track time comes round about once a week, so an analysis that takes an

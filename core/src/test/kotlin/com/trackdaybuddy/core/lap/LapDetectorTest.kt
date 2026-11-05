@@ -117,7 +117,7 @@ class LapDetectorTest {
 
     @Test
     fun `lap times are consistent to well inside the accuracy target`() {
-        // The target in docs/10-product-spec.md is +-0.02 s lap to lap. On a session this
+        // The target in docs/10-product-spec.html is +-0.02 s lap to lap. On a session this
         // regular the detector's own contribution must be far below that, or there is no
         // budget left for the real-world error.
         val laps = LapDetector.detect(circle(laps = 8.0), startFinish()).laps

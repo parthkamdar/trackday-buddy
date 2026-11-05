@@ -20,7 +20,7 @@ import kotlin.math.atan2
  * A venue we have never ridden gets a usable outline before we get there — checked on
  * 2026-10-29, Aruani Grid is in OSM as an 812 m `highway=raceway` loop of 65 nodes. Free,
  * keyless, and ODbL, so the attribution travels inside the file
- * ([ADR 0005](../../../../../docs/decisions/0005-osm-geometry-over-google-maps.md)).
+ * ([ADR 0005](../../../../../../../docs/decisions/0005-osm-geometry-over-google-maps.html)).
  *
  * This runs on a desktop, once per track, and never from the app. The result is a few
  * hundred coordinates in a file; there is no runtime dependency on OSM and nothing to
@@ -237,7 +237,7 @@ internal object ImportOsm {
      * Turns a way into a centreline with distance, heading and curvature at each point.
      *
      * Curvature is what corner segmentation runs on, never speed
-     * (docs/10-product-spec.md §2.5.1), so it is computed here rather than left for
+     * (docs/10-product-spec.html §2.5.1), so it is computed here rather than left for
      * later — and it is signed, positive left, because a left-hander and a right-hander
      * of the same radius are not the same corner to a motorcyclist.
      */

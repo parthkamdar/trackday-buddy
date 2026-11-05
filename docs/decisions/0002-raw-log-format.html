@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0002 — A hand-rolled framed binary log, not protobuf</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0002--a-hand-rolled-framed-binary-log-not-protobuf">0002 — A hand-rolled framed binary log, not protobuf</h1>
+<p>Date: 2026-10-28 · Status: accepted Supersedes the "protobuf" note in <a href="../11-engineering.html">11-engineering.html</a> §3.</p>
+<h2 id="context">Context</h2>
+<p>The raw log is the one artefact that must outlive everything else: derived data is disposable and reproducible, raw data is not. It needs to</p>
+<ol>
+<li>take ~430 records/second for 25 minutes without the writer becoming the bottleneck,</li>
+<li>survive a crash or a dead battery with everything before the cut still readable,</li>
+<li>still be readable by a much later build, since fixtures recorded now must replay for years,</li>
+<li>and build identically on Ubuntu and macOS with no extra toolchain.</li>
+</ol>
+<p>Doc 11 initially said "protobuf" without examining it.</p>
+<h2 id="decision">Decision</h2>
+<p>A hand-rolled container, documented in <a href="../../format/src/main/kotlin/com/trackdaybuddy/format/LogFormat.kt"><code>LogFormat.kt</code></a>:</p>
+<pre><code>header : magic[8] | formatVersion u16 | flags u16 | reserved[20]
+frames : repeated { varint frameLen | recordType u8 | payload[frameLen-1] }</code></pre>
+<p>Fixed big-endian layouts per record type. Record type tags are permanent and never reused. Unknown types are skipped via the length prefix and surfaced as <code>LogRecord.Unknown</code>. A truncated final frame ends iteration cleanly and sets <code>truncated</code>.</p>
+<p>The session manifest and device profile are JSON (kotlinx.serialization) carried inside a single frame — they are written once, so their encoding cost is irrelevant and schema evolution matters more than bytes.</p>
+<h2 id="consequences">Consequences</h2>
+<p><strong>Easier:</strong> no <code>protoc</code>, no codegen, no native toolchain — one less thing to differ between the two machines. The hot path writes into a reused buffer and allocates nothing. Truncation and forward-compatibility behaviour is explicit and directly tested rather than inherited.</p>
+<p><strong>Harder:</strong> schema evolution is manual. Adding a field to an existing record type means a new record type or a format-version bump — the discipline is "tags are permanent, never renumber". There is no language-agnostic schema file, so a future Python reader would be written against the doc rather than generated.</p>
+<p><strong>Risk accepted:</strong> a hand-rolled format is a place to introduce subtle bugs. Mitigated by the round-trip, truncation, forward-compatibility and byte-count tests in <code>format/src/test</code>, which were written alongside it.</p>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Protobuf with <code>.proto</code> files.</strong> Best schema evolution, but needs <code>protoc</code> wired into Gradle on both machines, and the per-record overhead is real at 500 Hz.</li>
+<li><strong>kotlinx.serialization protobuf wire format.</strong> No <code>protoc</code>, and the obvious middle ground — but it reflects over data classes per record, which is the wrong cost on the hot path, and it still would not have given truncation tolerance for free.</li>
+<li><strong>MCAP.</strong> Genuinely good, self-describing, with existing tooling. Rejected for now as a dependency and a concept to carry for a single-producer single-consumer file. Worth revisiting if we ever want third-party tools reading our logs directly.</li>
+<li><strong>CSV.</strong> Trivially inspectable; far too slow and large at 500 Hz, and no truncation semantics. We export CSV at the edge instead (doc 04).</li>
+</ul>
+</main>
+</body>
+</html>

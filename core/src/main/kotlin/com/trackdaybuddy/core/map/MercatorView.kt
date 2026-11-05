@@ -17,7 +17,7 @@ import com.trackdaybuddy.core.geo.GeoPoint
  * Holding it as a type, rather than passing four numbers around, is what stops the
  * phone and `tdb map` from each deciding their own framing. They already share
  * [MapScene] for everything drawn in ENU; this is the same argument for everything
- * drawn over a tile (docs/10-product-spec.md §2.6).
+ * drawn over a tile (docs/10-product-spec.html §2.6).
  */
 public data class MercatorView(
     public val center: GeoPoint,
@@ -128,7 +128,7 @@ public data class MercatorView(
          * for, which on the phone looks exactly like a rendering bug. That is what
          * happened on 2026-11-01: the 215 m frame around the circuit fits zoom 19,
          * [cover] asked for zoom 19, and the backdrop came back soft
-         * (docs/17-first-trackday-rca.md §F7, item D1). At zoom 17 the same circuit is
+         * (docs/17-first-trackday-rca.html §F7, item D1). At zoom 17 the same circuit is
          * sharp.
          *
          * So this is a ceiling on *what we request*, not a judgement about what is

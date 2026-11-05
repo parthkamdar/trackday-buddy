@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What we measured</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="what-we-measured">What we measured</h1>
+<p>Reference, not status. Every number here came from a real probe, a real ride or a real file, and most of them are cited from source or from another document — so this is the place they live rather than <code>STATUS.html</code>, which is about where the work is right now.</p>
+<p><strong>Nothing in here is an assumption.</strong> Where something is assumed it says so.</p>
+<h2 id="what-the-ride-data-showed">What the ride data showed</h2>
+<p>Analysed with <code>tdb inspect</code>, <code>tdb fixes</code> and <code>tdb imu</code> over both sessions.</p>
+<h3 id="1-horizontal-accuracy-is-quantised-speed-accuracy-is-not">1. Horizontal accuracy is quantised, speed accuracy is not</h3>
+<p>Across 1,294 fixes, <code>horizontalAccuracyM</code> takes <strong>nine distinct values</strong> and no others:</p>
+<pre><code>3, 4, 6, 8, 12, 16, 24, 32, 48, 96 m      (a ladder of roughly 1.5x steps)</code></pre>
+<p><code>verticalAccuracyM</code> is mostly a flat 3.00. But <code>speedAccuracyMps</code> is continuous — 0.40, 0.42, 0.47, 0.65, 1.27 — and so is <code>bearingAccuracyDeg</code>.</p>
+<p>Both degrade under motion, and the moving numbers are the honest ones: speed accuracy median <strong>0.58 m/s</strong> while riding against 0.18 m/s stopped, heading <strong>10°</strong>, position bucket 8–24 m against 6–8 m. This was a night ride between buildings, close to the worst case for multipath; a kart track with open sky should be markedly better, but not until measured.</p>
+<p>So the Broadcom chipset reports position accuracy as a <strong>coarse quality bucket, not an error estimate</strong>. The median "8.00 m" in <code>tdb inspect</code> is a bucket label; true error is very probably much better. Two consequences, both load-bearing:</p>
+<ul>
+<li><strong>Never feed <code>horizontalAccuracyM</code> into the filter as a measurement variance.</strong> It cannot carry that meaning. It is usable as a three-or-four-level quality gate and nothing finer.</li>
+<li><strong>The Doppler channel is the one with a real covariance</strong>, which is what doc 03 §1 assumed on other grounds. This moves TDCP from "worth building" to "the main event".</li>
+</ul>
+<h3 id="2-the-accelerometer-scale-is-correct-to-002">2. The accelerometer scale is correct to ~0.02%</h3>
+<p>Mean |a| over settled 100 s blocks: <strong>9.765–9.797 m/s²</strong>. Local gravity at 12.98°N and 900 m is <strong>9.780 m/s²</strong>. That validates units, axis scaling and the whole write path at once, and it is the cheapest standing check we have — <code>tdb imu</code> emits a magnitude column for exactly this.</p>
+<h3 id="3-the-first-gyro-sample-of-a-session-is-garbage">3. The first gyro sample of a session is garbage</h3>
+<p>Sample 0 of the 22:20 session reads <strong>17.96 rad/s</strong> — 1,029 °/s, and <em>above the sensor's own ±17.45 rad/s range</em>. A registration transient, not a reading. Everything after it is sane. <strong>Any consumer of the IMU must discard leading samples.</strong> Less consequential than it was now that no attitude filter runs on this data, but it is a property of the capture and it will bite whatever reads it next.</p>
+<h3 id="4-vibration-sits-at-520-hz-with-almost-nothing-above-50-hz">4. Vibration sits at 5–20 Hz, with almost nothing above 50 Hz</h3>
+<p>Accelerometer spectra over two 15 s stretches at 30–55 km/h: energy 5–20 Hz is <strong>~60x</strong> that of 20–50 Hz, and 100–250 Hz is negligible. No clipping anywhere — peak 41.5 m/s² of 78.45 available, gyro peak 8.8 rad/s of 17.45.</p>
+<p>500 Hz is therefore comfortable, with real headroom. <strong>But both rides were body-carried</strong> — session 1 in a trouser pocket, session 2 in a thigh bag — so this is the spectrum of a mechanically isolated phone, not of one bolted to a motorcycle. It cannot stand in for the mounted case. See finding 6.</p>
+<h3 id="6-neither-ride-can-yield-a-lean-angle-and-we-can-measure-by-how-much">6. Neither ride can yield a lean angle, and we can measure by how much</h3>
+<p>Taking the 1-second mean of the accelerometer gives the gravity direction: vibration averages out, orientation remains. Restricted to <strong>seconds where GNSS says the bike was stopped</strong>, any change in that direction is the phone moving relative to the bike — cornering and braking are excluded by construction.</p>
+<table>
+<thead>
+<tr><th></th><th>stationary seconds</th><th>median change per second</th><th>p90</th><th>max</th></tr>
+</thead>
+<tbody>
+<tr><td>session 1, trouser pocket</td><td>30</td><td><strong>14.5°</strong></td><td>57.4°</td><td>67.2°</td></tr>
+<tr><td>session 2, thigh bag</td><td>929</td><td><strong>1.09°</strong></td><td>11.6°</td><td>54.0°</td></tr>
+</tbody>
+</table>
+<p>A rigidly mounted phone at rest should show a small fraction of a degree. The pocket was tumbling. The thigh bag is an order of magnitude better and still moves more in one second than the entire ±1.5° lean-angle budget in <a href="10-product-spec.html">10</a>.</p>
+<p><strong>Lean angle, the headline metric, requires a rigid mount. No filter recovers bike roll from a phone rotating independently of the bike</strong>, because the information is not in the data. What survives body carriage is everything GNSS-derived — lap and sector times, speed, line, braking points — which is all of Phase 1 and most of Phase 2. Both sessions are fully usable for that work.</p>
+<p>Worth noting as a fallback rather than a plan: lean can also be estimated kinematically from speed and path curvature alone, <code>atan(v²/gR)</code>, with no IMU attitude at all. It ignores rider hang-off, camber and suspension, so it is a coarser number with a wider uncertainty — but it degrades honestly and would let a bag-carried phone still say something. Worth a decision in Phase 4, not before.</p>
+<p><strong>The mount is now a required field</strong> on the capture screen, remembered between sessions. A session that does not say how the phone was held cannot be compared with any other, and these two only revealed it because the question was asked afterwards.</p>
+<h3 id="5-the-probe-under-reported-the-fix-rate-by-half--fixed">5. The probe under-reported the fix rate by half — fixed</h3>
+<p>The 21:55 profile says <code>measuredFixRateHz: 0.48</code>. Both capture sessions say <strong>1.00 Hz</strong>, from identical <code>requestLocationUpdates</code> calls. The probe was wrong, not the receiver.</p>
+<p>Cause: fixes and measurement epochs shared one observation window, and that window began at <em>whichever arrived first</em>. A receiver emits raw measurements as soon as it is tracking satellites, seconds before it has enough of them to solve a position — so the window opened on the first measurement epoch and then divided 15 fixes by a 29 s span that began ~14 s before the first fix existed. Exactly half, which is what made it look real. <code>timeToFirstFixSeconds: 7.85</code> was mislabelled for the same reason: it was time to first <em>measurement</em>.</p>
+<p>Each channel now gets its own first-to-last span, and TTFF is stamped from the first actual fix. This is the third probe bug of the same family — a measurement that is wrong in a plausible direction and has no test. Phase 1 should give the probe a replayable fixture so these stop being found by eye.</p>
+<h2 id="what-a-real-racechrono-session-at-aruani-showed">What a real RaceChrono session at Aruani showed</h2>
+<p>Seen 2026-10-29, from a previous Aruani session on Parth's own phone. <strong>RaceChrono's lap detection failed on it, and not subtly.</strong></p>
+<table>
+<thead>
+<tr><th></th><th></th></tr>
+</thead>
+<tbody>
+<tr><td>session distance, its own figure</td><td>9.224 km</td></tr>
+<tr><td>Aruani lap length (OSM)</td><td>812 m</td></tr>
+<tr><td><strong>laps actually ridden</strong></td><td><strong>~11.4</strong></td></tr>
+<tr><td><strong>laps RaceChrono reported</strong></td><td><strong>3</strong></td></tr>
+</tbody>
+</table>
+<p>Its own per-lap distances give it away: lap 1 is 3.686 km (4.5 laps counted as one), lap 2 is 5.445 km (6.7 laps counted as one). And the <strong>"Best lap" and "Optimal lap" of 0:32.07 are 5 metres of travel</strong> — 0.56 km/h, the bike standing still near the trap, triggering it repeatedly. Every headline number on that session summary is wrong.</p>
+<p>This is the clearest evidence yet for the project's premise, and it sharpens two things:</p>
+<ul>
+<li><strong>Lap detection is the whole game, and it is not a solved problem we are re-doing.</strong> A commercial app with years of use gets it wrong at a kart track. Phase 1's ±0.1 s gate against RaceChrono needs a session where RaceChrono itself worked, or the comparison is meaningless — worth checking its lap list looks sane before trusting it as a baseline.</li>
+<li><strong>It is almost certainly the trap, not the timing.</strong> A 50 m wide bidirectional trap with no bearing, sitting off the racing line, will catch a bike in the paddock and miss crossings at speed. Our refusal to infer a start/finish, the derived trap width in <a href="10-product-spec.html">10 §2.5.1</a>, and the one-way flag all exist for this failure — and here it is in the wild.</li>
+</ul>
+<h2 id="what-the-note-10-actually-is">What the Note 10 actually is</h2>
+<p>Measured 2026-10-28. The GNSS half came from a real outdoor probe run and is good; the IMU half had to be re-derived from a capture, because the probe under-reported it.</p>
+<p><strong>GNSS — better than assumed.</strong></p>
+<table>
+<thead>
+<tr><th></th><th></th></tr>
+</thead>
+<tbody>
+<tr><td>Raw measurements</td><td><strong>yes</strong>, full tracking accepted</td></tr>
+<tr><td>Rate</td><td><strong>1.0 Hz</strong> — no free high-rate mode</td></tr>
+<tr><td>Bands</td><td><strong>dual: L1 1575.42 MHz + L5 1176.45 MHz</strong></td></tr>
+<tr><td>Carrier phase (ADR)</td><td><strong>available</strong> — TDCP velocity is on the table</td></tr>
+<tr><td>Constellations</td><td>GPS, GLONASS, Galileo, BeiDou, QZSS</td></tr>
+<tr><td>Satellites / C/N0</td><td>47 seen, max 46.3 dB-Hz; <strong>17–36 used</strong> while riding</td></tr>
+<tr><td>Chipset</td><td>Broadcom BCM4775 (2016)</td></tr>
+<tr><td>Time to first fix</td><td><strong>7.8 s</strong> cold, with Wi-Fi A-GNSS — the hotspot plan works</td></tr>
+<tr><td>Reported h-accuracy</td><td><strong>quantised to a 1.5x ladder</strong>, not an error estimate</td></tr>
+<tr><td>Reported speed accuracy</td><td>continuous; <strong>0.58 m/s moving</strong>, 0.18 m/s stopped</td></tr>
+<tr><td>Reported heading accuracy</td><td>continuous; <strong>10° median while moving</strong>, p90 26°</td></tr>
+<tr><td>Thermal at idle</td><td>status 0, headroom 0.59 → 0.62</td></tr>
+</tbody>
+</table>
+<p><strong>IMU — 500 Hz, not the 200 Hz the probe first reported.</strong></p>
+<table>
+<thead>
+<tr><th></th><th></th></tr>
+</thead>
+<tbody>
+<tr><td>Accelerometer</td><td>500 Hz (2000 µs), FIFO 3000</td></tr>
+<tr><td>Gyroscope</td><td>500 Hz (2000 µs), <strong>FIFO 0 — no hardware buffer</strong></td></tr>
+<tr><td>Magnetometer</td><td>100 Hz</td></tr>
+<tr><td>Barometer</td><td>10 Hz (doc 02 had assumed ~25)</td></tr>
+<tr><td><code>SensorDirectChannel</code></td><td><strong>not supported on any sensor</strong></td></tr>
+</tbody>
+</table>
+<p>Timestamps are very regular: interquartile range ~0.1 µs at 500 Hz. But the tail is not flat — accel showed a worst interval of 4.7 ms against a 2.0 ms median. <code>tdb inspect</code> now reports worst-gap alongside jitter for exactly this reason.</p>
+<h3 id="what-this-means-for-the-accuracy-targets">What this means for the accuracy targets</h3>
+<ul>
+<li><strong>TDCP velocity is now the whole ballgame</strong>, not a nice-to-have. ADR is available, which doc 03 §2 treated as unlikely on a phone. With no IMU attitude, carrier-phase velocity plus a backward smoother is the only thing standing between one 1 Hz fix and the next, and every Group A and B target depends on it.</li>
+<li><strong>L5 matters at Aruani Grid</strong>, where fences and buildings are close.</li>
+<li><strong>The 500 Hz IMU is now largely surplus.</strong> It was the case for the ESKF; with the phone in a pocket it cannot be used for attitude or position. Keep logging it — it is cheap, it is raw, and braking-onset detection still uses it — but nothing load-bearing rests on it any more.</li>
+<li>The gyro's missing FIFO means a scheduling stall loses samples outright. The writer thread must never block, and this is a thing to watch in the phase-6 thermal work.</li>
+</ul>
+<h2 id="two-findings-that-change-how-laps-are-measured">Two findings that change how laps are measured</h2>
+<p>Both came out of simulating a session on Aruani's real OSM geometry on 2026-10-29, with the position noise the Note 10 actually reports.</p>
+<h3 id="distance-must-come-from-speed-never-from-summing-positions">Distance must come from speed, never from summing positions</h3>
+<p>Adding up the straight lines between fixes is the obvious method and is badly wrong once the positions are noisy — noise does not cancel when lengths are added, because a random walk is longer than the line through it. Measured on a simulated 809 m lap:</p>
+<table>
+<thead>
+<tr><th>position noise</th><th>summing the gaps</th><th>integrating speed</th></tr>
+</thead>
+<tbody>
+<tr><td>0 m (perfect)</td><td>−1.3%</td><td><strong>+0.1%</strong></td></tr>
+<tr><td>2 m</td><td>+0.5%</td><td><strong>+0.1%</strong></td></tr>
+<tr><td>5 m</td><td>+10.7%</td><td><strong>+0.1%</strong></td></tr>
+<tr><td><strong>8 m — what the Note 10 reports while moving</strong></td><td><strong>+30.8%</strong></td><td><strong>+0.1%</strong></td></tr>
+</tbody>
+</table>
+<p>This is <a href="03-accuracy-playbook.html">03 §1</a> — Doppler speed is the primary channel, not position — with a number attached for the first time.</p>
+<p><strong>It means a figure already reported here was wrong.</strong> The 21.7-minute road session was described as 2.56 km; it is <strong>1.92 km</strong>, and the pocket session is 1.82 km rather than 2.1 km. Both were overstated by about a third by exactly this effect. Corrected above, and pinned by a test that also checks the wrong method still fails, so the reason stays on record.</p>
+<h3 id="a-timing-gate-must-be-sized-for-the-receiver-not-just-the-track">A timing gate must be sized for the receiver, not just the track</h3>
+<p><a href="10-product-spec.html">10 §2.5.1</a> said trap width scales with track width. That is half the rule. A gate also has to be wide enough that a noisy position still lands inside it, and Aruani's imported 15 m trap is not. Eight laps simulated, laps correctly detected:</p>
+<table>
+<thead>
+<tr><th>gate width</th><th>5 m noise</th><th>8 m noise</th><th>12 m noise</th></tr>
+</thead>
+<tbody>
+<tr><td>20–25 m</td><td>7 of 7</td><td>6</td><td>4</td></tr>
+<tr><td>30–35 m</td><td>7 of 7</td><td>7 of 7</td><td>6</td></tr>
+<tr><td><strong>40–45 m</strong></td><td><strong>7 of 7</strong></td><td><strong>7 of 7</strong></td><td><strong>7 of 7</strong></td></tr>
+<tr><td>50–60 m</td><td>7 of 7</td><td>7 of 7</td><td>5</td></tr>
+</tbody>
+</table>
+<p>Too narrow and crossings are missed, merging two laps into one — at 15 m and 8 m noise, that produced a 1:41 "lap" of 1608 m, correctly flagged as too long but still wrong. Too wide and the gate starts catching the circuit somewhere else.</p>
+<p><strong><code>tracks/aruani-grid.tdbtrack</code> is now 42 m</strong>, the middle of the working window, with 20 m of clearance to the nearest other part of the track measured from the OSM centreline. <strong>The line has not moved</strong> — only its length — so lap times are unaffected; what changes is whether a crossing is seen at all.</p>
+<p>It also means RaceChrono's 50 m default, which this project called "nonsense on a 7 m kart track", is better reasoned than it looked: it is sized for the receiver. The criticism was right about the tarmac and wrong about the measurement.</p>
+<h2 id="phase-2s-capture-blocker--resolved-2026-10-29-by-log-format-v2">Phase 2's capture blocker — resolved 2026-10-29 by log format v2</h2>
+<p>Found 2026-10-29 while scoping Phase 2. <strong>We log carrier phase but not the two things needed to use it.</strong></p>
+<p>TDCP recovers velocity by differencing each satellite's carrier phase between epochs. The change in range to satellite <em>i</em> is <code>-e_i · Δr + cΔdt</code>, so solving for the motion <code>Δr</code> needs the <strong>line-of-sight unit vector <code>e_i</code></strong> to every satellite, and a consistent <strong>receiver clock</strong>. We log <code>accumulatedDeltaRangeM</code> and <code>adrState</code> — the hard-won part — and neither of the two things that turn them into a velocity:</p>
+<table>
+<thead>
+<tr><th>needed</th><th>Android source</th><th>logged?</th></tr>
+</thead>
+<tbody>
+<tr><td>satellite azimuth / elevation → LOS vectors</td><td><code>GnssStatus</code></td><td><strong>no</strong></td></tr>
+<tr><td>receiver clock (<code>timeNanos</code>, <code>fullBiasNanos</code>, <code>biasNanos</code>, drift)</td><td><code>GnssClock</code></td><td><strong>no</strong></td></tr>
+</tbody>
+</table>
+<p>Satellite geometry could alternatively come from broadcast ephemeris, which means decoding <code>GnssNavigationMessage</code> or downloading IGS products — both far more work than logging the azimuth and elevation the receiver already computes.</p>
+<p><strong>The consequence is about timing, not difficulty.</strong> A session recorded without these is permanently unusable for TDCP: the information is not in the file and cannot be recovered. So if the Aruani session is captured on the current build, it will time laps and draw maps and be useless for Phase 2 — and Aruani is a two-hour round trip.</p>
+<p><strong>Fixed.</strong> Format v2 adds <code>GNSS_STATUS</code> (per-satellite azimuth, elevation, C/N0, flags) and <code>GNSS_CLOCK</code> (time, biases, drift, leap second, and the hardware discontinuity count that says when phase continuity broke). Thermal headroom rode along. The reader branches on the file's own version, so the two committed v1 fixtures keep reading.</p>
+<p><code>tdb inspect</code> now prints a <strong>RAW GNSS PROCESSING</strong> block saying whether a session can support carrier-phase work, and says loudly when it cannot — a property of the recording, not of the code.</p>
+<p><strong>Capture the Aruani session on this build or later.</strong> A v1 recording is permanently limited to the chipset's own position solution.</p>
+<h2 id="field-notes">Field notes</h2>
+<ul>
+<li><strong>The Note 10 has no SIM — that is this device's property, not the product's.</strong> Most riders will use their daily phone with a SIM, and since the phone rides in a pocket rather than clamped to the bike, there is no reason to keep a sacrificial handset for it. <strong>Nothing may assume airplane mode</strong> (<a href="decisions/0006-satellite-backdrop-with-an-offline-data-layer.html">ADR 0006</a> — an earlier version of this note got generalised into a product constraint and drove a map decision the wrong way). No SIM does not affect accuracy — GNSS is receive-only and a fix is a fix. What a network buys is A-GNSS: cached ephemeris that cuts time to first fix from 30–60 s to a few seconds, measured at <strong>7.8 s</strong> here over Wi-Fi. On a phone with a SIM it is simply always quick. <strong>Corrected 2026-11-02:</strong> this note used to end "we read <code>GPS_PROVIDER</code> directly and never the fused or network provider, so no Wi-Fi or cell positioning enters the data either way." The first half stopped being true with <a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a>, which registers <code>FUSED_PROVIDER</code> alongside it. The second half was never measured: whether the platform's fused provider draws on Wi-Fi or cell positioning on the Note 10 is <strong>unknown</strong>, and if it does, its stream is not equivalent offline. So the B0 comparison ride is ridden with the network up — not because recording needs it, but so that connectivity is not a difference between the two streams being compared. <strong>Confirmed on 2026-10-28:</strong> with a hotspot connected, first fix came in <strong>7.8 s</strong>.</li>
+<li><strong>Night makes no difference.</strong> GNSS is radio, not optical. Ionospheric delay is slightly lower at night and the phone runs cooler. Sky view is what matters.</li>
+</ul>
+<h2 id="aruanis-startfinish-corroborated">Aruani's start/finish, corroborated</h2>
+<p>Everything else below is standing context. What follows is standing context: decisions that are settled but worth not relitigating, and one known limitation we chose to live with.</p>
+<p><code>tracks/aruani-grid.tdbtrack</code> is imported and has <strong>"New trap"</strong> assigned as the start/finish — 12.877388, 77.743318, 15 m wide, bearing 271°, one-way.</p>
+<p><strong>Corroborated against OpenStreetMap on 2026-10-29, so this is no longer an open question.</strong> Aruani Grid is in OSM as an 812 m closed <code>highway=raceway</code> loop. Measured against that centreline:</p>
+<table>
+<thead>
+<tr><th>trap</th><th>distance from centreline</th><th>bearing</th><th>width</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>"New trap"</strong> (assigned)</td><td><strong>2.8 m</strong> — on the track</td><td>271°</td><td>15 m, tuned</td></tr>
+<tr><td>"New trap (1)"</td><td><strong>24.7 m</strong> — off the track</td><td>none</td><td>50 m, RaceChrono's default</td></tr>
+</tbody>
+</table>
+<p>2.8 m on a ~7 m kart track puts it on the racing surface; 24.7 m puts the other one in the infield. Combined with the assigned trap being the only one carrying a bearing, a tuned width and a one-way flag, the assignment is right. Strictly this proves the trap is <em>on the track</em> rather than specifically at the start/finish — but the other candidate is an untouched default sitting off the circuit, so there is nothing left for it to be. The first Aruani session settles it visually anyway.</p>
+<p><strong>The thermal channel logs status only, not headroom</strong> — a step function that reads 0 right up until the phone is already throttling, where headroom is the continuous 0–1 ratio that shows it coming. <strong>Deliberately not fixed</strong>: a track session is 20–30 minutes and the phone comes out of the suit and charges between runs, the 21.7-minute fixture held status 0 throughout, and <code>tdb inspect</code> reports the histogram so throttling would show up in the data afterwards. Worth doing when the log format is opened for another reason; not worth opening it for this. See <strong>Next</strong>.</p>
+<h2 id="what-the-first-app-build-turned-up">What the first <code>:app</code> build turned up</h2>
+<p>Recorded because two of these will recur:</p>
+<ol>
+<li><strong>A crash on the primary capture device.</strong> <code>GnssMeasurementRequest.Builder .setIntervalMillis</code> is API 33; it was guarded at API 31. The Galaxy Note 10 ends at <strong>API 31</strong>, exactly in the gap, so both the probe and the capture service would have thrown <code>NoSuchMethodError</code> on the phone this project is built around. Now branched three ways: API 33 (full tracking + interval), API 31 (full tracking only), below that the deprecated registration. <strong>Android lint found this, not a test</strong> — which is why <code>abortOnError</code> is on and lint runs in CI.</li>
+<li><strong>FINE location without COARSE.</strong> Since Android 12 the permission dialog offers a precise/approximate toggle; requesting FINE alone can silently yield approximate location, which would produce quietly useless lap times. Both are now requested.</li>
+<li><strong>AGP 9 compiles Kotlin itself</strong> — the <code>org.jetbrains.kotlin.android</code> plugin is gone, and <code>:app</code> has no <code>kotlin { }</code> block.</li>
+<li><strong>Plugins must be declared once at the root</strong> with <code>apply false</code>, or a versioned request in a subproject fails against an unversioned classpath entry.</li>
+<li>Six dead <code>SDK_INT &gt;= 29</code> guards removed (minSdk is 29, so they could never be false).</li>
+<li><strong>Capture crashed the process on every attempt, and had never worked.</strong> Android 12 refuses sensor sampling above 200 Hz without <code>HIGH_SAMPLING_RATE_SENSORS</code>, and <code>SENSOR_DELAY_FASTEST</code> is 0 µs, which counts as "above 200 Hz". <code>registerSensor</code> threw <code>SecurityException</code> on the main thread inside <code>onStartCommand</code>, killing the process after the writer had already opened the log — eight session files, six of them zero bytes, two containing a manifest and a single thermal record. The permission is now declared, registration asks for the sensor's own <code>minDelay</code> instead of the magic 0, and registration failure is a logged capture error that aborts the session cleanly rather than an uncaught throw. Found by reading the phone's crash buffer, not by any test here.</li>
+<li><strong>The probe under-reported the IMU by 2.5x.</strong> Without that same permission, Android 12+ clamps the <code>minDelay</code> it reports to 5000 µs — so the probe measured a 500 Hz IMU as a 200 Hz one, silently and with no error, and the lean-angle target would have been revised down on the strength of it. The profile now records whether the permission was held.</li>
+<li><strong>The probe would have lied on a cold start.</strong> It measured for a fixed 30 s from launch, but a cold GNSS acquisition outdoors routinely takes 30–60 s — so it would have reported "no raw measurements, single band, no carrier phase" about a perfectly capable phone, and the accuracy targets would have been revised down against a phantom. Now two-phase: wait to acquire (up to 120 s), <em>then</em> measure for 30 s. Time to first fix is reported separately, and if acquisition never happens the rates come back null with a loud "NEVER ACQUIRED" rather than zero.</li>
+</ol>
+<hr>
+<h2 id="aruani-grid-2026-11-01--the-receiver-under-a-racing-rider">Aruani Grid, 2026-11-01 — the receiver under a racing rider</h2>
+<p>Three sessions, Note 10, phone in a <strong>trouser</strong> pocket. Full analysis in <a href="17-first-trackday-rca.html">17-first-trackday-rca.html</a>; the measurements themselves:</p>
+<p><strong>The receiver loses about 70 % of its satellites when track riding starts, and gets them back when the bike stops.</strong> Session 1, by two-minute block:</p>
+<table>
+<thead>
+<tr><th>minute</th><th>satellites</th><th>median h-accuracy</th><th>median speed accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>0–6, stationary</td><td>23–26</td><td>6 m</td><td>0.2–0.4 m/s</td></tr>
+<tr><td>6–16, riding</td><td>9–12</td><td>16–24 m</td><td>0.9–1.3 m/s</td></tr>
+<tr><td>16–17, stopped</td><td>22</td><td>6 m</td><td>0.05 m/s</td></tr>
+</tbody>
+</table>
+<p>The same shape in all three sessions. Across sessions 2 and 3 the median horizontal accuracy while riding was <strong>24 m</strong> and the p90 was <strong>48 m</strong>, against the 8 m this phone reports on a road. Fix loss against a 1 Hz expectation: 3 %, 13 %, <strong>24 %</strong>.</p>
+<p><strong>It is not the pocket on its own.</strong> The 34-minute ride to the circuit that morning, same phone, same pocket, recorded 1998 fixes in 2025 s at 8 m median accuracy with 8 dropouts. Upright road riding does not reproduce it.</p>
+<p><strong>Reported horizontal accuracy is a coarse ladder</strong>, confirmed again: only 2, 4, 6, 8, 12, 16, 24, 32 and 48 appear in 2648 track fixes, and 48 is the ceiling.</p>
+<p><strong>The Doppler distance channel is sound at 8 m accuracy.</strong> On the ride to the circuit, speed-integration and chord-summing agree to <strong>3 %</strong> over 22 km (22.19 vs 22.86 km), against a straight-line distance of 16.31 km — a road circuity of 1.36. The arithmetic is not the problem; the input is.</p>
+<p><strong>At the track, distance under-reads by 30–40 %.</strong> Ours 6.60 / 7.66 / 6.67 km against RaceChrono's own lap tables (9.222 / 12.444 / 10.714 km) and the bike's trip meter (8.9 / 12.3 / 10.6 km), which agree with each other to 1–4 %. Session 2 alone holds 13 RaceChrono-timed laps of an 812 m circuit — at least 10.6 km — where we recorded 7.64.</p>
+<p><strong>The speed channel loses about 40 % while riding.</strong> Over all fixes, binned by satellites used: 3.3 km/h at 20+ satellites (stationary), then 27.0, 34.0, 31.0 and 29.3 km/h at 14–19, 10–13, 7–9 and 4–6. RaceChrono's lap times put the real figure at about <strong>52 km/h</strong>. The speed implied by differencing our own reported positions — 31 to 40 km/h — is also far short, so the position stream is travelling a shorter path than the motorcycle did.</p>
+<blockquote>
+<p>An earlier revision of this file claimed the opposite, from a test that conditioned on fixes already moving faster than 3 m/s. That excluded exactly the fixes where the estimate had collapsed. Corrected 2026-11-02.</p>
+</blockquote>
+<p><strong>Dropouts are not where the distance goes.</strong> Across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges.</p>
+<p><strong>The receiver tracks far more than it uses.</strong> 43 satellites per epoch carry valid carrier phase while the position solution uses 8 — which is the reason to expect TDCP to beat the chipset's own velocity.</p>
+<p><strong>Two apps on one phone see the same receiver.</strong> Over the 121 s that RaceChrono's export overlaps our log, the median difference between the two apps' reported positions is 2.5 / 4.1 / 8.2 m. <strong>How RaceChrono then produced a correct distance from it is unmeasured</strong> — three candidates in 17 §4, and an hour's riding separates them.</p>
+</main>
+</body>
+</html>

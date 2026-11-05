@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
  * The corner × lap table for a session — phases 3 and 4 end to end.
  *
  * Every metric in it is suppressed, because none has been checked against a reference
- * at a track (docs/decisions/0008-build-and-validation-are-separate-tracks.md). What
+ * at a track (docs/decisions/0008-build-and-validation-are-separate-tracks.html). What
  * this prints is therefore the *raw measurements*, under a banner saying so. That is
  * the whole shape of the build-ahead-of-validation trade: the maths can be developed
  * against real sessions today, and nothing it produces can reach a rider until a
@@ -93,7 +93,7 @@ internal object Corners {
             } metrics have been checked against a reference at a track, so every one of",
         )
         appendLine("  them is suppressed. These are raw measurements, for development only.")
-        appendLine("  See docs/decisions/0008-build-and-validation-are-separate-tracks.md")
+        appendLine("  See docs/decisions/0008-build-and-validation-are-separate-tracks.html")
         appendLine()
 
         if (table.rows.isEmpty()) {

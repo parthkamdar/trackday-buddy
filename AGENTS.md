@@ -25,7 +25,7 @@ something obviously broken, even an improvement — fails the packet. Note it in
 `RESULT.md` instead.
 
 **3. Never modify these, ever:**
-- `docs/00-principles.md` and `docs/decisions/` — binding project decisions
+- `docs/00-principles.html` and `docs/decisions/` — binding project decisions
 - anything under a test source directory
 - `.handoff/` except your own packet's `RESULT.md`
 - CI configuration, `AGENTS.md`, `CLAUDE.md`

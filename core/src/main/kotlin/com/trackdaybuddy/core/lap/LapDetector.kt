@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  *  - **Distance, not time, debounces.** A rider stopped on the line covers no ground, so
  *    a distance rule rejects what a time rule would wave through. The threshold comes
  *    from the *circuit's own length*, so it holds on a 1 km kart track and a 5.5 km
- *    circuit without being told which it is (docs/10-product-spec.md §2.5.1).
+ *    circuit without being told which it is (docs/10-product-spec.html §2.5.1).
  *  - **Crossings are solved, not snapped.** At 1 Hz and 100 km/h, fixes are 28 m apart,
  *    so rounding to the nearest fix would cost up to half a second. The crossing time is
  *    interpolated inside the interval using the speed at both ends.
@@ -47,7 +47,7 @@ import kotlin.math.sqrt
  * On the Aruani data that loop had not actually cost a lap yet: every crossing the floor
  * rejected was 357 m or less, nowhere near a lap, and the counts after the change are
  * still 3, 4 and 1. What lost those laps is the gate test, which produced only 5, 7 and 3
- * candidate crossings for 28 ridden laps (docs/17-first-trackday-rca.md F2, and ADR 0015
+ * candidate crossings for 28 ridden laps (docs/17-first-trackday-rca.html F2, and ADR 0015
  * for the correction to F3). `AruaniLapDebounceTest` pins all of it.
  */
 public object LapDetector {
@@ -60,7 +60,7 @@ public object LapDetector {
      * a missed corner — should still appear and be flagged, because hiding it would be
      * the same failure in the other direction. And the distance we measure along the
      * ridden path can be well short of the ground truth when the receiver's solution
-     * collapses: on 2026-11-01 it was 30-40 % low (docs/17-first-trackday-rca.md §4), so
+     * collapses: on 2026-11-01 it was 30-40 % low (docs/17-first-trackday-rca.html §4), so
      * a real 809 m lap measured about 500 m. Half of the circuit leaves room for that
      * and still rejects a bike wobbling across the line.
      *
@@ -257,7 +257,7 @@ public object LapDetector {
      * with the riding.
      *
      * Integrating the speed removes it. Doppler speed is the channel this project trusts
-     * over position (docs/03-accuracy-playbook.md §1), and the distance it implies is
+     * over position (docs/03-accuracy-playbook.html §1), and the distance it implies is
      * the path, not the chord.
      *
      * Falls back to the chord when the two disagree badly, which is what a GNSS glitch

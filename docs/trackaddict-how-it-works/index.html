@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackAddict 4.8.2 — how it is built and how it works</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="trackaddict-how-it-works">TrackAddict 4.8.2 — how it is built and how it works</h1>
+<p class="lede">A static teardown of <code>TrackAddict.apk</code> (HP Tuners), done on 2026-11-06 with
+<a href="https://github.com/morluto/rea"><code>rea</code></a> and the Android SDK tools. The app was never run.
+Every claim below says how I know it. <a href="#not-verified">Section 16</a> lists what I could not read — most
+importantly the native algorithms (lap crossing, GPS filtering, calibration, braking).</p>
+
+<div class="status-card">
+<p><strong>Read this first.</strong> This is a competitor's product, analysed for understanding. The APK itself
+is not committed. An API key sits in its manifest; it is deliberately not reproduced here.</p>
+<p>Evidence tags used in the tables: <strong>bytecode</strong> (traced in a <code>dexdump</code> disassembly),
+<strong>native</strong> (read from x86_64 machine code with <code>objdump</code>), <strong>manifest</strong>,
+<strong>strings</strong> (found as text in the DEX or the native library), <strong>demo file</strong> (the sample
+session shipped inside the APK), <strong>inference</strong> (my reading — not seen directly).</p>
+</div>
+
+<h2 id="at-a-glance">1. The short version</h2>
+<ul>
+<li><strong>A thin Java shell over one big C++ library.</strong> The Java app is R8-minified UI plumbing. All the
+behaviour lives in <code>libnative-lib.so</code> (about 11&nbsp;MB per ABI), reached through <strong>205 JNI
+functions in 11 <code>core.*</code> classes</strong>. All four ABIs export the identical 205.</li>
+<li><strong>Phone inputs:</strong> GPS (<code>LocationManager</code>, asked for every 50&nbsp;ms), accelerometer
+(100&nbsp;Hz asked), magnetometer (20&nbsp;Hz, compass only), barometer (1&nbsp;Hz). <strong>No gyroscope</strong> is
+ever registered.</li>
+<li><strong>Everything is stamped with the wall clock</strong> (<code>CLOCK_REALTIME</code>). A phone GPS fix is
+stamped when the callback runs, not with the fix's own time.</li>
+<li><strong>It is built to be watched, not pocketed.</strong> The record screen sets keep-screen-on, the app has
+no recording service, and leaving it mid-session posts “Background recording not supported.”</li>
+<li><strong>A track is a handful of points with a radius</strong> (start, finish, splits, pit entry and exit), with
+an optional heading. A built-in track database ships inside the native library; it includes Buddh, Kari, and an
+<code>Irungattukottai</code> entry.</li>
+<li><strong>It is a logging and video platform more than a coach.</strong> It also does OBD (ELM327-style and HP
+Tuners MPVI2), external GNSS and cameras, video with a burned-in data overlay, CSV/GPX/KML/VBO export, LAN
+sharing between phones and a live web view.</li>
+</ul>
+
+<h2 id="what-it-is">2. What it is</h2>
+<table>
+<thead><tr><th>Item</th><th>Value</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Package</td><td><code>com.hptuners.trackaddict</code>, label “TrackAddict”</td><td>manifest, <code>aapt2</code></td></tr>
+<tr><td>Version</td><td>4.8.2, versionCode 2022072201 (July 2022)</td><td>manifest, <code>aapt2</code></td></tr>
+<tr><td>SDK levels</td><td>minSdk 16, targetSdk 30, compileSdk 30</td><td>manifest</td></tr>
+<tr><td>File</td><td>20,885,430 bytes<br>SHA-256 <code>f253993f57b042479ffa3050b294c5e471cd3676d3a768f377cc115175feb468</code></td><td><code>sha256sum</code>, <code>rea inspect-artifact</code></td></tr>
+<tr><td>Signed by</td><td>HP Tuners LLC (certificate subject). v1 and v2 schemes only; RSA 1024-bit key.</td><td><code>apksigner verify</code></td></tr>
+<tr><td>Entry points</td><td>Launcher <code>SplashActivity</code>; Application class <code>OurApp</code> (the real hub)</td><td>manifest</td></tr>
+<tr><td>Bundled demo data</td><td>A 21-minute session recorded by TrackAddict 4.1.2 on a Galaxy S5 in September 2018, with a Qstarz external GPS and an ELM327 adapter — so <em>not</em> what a phone-only log looks like</td><td>demo file</td></tr>
+</tbody>
+</table>
+
+<h2 id="how-i-looked">3. How I looked, and what did not work</h2>
+<p><code>rea</code> is installed as the npm package <code>rea-agents</code> 6.7.0 (npx cache; not on <code>PATH</code>).
+Its Android decompiler and resource decoder are “bring your own” and are not installed here, so part of the
+work fell back to the Android SDK tools and two small parsers I wrote (binary manifest, DEX).</p>
+<table>
+<thead><tr><th>Tool</th><th>Outcome</th><th>What it gave me</th></tr></thead>
+<tbody>
+<tr><td><code>rea inspect-artifact</code></td><td>worked</td><td>Full APK inventory: 801 files, hashes verified, no integrity contradictions</td></tr>
+<tr><td><code>rea extract-artifact</code></td><td>worked</td><td>Safe extraction of all 801 files; everything below reads from that copy</td></tr>
+<tr><td><code>rea inspect-with-objdump</code></td><td>worked</td><td>Section headers of the x86_64 library as an Evidence record; instruction reads then used plain <code>objdump</code></td></tr>
+<tr><td><code>rea inspect-android-package</code></td><td>refused — needs <code>REA_JADX_MCP_JAR</code> (jadx-headless-mcp 0.7.1), not installed</td><td>Replaced by <code>dexdump -d</code> and my DEX reader. <strong>No decompiled Java</strong>; I traced call sites in bytecode</td></tr>
+<tr><td><code>rea decode-android-resources</code></td><td>refused — needs apktool, not installed</td><td>Replaced by <code>aapt2 dump</code> and my manifest decoder (cross-checked against <code>aapt2 dump badging</code>)</td></tr>
+<tr><td><code>rea inspect-binary-layout</code></td><td>failed — needs pwntools Python</td><td>Replaced by <code>readelf</code> and <code>nm</code></td></tr>
+<tr><td><code>rea function</code> (Hopper) on the arm64 library</td><td>failed — timed out at 120&nbsp;s; the retry was refused because another Claude session already holds the single Linux Hopper instance</td><td><strong>Native logic not decompiled.</strong> I left that session's process alone</td></tr>
+<tr><td><code>objdump</code></td><td>cannot read AArch64</td><td>Used the x86_64 build of the same library. Same 205 exports in every ABI, so the constants carry over</td></tr>
+<tr><td>Android SDK 36.0.0 tools</td><td>worked</td><td><code>aapt2</code> (badging, resources), <code>dexdump</code>, <code>apksigner</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="inside-the-apk">4. Inside the APK</h2>
+<table>
+<thead><tr><th>Part</th><th>Uncompressed</th><th>What is in it</th></tr></thead>
+<tbody>
+<tr><td><code>classes.dex</code></td><td>2.97&nbsp;MB</td><td>One DEX (version 035): 3,478 classes. 617 are the app's own, 1,796 are Google Play services, 518 are AndroidX/support, 122 are Play Core. No Kotlin classes — the app is Java</td></tr>
+<tr><td><code>lib/*/libnative-lib.so</code></td><td>43.8&nbsp;MB (4 ABIs)</td><td>arm64-v8a 11.0&nbsp;MB, armeabi-v7a 10.0&nbsp;MB, x86 11.2&nbsp;MB, x86_64 11.6&nbsp;MB. Stripped, built with NDK r21b (clang 9.0.8). Needs only <code>liblog</code>, <code>libm</code>, <code>libdl</code>, <code>libc</code></td></tr>
+<tr><td><code>res/raw</code></td><td>8.0&nbsp;MB</td><td>Demo session as CSV (5.3&nbsp;MB) and as <code>.tad</code> (1.7&nbsp;MB); <code>obd.hptdb</code> and <code>vin.hptdb</code> (opaque databases); four short MP3 cues (<code>lap</code>, <code>lapbest</code>, <code>alert</code>, <code>dingding</code>); <code>version.txt</code></td></tr>
+<tr><td>images (<code>drawable*</code>, <code>mipmap*</code>)</td><td>6.7&nbsp;MB</td><td>Icons and artwork</td></tr>
+<tr><td><code>res/layout*</code></td><td>0.4&nbsp;MB</td><td>90 layouts; 37 belong to the app (one per Activity, 4 fragments, 5 list rows)</td></tr>
+<tr><td><code>resources.arsc</code></td><td>0.48&nbsp;MB</td><td>Only <strong>49 default-locale string resources</strong>, nearly all from libraries. The app's UI text is built in code and in the native library, not in resources</td></tr>
+</tbody>
+</table>
+<p><code>version.txt</code> lists 16 <code>.HPTdb</code> packages (Ctrl, Defs, Lic, OBD, Scanner, VIN, ten ResourcesLite…).
+Only <code>obd</code> and <code>vin</code> ship in the APK, and “ResourcesLite” appears nowhere in the DEX or native
+strings, so I would not assume the rest are downloaded — I could not tell where they would come from.</p>
+
+<h2 id="architecture">5. Architecture</h2>
+<figure style="margin:1.5rem 0;overflow-x:auto">
+<svg viewBox="0 0 680 470" role="img" aria-label="A thin Java shell calls a C++ engine, libnative-lib.so, through 205 JNI functions. Android callbacks land in the OurApp class, which pushes samples into the native DataHub; the activities pull rendered bitmaps from the native RRDV class; native code calls back into Java only for HTTP." style="display:block;width:100%;min-width:560px;height:auto" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="11" fill="currentColor">
+<defs>
+<marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="a1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a3b12"/></marker>
+</defs>
+
+<text x="10" y="14" font-size="10" fill="#4a4a4a" letter-spacing="0.6">ANDROID PLATFORM</text>
+<g fill="#f1efe9" stroke="#b4ada1">
+<rect x="10" y="22" width="124" height="60"/><rect x="144" y="22" width="124" height="60"/><rect x="278" y="22" width="124" height="60"/><rect x="412" y="22" width="124" height="60"/><rect x="546" y="22" width="124" height="60"/>
+</g>
+<g text-anchor="middle">
+<text x="72" y="42" font-weight="bold" font-size="12">LocationManager</text><text x="72" y="57">gps provider</text><text x="72" y="71">50 ms · 0 m</text>
+<text x="206" y="42" font-weight="bold" font-size="12">SensorManager</text><text x="206" y="57">accel · mag · baro</text><text x="206" y="71">3 listeners</text>
+<text x="340" y="42" font-weight="bold" font-size="12">Camera (v1 API)</text><text x="340" y="57">MediaRecorder</text><text x="340" y="71">MediaCodec · Muxer</text>
+<text x="474" y="42" font-weight="bold" font-size="12">Google Maps v2</text><text x="474" y="57">track map screen</text>
+<text x="608" y="42" font-weight="bold" font-size="12">Bluetooth · USB</text><text x="608" y="57">OBD adapters</text><text x="608" y="71">NMEA GPS</text>
+</g>
+
+<g stroke="currentColor" stroke-width="1" fill="none" marker-end="url(#a1)">
+<line x1="72" y1="82" x2="72" y2="134"/><line x1="206" y1="82" x2="206" y2="134"/><line x1="340" y1="82" x2="340" y2="134"/><line x1="474" y1="82" x2="474" y2="134"/><line x1="608" y1="82" x2="608" y2="134"/>
+</g>
+<g fill="#4a4a4a">
+<text x="78" y="112">fixes</text><text x="212" y="112">samples</text><text x="346" y="112">preview frames</text><text x="480" y="112">map tiles</text><text x="614" y="112">bytes</text>
+</g>
+
+<text x="10" y="128" font-size="10" fill="#4a4a4a" letter-spacing="0.6" opacity="0">.</text>
+<g fill="#f1efe9" stroke="#b4ada1">
+<rect x="10" y="136" width="262" height="72"/><rect x="282" y="136" width="254" height="72"/><rect x="546" y="136" width="124" height="72"/>
+</g>
+<text x="672" y="226" text-anchor="end" font-size="10" fill="#4a4a4a" letter-spacing="0.6">JAVA SHELL · classes.dex</text>
+<g>
+<text x="20" y="157" font-weight="bold" font-size="12">OurApp (Application class)</text>
+<text x="20" y="173">owns the location and sensor listeners</text>
+<text x="20" y="187">forwards every sample to native</text>
+<text x="20" y="201">starts and stops the session</text>
+<text x="292" y="157" font-weight="bold" font-size="12">31 Activities</text>
+<text x="292" y="173">Record · Sessions · Detail · Output</text>
+<text x="292" y="187">Track* · Obd* · Transfer · Settings</text>
+<text x="556" y="157" font-weight="bold" font-size="12">hpt.* helpers</text>
+<text x="556" y="173">HttpHelper</text><text x="556" y="187">BtHelper,</text><text x="556" y="201">RenderText</text>
+</g>
+
+<g stroke="#8a3b12" stroke-width="1.5" fill="none">
+<line x1="100" y1="208" x2="100" y2="284" marker-end="url(#a1r)"/>
+<line x1="300" y1="208" x2="300" y2="284" marker-end="url(#a1r)"/>
+<line x1="600" y1="286" x2="600" y2="210" marker-end="url(#a1r)"/>
+</g>
+<g fill="#8a3b12">
+<text x="106" y="236">gpsUpdate · accelUpdate</text><text x="106" y="250">barometerUpdate · obdUpdate</text>
+<text x="306" y="236">overlay and graph</text><text x="306" y="250">bitmaps (int[])</text>
+<text x="594" y="236" text-anchor="end">native calls back</text><text x="594" y="250" text-anchor="end">into Java for HTTP</text>
+</g>
+
+<rect x="10" y="270" width="660" height="184" fill="none" stroke="#8a3b12" stroke-width="1.5"/>
+<text x="20" y="266" font-size="10" fill="#8a3b12" letter-spacing="0.6">JNI BOUNDARY · 205 exported Java_core_* functions</text>
+<text x="660" y="466" text-anchor="end" font-size="10" fill="#4a4a4a" letter-spacing="0.6">NATIVE ENGINE · libnative-lib.so · C++, same exports in all 4 ABIs</text>
+<g fill="#f1efe9" stroke="#b4ada1">
+<rect x="25" y="286" width="150" height="72"/><rect x="185" y="286" width="150" height="72"/><rect x="345" y="286" width="150" height="72"/><rect x="505" y="286" width="150" height="72"/>
+<rect x="25" y="368" width="150" height="72"/><rect x="185" y="368" width="150" height="72"/><rect x="345" y="368" width="150" height="72"/><rect x="505" y="368" width="150" height="72"/>
+</g>
+<g>
+<text x="35" y="308" font-weight="bold" font-size="12">DataHub  (49)</text><text x="35" y="326">sessions, lap clock;</text><text x="35" y="340">gps/accel/baro/OBD in</text>
+<text x="195" y="308" font-weight="bold" font-size="12">RRDV  (50)</text><text x="195" y="326">lap stats, markers,</text><text x="195" y="340">overlay + graph raster</text>
+<text x="355" y="308" font-weight="bold" font-size="12">Tracks  (28)</text><text x="355" y="326">TrackRecord (saved),</text><text x="355" y="340">LocationTracks (built-in)</text>
+<text x="515" y="308" font-weight="bold" font-size="12">OBD + Mpvi2  (30)</text><text x="515" y="326">ELM327-style adapters,</text><text x="515" y="340">HP Tuners MPVI2</text>
+<text x="35" y="390" font-weight="bold" font-size="12">Core  (15)</text><text x="35" y="408">clock, TADL convert,</text><text x="35" y="422">GPS maths helpers</text>
+<text x="195" y="390" font-weight="bold" font-size="12">Race*  (21)</text><text x="195" y="408">RaceSender / Receiver:</text><text x="195" y="422">LAN scan + transfer</text>
+<text x="355" y="390" font-weight="bold" font-size="12">LiveTelemetry  (4)</text><text x="355" y="408">web live-view ids,</text><text x="355" y="422">login hash</text>
+<text x="515" y="390" font-weight="bold" font-size="12">ExtCamera  (8)</text><text x="515" y="408">GoPro, Garmin VIRB,</text><text x="515" y="422">SJCAM, Fly360</text>
+</g>
+</svg>
+<figcaption>The Java layer is a shell. Android callbacks land in <code>OurApp</code>, which pushes every sample into the
+native <code>DataHub</code> (red arrows cross the JNI boundary); activities pull finished bitmaps out of <code>RRDV</code>.
+The only traffic the other way is native code asking Java to make HTTP calls. Numbers in brackets are native
+methods per class; they add up to 205.</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>Class</th><th>Native methods</th><th>What it holds</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>core.DataHub</code></td><td>49</td><td>The session engine: <code>sessionStart/Stop</code>, <code>gpsUpdate</code>, <code>accelUpdate</code>, <code>accelCalibrate</code>, <code>barometerUpdate</code>, <code>obdUpdate</code>, <code>getLapInfo</code>, <code>replayStart</code> (play a log back through the engine), pit status, NMEA-byte proxy entry points</td><td>bytecode (names, signatures)</td></tr>
+<tr><td><code>core.RRDV</code></td><td>50</td><td>Data viewer and renderer: per-lap statistics, track markers, graph and overlay rasterising, <code>overlayCompositeIntoNV12</code>. “RR” is RaceRender, HP Tuners' sibling video-overlay product</td><td>bytecode; “RR” reading is inference</td></tr>
+<tr><td><code>core.TrackRecord</code> + <code>LocationTracks</code></td><td>23 + 5</td><td>Saved tracks (create, import, export, auto-add, best-lap reset) and lookup in the built-in database near a position</td><td>bytecode</td></tr>
+<tr><td><code>core.OBD</code> + <code>Mpvi2</code></td><td>21 + 9</td><td>Channel lists, live values, fault codes (read and clear), VIN, protocol; MPVI2 open/close/resync</td><td>bytecode</td></tr>
+<tr><td><code>core.Core</code></td><td>15</td><td><code>timeGetSeconds</code>, <code>tadlConvert</code>, <code>gpsCalcDist2D</code>, <code>getSessionInfo</code>, device model</td><td>bytecode</td></tr>
+<tr><td><code>core.RaceSender</code> / <code>RaceReceiver</code></td><td>13 + 8</td><td>Find other phones on the LAN (“Starting UDP scan…”) and send or receive a session</td><td>bytecode, strings</td></tr>
+<tr><td><code>core.LiveTelemetry</code></td><td>4</td><td><code>getNewID</code>, <code>deleteID</code>, <code>loginHash</code>, <code>testConnect</code></td><td>bytecode</td></tr>
+<tr><td><code>core.ExtCamera</code></td><td>8</td><td>Start/stop capture on GoPro, Garmin, SJCAM and Fly360 cameras</td><td>bytecode</td></tr>
+</tbody>
+</table>
+<p>The JNI entry points are thin. <code>Java_core_DataHub_gpsUpdate</code> is 514 bytes on x86_64: it unpacks the
+<code>Location</code> through JNI and calls an unexported C++ function. The logic is behind that call, in code
+I did not decompile (<a href="#not-verified">section 16</a>).</p>
+
+<h2 id="recording-path">6. The recording path: what goes in</h2>
+<figure style="margin:1.5rem 0;overflow-x:auto">
+<svg viewBox="0 0 700 410" role="img" aria-label="Six inputs and where they go. Phone GPS and an external GNSS pass a gate that drops the phone fix when an external fix is under five seconds old, then reach DataHub gpsUpdate stamped at arrival. Accelerometer goes to accelUpdate as g. Barometer goes to barometerUpdate in kilopascals. The magnetometer stops in an OurApp compass field and never reaches DataHub. OBD makes a round trip through Java before obdUpdate." style="display:block;width:100%;min-width:600px;height:auto" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="11" fill="currentColor">
+<defs>
+<marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="a2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a3b12"/></marker>
+</defs>
+
+<g fill="#f1efe9" stroke="#b4ada1">
+<rect x="10" y="28" width="140" height="44"/><rect x="10" y="88" width="140" height="44"/><rect x="10" y="153" width="140" height="44"/><rect x="10" y="218" width="140" height="44"/><rect x="10" y="283" width="140" height="44"/><rect x="10" y="348" width="140" height="44"/>
+<rect x="340" y="222" width="130" height="36"/><rect x="340" y="352" width="130" height="36"/>
+<rect x="545" y="12" width="145" height="388"/>
+</g>
+<rect x="340" y="56" width="130" height="48" fill="#f1efe9" stroke="#8a3b12" stroke-width="1.5"/>
+
+<g>
+<text x="20" y="47" font-weight="bold" font-size="12">Phone GPS</text><text x="20" y="62">LocationManager</text>
+<text x="20" y="107" font-weight="bold" font-size="12">External GNSS</text><text x="20" y="122">NMEA over BT / BLE</text>
+<text x="20" y="172" font-weight="bold" font-size="12">Accelerometer</text><text x="20" y="187">sensor type 1</text>
+<text x="20" y="237" font-weight="bold" font-size="12">Magnetometer</text><text x="20" y="252">sensor type 2</text>
+<text x="20" y="302" font-weight="bold" font-size="12">Barometer</text><text x="20" y="317">sensor type 6</text>
+<text x="20" y="367" font-weight="bold" font-size="12">OBD adapter</text><text x="20" y="382">BT · BLE · USB · Wi-Fi</text>
+</g>
+<g text-anchor="middle">
+<text x="405" y="72" font-weight="bold" fill="#8a3b12">gate</text>
+<text x="405" y="85" fill="#8a3b12">drop the phone fix if</text><text x="405" y="98" fill="#8a3b12">an external fix is &lt; 5 s old</text>
+<text x="405" y="237" font-weight="bold">OurApp compass field</text><text x="405" y="250">degrees, 0–360</text>
+<text x="405" y="367" font-weight="bold">OurApp.onObdUpdate</text><text x="405" y="380">Java round trip</text>
+<text x="617" y="38" font-weight="bold" font-size="13">DataHub</text><text x="617" y="53">(C++ via JNI)</text>
+<text x="617" y="212">also: sessionStart,</text><text x="617" y="226">lap clock, replay,</text><text x="617" y="240">log writer, RRDV feed</text><text x="617" y="254">(Figure 3)</text>
+</g>
+
+<g stroke="currentColor" stroke-width="1" fill="none">
+<polyline points="150,50 325,50 325,68 338,68" marker-end="url(#a2)"/>
+<polyline points="150,110 325,110 325,92 338,92" marker-end="url(#a2)"/>
+<line x1="150" y1="175" x2="543" y2="175" marker-end="url(#a2)"/>
+<line x1="150" y1="240" x2="338" y2="240" marker-end="url(#a2)"/>
+<line x1="150" y1="305" x2="543" y2="305" marker-end="url(#a2)"/>
+<line x1="150" y1="370" x2="338" y2="370" marker-end="url(#a2)"/>
+<line x1="470" y1="370" x2="543" y2="370" marker-end="url(#a2)"/>
+</g>
+<line x1="470" y1="80" x2="543" y2="80" stroke="#8a3b12" stroke-width="1.5" marker-end="url(#a2r)"/>
+
+<g fill="#4a4a4a">
+<text x="160" y="43">requestLocationUpdates: gps, 50 ms, 0 m</text>
+<text x="160" y="124">fixes flagged “external”</text>
+<text x="160" y="168">100 Hz asked · value = −raw ÷ 9.80665  (g)</text>
+<text x="160" y="190">six-way orientation check, skipped while recording</text>
+<text x="160" y="233">20 Hz asked</text><text x="160" y="255">azimuth from mag + last accel</text>
+<text x="160" y="298">1 Hz asked · hPa ÷ 10 = kPa</text>
+<text x="160" y="363">native class polls PIDs</text><text x="160" y="385">and calls back into Java</text>
+<text x="472" y="168">accelUpdate</text>
+<text x="452" y="298">barometerUpdate</text>
+<text x="472" y="363">obdUpdate</text>
+<text x="340" y="275" font-style="italic">not passed to DataHub</text>
+</g>
+<g fill="#8a3b12">
+<text x="478" y="74">gpsUpdate</text><text x="478" y="97">t = arrival</text>
+</g>
+</svg>
+<figcaption>Six inputs, four routes into <code>DataHub</code>. The red path is the one that decides which GPS the engine
+believes. The magnetometer never leaves <code>OurApp</code>. OBD goes native → Java → native.</figcaption>
+</figure>
+
+<h3 id="sensors">Sensors and rates</h3>
+<table>
+<thead><tr><th>Input</th><th>Requested</th><th>What happens</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Location</td><td><code>requestLocationUpdates(gps, 50&nbsp;ms, 0&nbsp;m)</code>; falls back to <code>network</code>, then <code>passive</code>, if <code>gps</code> is not listed</td><td>Each fix goes through the gate (below) to <code>DataHub.gpsUpdate(Location, t)</code>. The Java side also counts fixes over ≥3&nbsp;s windows to get a measured fix rate</td><td>bytecode</td></tr>
+<tr><td>Accelerometer</td><td>10,000&nbsp;µs period (100&nbsp;Hz)</td><td>Each axis negated and divided by 9.80665 → g, then <code>DataHub.accelUpdate(x,&nbsp;y,&nbsp;z)</code>. <code>accelCalibrate()</code> runs when the sensor is registered and on every <code>RecordActivity.onResume</code></td><td>bytecode</td></tr>
+<tr><td>Magnetometer</td><td>50,000&nbsp;µs (20&nbsp;Hz)</td><td><code>getRotationMatrix</code> with the last accelerometer sample, <code>getOrientation</code>, azimuth in degrees (0–360) stored in an <code>OurApp</code> field. <strong>Not</strong> passed to <code>DataHub</code> in that handler</td><td>bytecode</td></tr>
+<tr><td>Barometer</td><td>1,000,000&nbsp;µs (1&nbsp;Hz)</td><td>Value ÷ 10 (hPa → kPa) → <code>DataHub.barometerUpdate</code>. The CSV shows it as PSI and as “Pressure Altitude”</td><td>bytecode, demo file</td></tr>
+<tr><td>Gyroscope</td><td>—</td><td>Never registered. The whole DEX has exactly three <code>registerListener</code> call sites: accel, mag, baro. The manifest lists a gyroscope as optional and the accelerometer as required</td><td>bytecode, manifest</td></tr>
+<tr><td>OBD</td><td>adapter-driven</td><td>Native <code>core.OBD</code> polls, calls <code>OurApp.onObdUpdate(float[])</code>, which calls <code>DataHub.obdInit(labels, units…)</code> once and then <code>DataHub.obdUpdate(float[])</code></td><td>bytecode</td></tr>
+</tbody>
+</table>
+
+<h3 id="things-worth-knowing">Three things in this path worth knowing</h3>
+<ul>
+<li><strong>External GPS wins.</strong> The gate (<code>OurApp.D0</code>) records the time of the last external fix. A phone
+fix that arrives less than 5&nbsp;s after one is dropped. The UI text agrees: “When a device is not connected, your
+internal GPS will automatically be used.” I inferred that the boolean means “external” from this behaviour. <em>(bytecode, strings, inference)</em></li>
+<li><strong>A cached fix can enter as “now”.</strong> At start-up the app also feeds <code>getLastKnownLocation()</code> into
+<code>gpsUpdate</code> with <code>t = −1</code>, which the engine treats as “stamp it now”. What native does with such a
+fix (any accuracy check) I did not read. <em>(bytecode, native)</em></li>
+<li><strong>Orientation is sensed, not asked.</strong> With the phone not recording, the accelerometer handler sorts the
+reading into one of six “which face is down” classes (thresholds ±0.7071 on x and y, −0.866 and +0.8006 on z) and
+keeps the result. The check is skipped when the flag <code>OurApp.j</code> is set; <code>j</code> is also what the
+background handler tests as “recording”, which is my reason for reading it that way. <em>(bytecode, inference)</em></li>
+</ul>
+
+<h2 id="clock">7. The clock</h2>
+<table>
+<thead><tr><th>Fact</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>Core.timeGetSeconds()</code> is <code>clock_gettime(0)</code> = <code>CLOCK_REALTIME</code>, seconds + nanoseconds ÷ 10⁹. The app's one timebase is the wall clock.</td><td>native</td></tr>
+<tr><td>A phone fix is stamped when <code>onLocationChanged</code> runs: it calls the gate with <code>t = −1</code>, which becomes <code>timeGetSeconds()</code>.</td><td>bytecode</td></tr>
+<tr><td>The JNI wrapper for <code>gpsUpdate</code> reads exactly six getters: <code>getLatitude</code>, <code>getLongitude</code>, <code>getAltitude</code>, <code>getSpeed</code>, <code>getBearing</code>, <code>getAccuracy</code>. It never reads <code>getTime()</code> or the elapsed-realtime stamp.</td><td>native</td></tr>
+<tr><td><code>accelUpdate(x, y, z)</code> has no time parameter, and the handler never reads <code>SensorEvent.timestamp</code>. So native must stamp on receipt.</td><td>bytecode; “on receipt” is inference</td></tr>
+<tr><td>The Java-side seconds helper is <code>System.currentTimeMillis() ÷ 1000</code>.</td><td>bytecode</td></tr>
+<tr><td>The CSV carries <code>Time</code> (seconds from start), <code>UTC Time</code> (epoch seconds) and a per-row <code>GPS_Delay</code> (0.000–1.399&nbsp;s in the demo). What <code>GPS_Delay</code> measures I did not establish.</td><td>demo file</td></tr>
+</tbody>
+</table>
+
+<h2 id="screens">8. The 31 screens</h2>
+<table>
+<thead><tr><th>Group</th><th>Activities</th></tr></thead>
+<tbody>
+<tr><td>Capture (6)</td><td><code>SplashActivity</code> (launcher), <code>RecordActivity</code>, <code>RecordStopActivity</code>, <code>CameraActivity</code>, <code>ExtCameraActivity</code>, <code>DashSetupActivity</code> (+ fragments <code>DashLeft</code>, <code>IoStatus</code>, <code>PageControl</code>, <code>DragLength</code>)</td></tr>
+<tr><td>Review (5)</td><td><code>SessionsActivity</code> (also takes <code>VIEW</code>/<code>EDIT</code> intents for <code>.csv</code>), <code>DetailActivity</code> (115 methods, the biggest screen), <code>DetailSessionsActivity</code>, <code>PlayerActivity</code>, <code>OutputActivity</code> (export; 102 methods)</td></tr>
+<tr><td>Tracks (6)</td><td><code>TrackActivity</code>, <code>TrackNewActivity</code>, <code>TrackScanActivity</code>, <code>TrackEditActivity</code>, <code>TrackMapActivity</code> (Google Maps), <code>TrackSetActivity</code></td></tr>
+<tr><td>Devices (5)</td><td><code>DeviceSetupActivity</code>, <code>BtSelectActivity</code>, <code>ObdActivity</code>, <code>ObdDtcActivity</code> (fault codes), <code>ObdMonActivity</code></td></tr>
+<tr><td>Files and sharing (5)</td><td><code>FileActivity</code>, <code>FileMoveActivity</code>, <code>TransferActivity</code>, <code>ReceiveActivity</code>, <code>StreamingActivity</code></td></tr>
+<tr><td>Other (4)</td><td><code>SettingsActivity</code> (also handles <code>USB_DEVICE_ATTACHED</code>), <code>MoreOptionsActivity</code> (74 methods), <code>UpgradeActivity</code> (restores Play purchases), <code>AboutActivity</code></td></tr>
+</tbody>
+</table>
+<p>The record screen shows these states, as text found in <code>RecordActivity</code>: <q>WAITING FOR GPS…</q>,
+<q>WAITING FOR MOVEMENT…</q>, <q>WAITING…</q>, <q>STARTING…</q>, <q>TAP TO RECORD NOW</q>, <q>RECORDING</q>, and
+<q>COME TO A STOP…</q>. I read the strings, not the transitions between them. Tapping to record calls
+<code>DataHub.sessionStartTimingManual</code>; auto start/stop strings (<code>AutoStartAccel</code>, “Auto-stop
+triggered”) exist too. <em>(bytecode, strings)</em></p>
+
+<h2 id="foreground-only">9. It is foreground-only</h2>
+<ul>
+<li><code>RecordActivity.onCreate</code> calls <code>Window.addFlags(128)</code> — <code>FLAG_KEEP_SCREEN_ON</code>. <em>(bytecode)</em></li>
+<li>The app defines <strong>no <code>Service</code></strong>. The only two in the DEX belong to Play Core and are disabled in the
+manifest, even though the manifest requests <code>FOREGROUND_SERVICE</code>. <em>(manifest, bytecode)</em></li>
+<li>Leaving the app while recording posts a notification titled “Background Mode”: <q>Background recording not
+supported. Please return to app.</q> It is re-posted at most every 15&nbsp;s. When not recording, the same handler
+switches the inputs off. <em>(bytecode)</em></li>
+<li><code>RecordActivity.onPause</code> while recording (and not rotating) logs “App going to background while recording.
+Killing video, if applicable…” and calls <code>OurApp.f1()</code>, which I did not read. <em>(bytecode)</em></li>
+<li><strong>Not verified:</strong> whether the sensors and GPS actually keep running after that notification. The code I
+read does not unregister them in that branch, but I never ran the app.</li>
+</ul>
+
+<h2 id="tracks-and-laps">10. Tracks and laps</h2>
+<h3 id="track-model">The track model</h3>
+<p>A saved track (<code>TrackRecord.TrackData</code>) is, field by field:</p>
+<table>
+<thead><tr><th>Part</th><th>Fields</th></tr></thead>
+<tbody>
+<tr><td>Start, finish</td><td>latitude, longitude, <strong>heading</strong>, <strong>tolerance</strong> — each</td></tr>
+<tr><td>Split points</td><td>latitude, longitude, heading, tolerance, label — as arrays; <code>SectorMax</code> gives the count</td></tr>
+<tr><td>Pit lane</td><td>entry and exit: latitude, longitude, tolerance (no heading)</td></tr>
+<tr><td>Bookkeeping</td><td>name, flags (<code>Custom</code> or <code>None</code>), best lap time and when it was set</td></tr>
+<tr><td>Kinds</td><td><code>Type_Circuit</code>, <code>Type_Segment</code>, <code>Type_Trail</code>. Session modes seen in strings: circuit, segment (“Autocross, Rally, etc.”), drag race (with a <code>DragLength</code>)</td></tr>
+</tbody>
+</table>
+<p>So a timing gate is <strong>a point with a tolerance radius and an optional heading, not a line between two points</strong>.
+The demo CSV header agrees: <code># End Point: lat, lon @ -1.00 deg</code> and six <code># Split Point n</code> lines, all with
+heading −1.00, which I read as “no heading constraint”. <em>(bytecode, demo file, inference)</em> How a crossing is
+actually detected — interpolation, debounce, direction test — is in native code I did not read.</p>
+
+<h3 id="lap-info">What the engine reports per lap</h3>
+<p><code>DataHub.getLapInfo()</code> returns: best lap number and time, current lap number, start time and distance,
+previous lap number and time, split number and start time, previous split number, time and current-lap flag,
+<strong>predicted lap time</strong> and <strong>theoretical best lap time</strong>. Pit status is one of
+<code>NotAvailable</code>, <code>Ready</code>, <code>InPit</code>, <code>InPitOverspeed</code> — so there is a pit-lane speed
+alert. <em>(bytecode)</em></p>
+
+<h3 id="builtin-tracks">The built-in track database</h3>
+<ul>
+<li>It lives <strong>inside the native library</strong>, as data, not as a file. <code>LocationTracks(lat, lon, …)</code>
+returns nearby entries as <code>TrackInfo</code>: distance, tolerance, start/finish, sector points and names, pit
+points, and a type (<code>Circuit</code>, <code>CircuitF</code>, <code>Facility</code>, <code>Segment</code>). <em>(bytecode)</em></li>
+<li>A developer-only exporter inside the library writes an HTML map and counts how many circuits have start/finish and
+sectors defined, and how many segments have a finish line. <em>(strings)</em></li>
+<li><strong>India.</strong> Circuit entries I found: <code>Buddh Intl. Circuit</code>, <code>Kari Motor Speedway</code>, and
+<code>Irungattukottai</code>. That last one is the locality Madras Motor Race Track sits in; the entry is not labelled MMRT, so
+that match is my reading. City labels (“Nearby City”) include Bengaluru, Chennai, Coimbatore, Madurai, Hyderabad, Jaipur,
+New Delhi, Noida, Greater Noida, Gurgaon, Faridabad and Ghaziabad. <strong>Not found:</strong> Velocity International
+Circuit, Aruani Grid, CoASTT. That is a text search of the library's strings, not proof of absence. <em>(strings)</em></li>
+<li>Creating a track by riding is also supported: <code>TrackRecord.autoAdd / autoUpdate / autoCustom</code> and a
+<code>TrackScanActivity</code> exist. What they do beyond their names I did not read.</li>
+</ul>
+
+<h2 id="numbers">11. What it computes after the ride</h2>
+<p>These are the data structures the viewer (<code>RRDV</code>) fills. They tell you <em>what</em> is computed, not <em>how
+well</em>.</p>
+<table>
+<thead><tr><th>Group</th><th>Fields</th></tr></thead>
+<tbody>
+<tr><td>Per-lap statistics</td><td>speed min / max / avg / start / end; accelerometer min and max on X and Y; altitude start, end, min, max, ascent, descent; distance; <strong>GPS quality average and worst</strong>; gear changes; time per gear (1–4)</td></tr>
+<tr><td>Corner and straight time</td><td>time in corner accelerating / decelerating / neutral; time on straight accelerating / decelerating / neutral</td></tr>
+<tr><td>Per-sector statistics</td><td>sector time, distance, speed min / max / avg / start / end</td></tr>
+<tr><td>Track markers</td><td><code>CornerL</code>, <code>CornerR</code>, <code>Sector</code>, <code>SpeedBase</code> (a speed minimum), <code>SpeedPeak</code> — each with position, speed and lateral g</td></tr>
+<tr><td>Map line colouring</td><td>Simple, Speed, Braking, G-force, Gear, Elevation, Sector, Data</td></tr>
+<tr><td>Data types</td><td>Speed, Heading, GForceX/Y (accelerometer), <strong>GpsGForceX</strong> (g derived from GPS), Pitch, Roll, Gear, RPM, Throttle, Boost, Power, GpsAcc, TimeGapVsRefLap, and more</td></tr>
+<tr><td>Text reports</td><td>turn analysis, theoretical lap, sector times, speed statistics</td></tr>
+</tbody>
+</table>
+<ul>
+<li>The demo CSV has a <code>Brake (calculated)</code> column of 0 and 1 and a <code>Predicted Lap Time</code> column. How
+brake is derived I did not read. <em>(demo file)</em></li>
+<li><strong>Pitch and Roll exist as data types.</strong> With only accel, mag and baro subscribed, any phone-derived pitch or
+roll can only come from the accelerometer's gravity direction; the source was not established. <em>(bytecode, inference)</em></li>
+<li>I saw a per-row <code>Accuracy (m)</code> and per-lap GPS average and worst, but no per-metric uncertainty or
+suppression field. That is not an exhaustive search. <em>(bytecode, demo file)</em></li>
+</ul>
+
+<h2 id="video">12. Video, overlays and drawing</h2>
+<ul>
+<li><strong>Phone camera</strong> through the <strong>old <code>android.hardware.Camera</code> API</strong>, recorded with
+<code>MediaRecorder</code>; no Camera2 calls anywhere. <em>(bytecode)</em></li>
+<li><strong>Export</strong> (“Export Video &amp; Data”) uses <code>MediaCodec</code> and <code>MediaMuxer</code> in Java and
+<code>RRDV.overlayCompositeIntoNV12</code> in native code, which blends the overlay straight into NV12 video frames.
+<code>DataHub.sessionMarkVideoStart</code> ties the clip to the data. <em>(bytecode)</em></li>
+<li><strong>Drawing is done by the native library on the CPU</strong>, returning <code>int[]</code> bitmaps that Java puts in
+an <code>ImageView</code>. The library links only <code>liblog</code>, <code>libm</code>, <code>libdl</code> and
+<code>libc</code> — no GLES, no <code>libjnigraphics</code>. Text is drawn by Java (<code>hpt.RenderText</code>) on request.
+<em>(bytecode, native; “CPU” is inference from the link list)</em></li>
+<li><strong>Maps:</strong> Google Maps v2 for the track map screen; <code>RRDV</code> also has its own <code>mapCreate</code>.</li>
+<li><strong>Audio cues:</strong> four short MP3s (<code>lap</code>, <code>lapbest</code>, <code>alert</code>, <code>dingding</code>) and
+user-set alert trigger levels on data channels. <em>(resource names, strings)</em></li>
+</ul>
+
+<h2 id="devices">13. Hardware it talks to</h2>
+<table>
+<thead><tr><th>Kind</th><th>What</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>OBD</td><td>Device kinds <code>ElmBt</code> (classic), <code>ElmBle</code>, <code>ElmUsb</code>, <code>ElmWifi</code>, <code>GoPoint</code>, <code>MpviBle</code>. Channel lists, PIDs, fault codes, VIN. Databases <code>obd.hptdb</code> and <code>vin.hptdb</code> (magic <code>HPT\x02</code>, then high-entropy bytes — not decoded)</td><td>bytecode, strings</td></tr>
+<tr><td>HP Tuners MPVI2</td><td>Open, close, resync, read and clear DTCs; “Enhanced Scanning” needs a Pro feature set and vehicle licences</td><td>bytecode, strings</td></tr>
+<tr><td>External GNSS</td><td>Classic-Bluetooth NMEA GPS and “certain compatible BLE GPS units, such as Racebox BTLE”; Garmin GLO named; the demo used a Qstarz 818XT. Also a <code>com.racechrono.app</code> reference (purpose not read)</td><td>strings, demo file</td></tr>
+<tr><td>Cameras</td><td>Internal; external GoPro, Garmin VIRB, SJCAM, Fly360 (<code>ExtCamera</code>)</td><td>bytecode, strings</td></tr>
+<tr><td>NBP byte stream</td><td><code>DataHub.nbpStartTcp / nbpStartProxy / nbpProcessData</code> with Bluetooth and USB inputs. I did not expand the acronym; an <code>HptNMEA</code> string suggests NMEA</td><td>bytecode; reading is inference</td></tr>
+</tbody>
+</table>
+
+<h2 id="files-and-sharing">14. Files and sharing</h2>
+<figure style="margin:1.5rem 0;overflow-x:auto">
+<svg viewBox="0 0 680 300" role="img" aria-label="One session log in the TADL binary format fans out to four destinations: converted files in CSV, GPX, KML and VBO; a video with the overlay burned in; another phone over the LAN; and a live web view." style="display:block;width:100%;min-width:560px;height:auto" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="11" fill="currentColor">
+<defs>
+<marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+</defs>
+<g fill="#f1efe9" stroke="#b4ada1">
+<rect x="10" y="105" width="140" height="80"/>
+<rect x="400" y="22" width="270" height="46"/><rect x="400" y="92" width="270" height="46"/><rect x="400" y="162" width="270" height="46"/><rect x="400" y="232" width="270" height="46"/>
+</g>
+<g>
+<text x="20" y="130" font-weight="bold" font-size="12">Session log</text>
+<text x="20" y="147">.tad  (TADL, binary)</text>
+<text x="20" y="161">LZ4 code in the library</text>
+<text x="410" y="42" font-weight="bold" font-size="12">Files you can share</text><text x="410" y="57">CSV (fixed rate) · GPX · KML · VBO</text>
+<text x="410" y="112" font-weight="bold" font-size="12">Video with the overlay</text><text x="410" y="127">MediaCodec + MediaMuxer</text>
+<text x="410" y="182" font-weight="bold" font-size="12">Another phone</text><text x="410" y="197">running TrackAddict (RaceReceiver)</text>
+<text x="410" y="252" font-weight="bold" font-size="12">Live.RaceRender.com</text><text x="410" y="267">web live view</text>
+</g>
+<g stroke="currentColor" stroke-width="1" fill="none">
+<polyline points="150,145 165,145"/>
+<line x1="165" y1="45" x2="165" y2="255"/>
+<line x1="165" y1="45" x2="398" y2="45" marker-end="url(#a3)"/>
+<line x1="165" y1="115" x2="398" y2="115" marker-end="url(#a3)"/>
+<line x1="165" y1="185" x2="398" y2="185" marker-end="url(#a3)"/>
+<line x1="165" y1="255" x2="398" y2="255" marker-end="url(#a3)"/>
+</g>
+<g fill="#4a4a4a">
+<text x="175" y="38">Core.tadlConvert</text>
+<text x="175" y="108">OutputActivity: decode,</text><text x="175" y="130">overlayCompositeIntoNV12, encode</text>
+<text x="175" y="178">RaceSender: UDP scan,</text><text x="175" y="200">then TCP transfer</text>
+<text x="175" y="248">LiveTelemetry: id +</text><text x="175" y="270">login hash</text>
+</g>
+</svg>
+<figcaption>One session, four ways out. Import also exists: <code>SessionsActivity</code> accepts <code>.csv</code> files opened
+from other apps.</figcaption>
+</figure>
+
+<h3 id="formats">Formats</h3>
+<ul>
+<li><strong><code>.tad</code> (TADL).</strong> Starts with the ASCII magic <code>TADL</code>, then a version, a channel table (name, unit,
+scale…) and a producer string such as <code>TrackAddict 4.1.2; Android 6.0.1; samsung SAMSUNG-SM-G900A / Qualcomm …</code>.
+The reader detects reversed endianness and accepts a newer version “anyway”. <code>Core.tadlConvert</code> turns it into
+CSV (fixed rate), GPX, KML or VBO. I did not decode the sample payload; LZ4 is linked in. <em>(demo file, strings, bytecode)</em></li>
+<li><strong>CSV.</strong> Free-text <code>#</code> header lines (producer, vehicle, start/finish and split points, GPS and OBD
+device, settings), a quoted column header, then rows. The demo has 26 columns: <code>Time</code>, <code>UTC Time</code>,
+<code>Lap</code>, <code>Sector</code>, <code>Predicted Lap Time</code>, <code>Predicted vs Best Lap</code>, <code>GPS_Update</code>,
+<code>GPS_Delay</code>, <code>Latitude</code>, <code>Longitude</code>, <code>Altitude</code> (m, ft), <code>Speed</code>,
+<code>Heading</code>, <code>Accuracy (m)</code>, <code>Accel X/Y/Z</code>, <code>Brake (calculated)</code>, barometric pressure and
+pressure altitude, <code>OBD_Update</code>, then one column per OBD channel. <em>(demo file)</em></li>
+</ul>
+
+<h3 id="demo-profile">What the bundled demo looks like</h3>
+<p>I profiled <code>demo_csv.csv</code> as a picture of the logging model. It is the vendor's 2018 sample with an external
+10&nbsp;Hz GPS, so it says nothing about a phone's own GPS.</p>
+<table>
+<thead><tr><th>Measure</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Rows, duration</td><td>33,737 rows over 1,259&nbsp;s (21.0&nbsp;min); laps numbered 0 to 8</td></tr>
+<tr><td>Row rate</td><td>26.8 rows a second on average; one row is written whenever <em>any</em> source updates, and the other channels hold their last value. Lat/lon repeat on rows where <code>GPS_Update</code> is 0, which is how I know</td></tr>
+<tr><td><code>GPS_Update = 1</code></td><td>10,663 rows (8.5 a second on average)</td></tr>
+<tr><td><code>OBD_Update = 1</code></td><td>3,794 rows (3.0 a second on average)</td></tr>
+<tr><td>Reported accuracy</td><td>2.5&nbsp;m on 27,328 rows, 2.6&nbsp;m on 4,721 rows</td></tr>
+<tr><td>Lap times</td><td>Written into the file as <code># Lap n: mm:ss.mmm</code> comment lines, with <code># Session End</code> at the bottom</td></tr>
+</tbody>
+</table>
+<p><strong>A trap:</strong> there are 73 <code>#</code> comment lines <em>inside</em> the data. A plain CSV reader stops at the first one
+(row 5,780 of 33,737). I stopped there too, then checked the structure before reading anything into the numbers.</p>
+
+<h2 id="network">15. Network, permissions, build</h2>
+<table>
+<thead><tr><th>Topic</th><th>What I found</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Permissions</td><td>Fine and coarse location, camera, record audio, internet, network and Wi-Fi state, change Wi-Fi state and multicast, read and write external storage, Bluetooth and Bluetooth admin, <code>GET_TASKS</code>, <code>FOREGROUND_SERVICE</code></td><td>manifest</td></tr>
+<tr><td>Application flags</td><td><code>usesCleartextTraffic="true"</code>, <code>allowBackup="true"</code>, <code>largeHeap="true"</code>, non-resizable; an exported <code>FileProvider</code> with URI grants</td><td>manifest</td></tr>
+<tr><td>Hosts in the code</td><td><code>HPTuners.com</code>, <code>mpvi2.hptuners.com</code>, <code>RaceRender.com/VehicleSurvey/Submit.php</code>, <code>Live.RaceRender.com</code>; <code>maps.google.com</code> in the HTML track export. I did not verify that any of them is called</td><td>strings</td></tr>
+<tr><td>HTTP</td><td>Native code calls Java's <code>hpt.HttpHelper</code> for requests; native strings include “HttpHelper.getResponse() failed”</td><td>strings</td></tr>
+<tr><td>Accounts</td><td>No sign-in screen. <code>UpgradeActivity</code> restores Google Play purchases. The live view uses an id plus a login hash; Crypto++ (HMAC-SHA256) is linked in, which suggests the hash, but I did not confirm it</td><td>bytecode, strings; HMAC link is inference</td></tr>
+<tr><td>Third-party code</td><td>Google Play services (maps, base, basement, clearcut, flags, phenotype, tasks, vision), Play Core asset packs (services declared but disabled), AndroidX appcompat/fragment/lifecycle/media. In native: LZ4, Crypto++, a static C++ runtime</td><td>manifest, strings</td></tr>
+<tr><td>Shrinking</td><td>R8-style. Activities and the <code>core.*</code> JNI classes keep their names (JNI needs them); helpers are minified (<code>hpt.a</code> … <code>hpt.s</code>, a few one- and two-letter classes). 44 of the 617 app classes have one- or two-letter names</td><td>bytecode</td></tr>
+</tbody>
+</table>
+
+<h2 id="not-verified">16. What I could not verify</h2>
+<table>
+<thead><tr><th>Gap</th><th>Why</th><th>How to close it</th></tr></thead>
+<tbody>
+<tr><td>Lap-crossing logic, GPS filtering, accelerometer calibration, brake detection, predicted and theoretical lap, corner finding</td><td>All native, behind unexported C++ functions. Hopper was unavailable (held by another session); <code>objdump</code> cannot read ARM and I only read constants and wrappers</td><td>Free the Hopper instance, then <code>rea function</code> per exported symbol with <code>REA_HOPPER_STARTUP_TIMEOUT_MS</code> of at least 600000 and a <code>--snapshot</code>, so the 11&nbsp;MB analysis is paid for once</td></tr>
+<tr><td>Readable Java</td><td>jadx-headless-mcp 0.7.1 jar not installed</td><td>Supply the jar and set <code>REA_JADX_MCP_JAR</code>; then <code>rea inspect-android-package</code></td></tr>
+<tr><td>Run-time behaviour (background, sensor rates actually delivered, battery)</td><td>The app was never run. Every rate above is what it <em>asks</em> for</td><td>Install on the Note 10 and watch <code>dumpsys sensorservice</code> and <code>dumpsys location</code> during a session</td></tr>
+<tr><td><code>.tad</code> payload layout and <code>.hptdb</code> encoding</td><td>Not decoded</td><td>Walk the sample <code>.tad</code> against <code>Core.tadlConvert</code>'s CSV output</td></tr>
+<tr><td>Where the missing <code>.HPTdb</code> packages come from</td><td>Not referenced in any string I searched</td><td>Run the app and watch its storage and network</td></tr>
+<tr><td>Meaning of <code>GPS_Delay</code>, <code>NBP</code>, <code>OurApp.j</code>, <code>OurApp.f1</code></td><td>Names only; inferred or unread</td><td>Native decompilation, as above</td></tr>
+<tr><td>Newer versions</td><td>This is 4.8.2 only</td><td>Repeat on a current build</td></tr>
+</tbody>
+</table>
+
+<h2 id="against-trackday-buddy">17. Set against trackday-buddy</h2>
+<p>This is my reading, set beside what <code>CLAUDE.md</code> and <a href="../00-principles.html">the principles</a> say. It is a
+comparison, not a recommendation.</p>
+<table>
+<thead><tr><th>Topic</th><th>TrackAddict 4.8.2 (observed)</th><th>trackday-buddy (as documented)</th></tr></thead>
+<tbody>
+<tr><td>Where the phone is</td><td>Meant to be watched: keep-screen-on, live dash, “background recording not supported”</td><td>Breast pocket; no live UI at all</td></tr>
+<tr><td>Clock</td><td><code>CLOCK_REALTIME</code>; phone fixes stamped on arrival</td><td><code>SystemClock.elapsedRealtimeNanos()</code> is the only clock</td></tr>
+<tr><td>Inputs</td><td>GPS, accelerometer, magnetometer, barometer, plus OBD, external GNSS and cameras. No gyroscope</td><td>Phone hardware only</td></tr>
+<tr><td>Engine</td><td>C++ in one library; the same code on every ABI</td><td>Pure Kotlin/JVM <code>:core</code>, shared with the replay CLI</td></tr>
+<tr><td>Timing gate</td><td>A point with a tolerance and an optional heading</td><td>Track-scale parameters derived from the track, never hard-coded</td></tr>
+<tr><td>Tracks</td><td>Built-in database inside the library; three Indian circuits found (Buddh, Kari, an Irungattukottai entry); user tracks stored beside it</td><td>“Ride a lap, we learn it”; Aruani and Velocity first</td></tr>
+<tr><td>Honesty about numbers</td><td>Per-row accuracy and per-lap GPS average and worst are logged; no suppression or uncertainty field seen</td><td>Every number is <code>Value(x, uncertainty)</code> or <code>Suppressed(reason)</code></td></tr>
+<tr><td>Cloud, accounts</td><td>Live web view, a vehicle survey upload host, Play purchases</td><td>Out of scope</td></tr>
+</tbody>
+</table>
+
+<h2 id="reproduce">18. Reproducing this</h2>
+<p>These run as typed on this machine. The APK is at <code>/home/parth/Downloads/TrackAddict.apk</code>; it is not committed.</p>
+<p>Inventory and extraction with <code>rea</code>:</p>
+<pre><code>export PATH="$HOME/.nvm/versions/node/v24.15.0/bin:$PATH"
+~/.npm/_npx/9b9809298fe40d2c/node_modules/.bin/rea inspect-artifact /home/parth/Downloads/TrackAddict.apk
+~/.npm/_npx/9b9809298fe40d2c/node_modules/.bin/rea extract-artifact /home/parth/Downloads/TrackAddict.apk</code></pre>
+<p>Manifest summary and signature:</p>
+<pre><code>/home/parth/Android/Sdk/build-tools/36.0.0/aapt2 dump badging /home/parth/Downloads/TrackAddict.apk
+/home/parth/Android/Sdk/build-tools/36.0.0/apksigner verify --verbose --print-certs /home/parth/Downloads/TrackAddict.apk</code></pre>
+<p>Disassemble the DEX into a fresh directory, then find the sensor registrations:</p>
+<pre><code>D=$(mktemp -d) &amp;&amp; unzip -q -o /home/parth/Downloads/TrackAddict.apk classes.dex -d "$D" &amp;&amp; /home/parth/Android/Sdk/build-tools/36.0.0/dexdump -d "$D/classes.dex" &gt; "$D/classes.dasm" &amp;&amp; grep -n "SensorManager;.registerListener" "$D/classes.dasm"</code></pre>
+<p>List the exported JNI surface of the x86_64 library (and count it):</p>
+<pre><code>D=$(mktemp -d) &amp;&amp; unzip -q -o /home/parth/Downloads/TrackAddict.apk lib/x86_64/libnative-lib.so -d "$D" &amp;&amp; nm -D --defined-only "$D/lib/x86_64/libnative-lib.so" | grep -c ' Java_core_'</code></pre>
+</main>
+</body>
+</html>

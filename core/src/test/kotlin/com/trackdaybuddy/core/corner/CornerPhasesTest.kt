@@ -101,7 +101,7 @@ class CornerPhasesTest {
         // *lower* than that and always will: at 30 m/s a 1 Hz fix lands every 30 m,
         // so the detected brake point can only ever be at or before the real one, and
         // the zone it implies is longer than the zone that was ridden. This is the
-        // bias docs/10-product-spec.md §1 group C means by "a second-rate substitute,
+        // bias docs/10-product-spec.html §1 group C means by "a second-rate substitute,
         // honest about being one".
         for (decel in decelerations) {
             assertTrue(decel in 3.5..6.5, "deceleration of $decel m/s² is not braking")

@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
  * **The dots are the data; the line between them is drawn, not measured.** GNSS arrives
  * at 1 Hz, so at 100 km/h consecutive fixes are about 28 m apart. The map shows every
  * fix as a dot for exactly that reason: it is honest about the sampling rate instead of
- * implying a smooth path we did not observe (docs/13-metrics-feasibility.md).
+ * implying a smooth path we did not observe (docs/13-metrics-feasibility.html).
  *
  * With `--satellite` the geometry is projected through Web Mercator to line up with the
  * image. Without it, the same data is drawn in the session's ENU frame. Both paths are
@@ -112,7 +112,7 @@ internal object MapSvg {
         // One scene, three renderers: this, the satellite variant, and the phone's
         // MapView. The decisions — projection, track width, what counts as fast — are
         // made once in :core, because renderers that each decide for themselves are
-        // maps that will eventually disagree (docs/10-product-spec.md §2.6).
+        // maps that will eventually disagree (docs/10-product-spec.html §2.6).
         val scene = MapScene.of(
             fixes.map { MapFix(it.latDeg, it.lonDeg, it.speedMps.toDouble()) },
             track,
@@ -225,7 +225,7 @@ internal object MapSvg {
      * The track itself, drawn at its width rather than as a hairline.
      *
      * A centreline tells a rider nothing about whether they used the track; a surface
-     * with their line inside it does (docs/10-product-spec.md §2.6). The width is an
+     * with their line inside it does (docs/10-product-spec.html §2.6). The width is an
      * assumption, and [MapScene.notes] says so in the legend.
      */
     private fun StringBuilder.centerline(

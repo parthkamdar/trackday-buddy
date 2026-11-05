@@ -15,7 +15,7 @@ public class LogFormatException(message: String) : IOException(message)
 /**
  * Reads a raw session log.
  *
- * Two deliberate behaviours, both from docs/10-product-spec.md's crash-safety
+ * Two deliberate behaviours, both from docs/10-product-spec.html's crash-safety
  * requirement:
  *  - A truncated final frame ends iteration cleanly and sets [truncated]. Every complete
  *    record before it is still returned. You do not get that session back, so we salvage

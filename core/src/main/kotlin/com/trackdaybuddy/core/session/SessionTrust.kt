@@ -10,7 +10,7 @@ import java.util.Locale
  * of its fixes missing, and the app opened on a lap time of 5:06 for a circuit a rider
  * laps in a minute. Every number it needed to know better was already in the log —
  * accuracy, satellite count, fix loss — and none of them held it back
- * ([docs/17-first-trackday-rca.md][17] F6). This is the thing that holds it back.
+ * ([docs/17-first-trackday-rca.html][17] F6). This is the thing that holds it back.
  *
  * **It judges the receiver, not the ride.** Nothing here looks at laps, distance or
  * speed: those are the outputs that go wrong, and a verdict derived from them would be
@@ -29,7 +29,7 @@ import java.util.Locale
  * `SessionTrustFixtureTest` checks them against the three Aruani sessions and the two
  * road sessions, which are committed fixtures.
  *
- * [17]: ../../../../../../../docs/17-first-trackday-rca.md
+ * [17]: ../../../../../../../../docs/17-first-trackday-rca.html
  */
 public data class SessionTrust(
     public val verdict: Verdict,

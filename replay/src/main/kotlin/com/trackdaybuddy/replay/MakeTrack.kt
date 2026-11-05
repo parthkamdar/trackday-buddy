@@ -26,7 +26,7 @@ import kotlin.math.sqrt
  * get a timing line.
  *
  * **It does not guess where the line goes.** The rider says where, which is
- * docs/10-product-spec.md §2.5 unchanged — an inferred start/finish produces lap times
+ * docs/10-product-spec.html §2.5 unchanged — an inferred start/finish produces lap times
  * that look reasonable and are measured from the wrong place. What is derived is the
  * things a rider has no way to judge: which way the line faces, and how wide it has to be.
  */

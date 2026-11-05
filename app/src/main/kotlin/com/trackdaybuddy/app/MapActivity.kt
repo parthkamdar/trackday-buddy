@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
  *
  * The reason it is a v1 requirement rather than a nicety: every mistake this project
  * has made so far was invisible in a table of numbers and obvious in a picture
- * (docs/10-product-spec.md §2.6). A start/finish in the wrong place gives entirely
+ * (docs/10-product-spec.html §2.6). A start/finish in the wrong place gives entirely
  * plausible lap times measured from the wrong spot, and only a human looking at a map
  * can catch it.
  *

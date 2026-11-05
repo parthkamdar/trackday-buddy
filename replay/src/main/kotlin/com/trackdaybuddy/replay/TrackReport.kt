@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  * What a track file says the track is: how long, what shape, where the sectors go.
  *
  * Takes no session. Segmentation comes from the centreline and nothing else
- * (docs/11-engineering.md §7, phase 3), so this answers "is this track file any good"
+ * (docs/11-engineering.html §7, phase 3), so this answers "is this track file any good"
  * before a rider has been anywhere near it — which is the question after every
  * `import-osm` and every `make-track`.
  */

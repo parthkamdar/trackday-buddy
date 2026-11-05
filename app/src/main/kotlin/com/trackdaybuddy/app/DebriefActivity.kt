@@ -337,7 +337,7 @@ public class DebriefActivity : Activity() {
      * — it recorded 706 fixes — while the lap times underneath were fiction. So when
      * the receiver's own numbers say the session cannot be timed, that is the first
      * thing on the page, in red, with the measured reasons under it
-     * (docs/17-first-trackday-rca.md F6).
+     * (docs/17-first-trackday-rca.html F6).
      */
     private fun renderTrust(screen: DebriefScreen.Ready) {
         if (screen.trust.headline.isBlank()) return

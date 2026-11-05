@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0006 — A satellite backdrop, over a data layer that never needs it</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0006--a-satellite-backdrop-over-a-data-layer-that-never-needs-it">0006 — A satellite backdrop, over a data layer that never needs it</h1>
+<p>Date: 2026-10-29 · Status: accepted · Closes the backdrop question reopened in <a href="0005-osm-geometry-over-google-maps.html">0005</a></p>
+<h2 id="context">Context</h2>
+<p><a href="0005-osm-geometry-over-google-maps.html">0005</a> declined the Google Maps SDK. Its first argument was that the capture phone has no SIM and Aruani is 40 km away, so a tile-backed map would be blank where it was needed.</p>
+<p><strong>That was never a product constraint.</strong> It was one device's property — a spare Galaxy Note 10 kept for this — generalised into a rule about every rider's phone without anyone checking. Most riders carry a daily phone with a SIM. Parth may well use his Pixel 10. Nothing about a trackday requires airplane mode.</p>
+<p>And the pocket decision makes using a daily phone <em>more</em> reasonable, not less: the phone is in the rider's suit, not clamped to a vibrating motorcycle, so there is no good reason to keep a sacrificial handset for it (<a href="0004-no-live-ui-body-carried-phone.html">ADR 0004</a>).</p>
+<p>The constraint removed, what remains of 0005's case against a satellite backdrop is one argument: a developer billing account and an API key. That is real, and it is not enough on its own.</p>
+<h2 id="decision">Decision</h2>
+<p><strong>The map gets a satellite backdrop. The data layer never depends on it.</strong></p>
+<p>That is one decision in two halves, and the second half is the load-bearing one.</p>
+<p><strong>The backdrop.</strong> A satellite tile layer, because the thing a rider values is their line on <em>visible asphalt</em> — track edges, kerbs, the pit entry, somewhere to recognise. A drawn ribbon gives edges; it does not give recognition. The provider is chosen in <em>Which provider</em> below: <strong>Esri ArcGIS Location Platform</strong> if its free tier really needs no payment method, else <strong>Google Maps SDK for Android</strong>, which is $0 and unlimited. Truly open imagery is ~10 m per pixel, one pixel wider than a kart track, so asphalt means somebody's account either way — the only question is whose, and whether it wants a card.</p>
+<p><strong>The data layer.</strong> Track geometry, start/finish, sectors, lap timing, every metric and every export stay on OSM geometry and the rider's own laps. <strong>No value a rider is shown may be computed from, or blocked by, a tile.</strong> The map view must render and remain useful with the backdrop switched off, failed, or unreachable — rural Indian circuits have poor signal with a SIM in the phone, and a map that degrades to the drawn ribbon is a map that still works.</p>
+<p>This split is why the answer changed without the architecture changing. Everything built so far — <code>core/map/TrackMap.kt</code>, <code>tdb map</code>, the <code>.tdbtrack</code> model — is the data layer and stands. The backdrop is a presentation choice layered on top, made once, at Phase 8.</p>
+<h2 id="which-provider">Which provider</h2>
+<p>Checked 2026-10-29. <strong>Resolution is the binding constraint, not price.</strong> A kart track is about 7 m wide, so the imagery has to be sub-metre to show an edge at all. Several free tiers advertise "satellite" and serve Sentinel-2-derived imagery at ~10 m per pixel, where one pixel is wider than the track — free, and useless for this.</p>
+<table>
+<thead>
+<tr><th>Provider</th><th>Card to start</th><th>Satellite on free</th><th>Usable at 7 m?</th><th>Commercial use</th><th>Android</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Google Maps SDK</strong></td><td><strong>yes</strong></td><td>yes</td><td><strong>sub-metre</strong></td><td>allowed</td><td>native, best-in-class</td></tr>
+<tr><td><strong>Esri ArcGIS Location Platform</strong></td><td><strong>no</strong> — a payment method is only needed to go <em>beyond</em> the free tier</td><td>yes, World Imagery basemap</td><td><strong>sub-metre</strong></td><td>check terms</td><td>ArcGIS Maps SDK for Kotlin</td></tr>
+<tr><td>Mapbox</td><td>card-free sign-up exists but with trial caps; the full 25k-MAU free tier wants a card</td><td>yes</td><td>sub-metre</td><td>allowed</td><td>native</td></tr>
+<tr><td>MapTiler</td><td>no</td><td>only "Satellite mediumres 2017"</td><td><strong>no</strong>, ~10 m and nine years stale</td><td><strong>non-commercial only</strong>, logo required</td><td>via MapLibre</td></tr>
+<tr><td>Stadia Maps</td><td>no</td><td><strong>none</strong> — satellite starts at the Standard plan</td><td>—</td><td><strong>non-commercial only</strong></td><td>via MapLibre</td></tr>
+<tr><td>OpenFreeMap</td><td>no</td><td><strong>none</strong> — vector map data only</td><td>—</td><td>allowed</td><td>via MapLibre</td></tr>
+</tbody>
+</table>
+<p>So the no-card options divide cleanly: the ones with genuinely free satellite do not have usable resolution, and the ones with usable resolution want a card. With one exception.</p>
+<p><strong>Chosen: Mapbox, with Google Maps SDK as the fallback.</strong> Parth created a Mapbox account on 2026-10-29 without a payment method, which settles the question the comparison could not: the card-free path works. Mapbox's own docs note that a card-free account runs with trial-level caps rather than the full 25k-MAU free tier, so if those caps bite, the fallback is Google — $0 and unlimited, with the risk analysis below.</p>
+<p>Esri ArcGIS Location Platform remains the strongest untried no-card option and is worth revisiting if Mapbox's caps prove restrictive.</p>
+<p><strong>The Google fallback's card risk is smaller than it looks.</strong> The Maps SDK SKU is $0 with an unlimited cap — there is no paid band to overrun. Runaway Google Maps bills come from Places, Geocoding and Directions, none of which this app ever calls. Restrict the key to <em>Maps SDK for Android</em> plus the package name and signing certificate, and there is nothing billable it can reach.</p>
+<h3 id="what-is-built-against-mapbox-so-far">What is built against Mapbox so far</h3>
+<p><code>tdb map --satellite</code> in the replay harness, which is where the approach gets proven before any Android work. Three decisions in it are worth keeping when the phone's map view is written:</p>
+<ul>
+<li><strong>Centre-and-zoom, never a bounding box.</strong> A bbox request is fitted to the image's aspect ratio by the server, which may widen the area returned — and the overlay would then be drawn for the box we asked for rather than the one we got. The trajectory would sit beside the track with nothing indicating anything was wrong.</li>
+<li><strong>The token never appears in an argument or in the output.</strong> Arguments are visible to every process on the machine and land in shell history, so it comes from <code>MAPBOX_TOKEN</code> or a gitignored <code>.mapbox-token</code>. The SVG embeds the image <em>bytes</em>, never the request URL, because the URL carries the token inside a file whose whole purpose is being looked at and sent to people.</li>
+<li><strong>No token, or a failed request, is not an error.</strong> The map draws from geometry instead and says why. That is ADR 0006's rule being enforced rather than stated.</li>
+</ul>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li><code>:core</code> and <code>:format</code> are untouched and keep their zero-Android rule. The SDK dependency, when it lands, is <code>:app</code> only.</li>
+<li><code>tdb map</code> keeps drawing SVG from geometry. The desktop harness cannot use an Android SDK, so the two renderers share the maths in <code>:core</code> and differ only in backdrop — the harness has none and does not need one.</li>
+<li><strong>The track-width ribbon is still worth building</strong>, now as the fallback layer rather than the only layer: it is what the map shows with no network, and what the harness shows always.</li>
+<li>Billing must be enabled on a Google Cloud project and an API key restricted to the app's package and signing certificate. One-time setup, and a thing to document rather than discover.</li>
+<li>A tile request tells Google which part of the world is being looked at. That is a real if minor dent in <a href="../00-principles.html">derived rule 4</a>, and it is worth naming rather than pretending the rule is untouched. No <em>rider</em> data — no sessions, laps, traces or identity — goes anywhere, and that part of the rule is unchanged and non-negotiable.</li>
+</ul>
+<h2 id="the-lesson-worth-keeping">The lesson worth keeping</h2>
+<p>Both 0005 and this amendment turned on a premise I asserted rather than checked. The first time it was Google's pricing, which happened to be checkable in five minutes and turned out to favour the option I was arguing against. The second time it was "the phone has no SIM", which I never questioned because it was true of the device in front of me.</p>
+<p>A constraint that comes from the user's current setup is not automatically a constraint on the product. <strong>Ask which it is before building an argument on it.</strong></p>
+</main>
+</body>
+</html>

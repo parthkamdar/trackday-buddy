@@ -36,7 +36,7 @@ find_java_home() {
 
 JAVA_HOME="$(find_java_home)"
 if [ -z "$JAVA_HOME" ]; then
-  echo "tdb: no JDK 17 found. Set JAVA_HOME or see docs/dev-setup.md." >&2
+  echo "tdb: no JDK 17 found. Set JAVA_HOME or see docs/dev-setup.html." >&2
   exit 1
 fi
 export JAVA_HOME

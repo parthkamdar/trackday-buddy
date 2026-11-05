@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0001 — A Kotlin :core instead of a Python analyser</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0001--a-kotlin-core-instead-of-a-python-analyser">0001 — A Kotlin <code>:core</code> instead of a Python analyser</h1>
+<p>Date: 2026-10-28 · Status: accepted</p>
+<h2 id="context">Context</h2>
+<p>The original plan (<code>docs/04-architecture.md</code>, moved to Notion 2026-10-30) was a thin Android logger plus a fat Python analyser on a laptop. That was written before the project had principles. Two of them then made it unworkable:</p>
+<ul>
+<li><strong>P1/P5</strong> — the rider gets their debrief in the paddock between sessions, on the phone, with no laptop and no Python.</li>
+<li><strong>P4</strong> — accuracy claims have to be tests. Two implementations of the same filter, one in Python for research and one in Kotlin for the app, would drift, and the tests would only ever cover one of them.</li>
+</ul>
+<p>But the reason Python was attractive is real and did not go away: we need to iterate on the maths a hundred times against a recorded ride without going to a track.</p>
+<h2 id="decision">Decision</h2>
+<p>One pure-Kotlin/JVM <code>:core</code> module with <strong>zero Android dependencies</strong>, consumed by both:</p>
+<ul>
+<li><code>:app</code> on the phone, for live timing and the post-session debrief;</li>
+<li><code>:replay</code>, a JVM CLI, for development against recorded fixtures and for CI.</li>
+</ul>
+<p>A CI check (<code>checkNoAndroidAll</code>) fails the build if <code>:core</code>, <code>:format</code> or <code>:replay</code> imports anything from <code>android.*</code>, <code>androidx.*</code> or <code>dalvik.*</code>, or if their build scripts reference the Android plugin.</p>
+<p>Python stays in <code>notebooks/</code> for exploration. Nothing that ships is written in it; anything learned there is ported to <code>:core</code> with a test before it counts.</p>
+<h2 id="consequences">Consequences</h2>
+<p><strong>Easier:</strong> one implementation of the maths, so a test proves the thing the rider actually runs. Phases 1–5 are desktop work with a feedback loop in seconds. If iOS ever happens, <code>:core</code> is already Android-free, so it is a Kotlin Multiplatform move rather than a rewrite.</p>
+<p><strong>Harder:</strong> numerical work in Kotlin is less pleasant than in NumPy — no broadcasting, no SciPy, and plotting means exporting. We will hand-roll the ESKF and the smoother rather than using an existing library.</p>
+<p><strong>Forecloses:</strong> reaching for a Python library mid-pipeline. If something genuinely needs SciPy, it gets prototyped in a notebook and reimplemented, or it does not ship.</p>
+<h2 id="alternatives-considered">Alternatives considered</h2>
+<ul>
+<li><strong>Python analyser, phone shows lap times only.</strong> Rejected: the debrief is the product (doc 10), and it has to be in the paddock.</li>
+<li><strong>Rust core with JNI bindings.</strong> Better numerics than Kotlin, but adds a cross-compile toolchain, an FFI boundary and two languages, for a solo project on two machines. Revisit only if Kotlin's performance actually becomes the constraint, which for a 25-minute session it will not.</li>
+<li><strong>Kotlin Multiplatform from the start.</strong> Premature — P1 says Android only. Keeping <code>:core</code> dependency-free gets the option for free without paying for it now.</li>
+</ul>
+</main>
+</body>
+</html>

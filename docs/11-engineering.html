@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11 — Engineering</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="11--engineering">11 — Engineering</h1>
+<p>Subordinate to <a href="00-principles.html">00-principles.html</a>. This supersedes the stack section of the original architecture doc, which assumed a Python desktop analyser written before P1 and P5 existed — see <a href="decisions/0001-kotlin-core-over-python-analyser.html">ADR 0001</a>.</p>
+<hr>
+<h2 id="1-the-decision-that-shapes-everything">1. The decision that shapes everything</h2>
+<p><strong>The processing core is one Kotlin library that runs unchanged on the phone and on the desktop.</strong></p>
+<p>The original plan was a thin Android logger plus a fat Python analyser. P1 and P5 kill it: the rider must get their debrief in the paddock, on the phone, with no laptop. But we still need the thing Python was for — the ability to iterate on the maths a hundred times against a recorded session without going to a track.</p>
+<p>The resolution is a <strong>pure-JVM core with a desktop replay harness</strong>:</p>
+<pre><code>            ┌─────────────────────────────────────────┐
+            │  :core   pure Kotlin/JVM, zero Android  │
+            │  geo · gnss · track · laps · corners    │
+            │  · metrics · debrief                    │
+            └────────────┬───────────────┬────────────┘
+                         │               │
+          ┌──────────────▼──────┐   ┌────▼──────────────────────┐
+          │ :app  (Android)     │   │ :replay  (JVM CLI)        │
+          │ capture · UI        │   │ run core over fixtures,   │
+          │ on-device debrief   │   │ emit metrics + plots, CI  │
+          └─────────────────────┘   └───────────────────────────┘</code></pre>
+<p>What this buys:</p>
+<ul>
+<li><strong>One implementation of the maths</strong> (derived rule 2). No research-code/app drift.</li>
+<li>Filter development happens in a JVM test loop measured in seconds, against real recorded rides, with no emulator and no bike.</li>
+<li>Every accuracy claim is a unit test, and CI runs it on every commit.</li>
+<li>If iOS ever happens, <code>:core</code> is already Android-free — a Kotlin Multiplatform move, not a rewrite.</li>
+</ul>
+<p>Python stays available in <code>notebooks/</code> for exploration and plotting. <strong>No logic that ships is ever written in Python.</strong> Anything learned in a notebook is ported to <code>:core</code> with a test before it counts.</p>
+<hr>
+<h2 id="2-modules">2. Modules</h2>
+<table>
+<thead>
+<tr><th>Module</th><th>Type</th><th>Contains</th></tr>
+</thead>
+<tbody>
+<tr><td><code>:core</code></td><td>Kotlin/JVM library, no Android deps</td><td>ENU geodesy, TDCP velocity, trajectory filter + RTS smoother, track model and map building, map-view geometry (projection and timing-line placement, shared by the phone's canvas and the harness's SVG), lap/sector/micro-sector detection, corner segmentation, metric computation, debrief ranking</td></tr>
+<tr><td><code>:format</code></td><td>Kotlin/JVM</td><td>the raw log schema (a hand-rolled framed binary — <a href="decisions/0002-raw-log-format.html">ADR 0002</a>, not protobuf), reader/writer, <code>.tdbtrack</code> JSON, CSV and VBO export</td></tr>
+<tr><td><code>:replay</code></td><td>Kotlin/JVM CLI</td><td>runs <code>:core</code> over a recorded session, prints metrics, writes plots, used by tests and by us</td></tr>
+<tr><td><code>:app</code></td><td>Android</td><td>sensor capture service, UI in plain framework views (<strong>no Compose</strong> — see <a href="STATUS.html">STATUS</a>), session and track files on disk, calls <code>:core</code> for the debrief</td></tr>
+</tbody>
+</table>
+<p><code>:core</code> and <code>:format</code> must never gain an Android dependency. A CI check enforces this — it is the single most important structural rule in the repo.</p>
+<hr>
+<h2 id="3-capture-app">3. Capture (<code>:app</code>)</h2>
+<ul>
+<li><strong>Clock:</strong> <code>SystemClock.elapsedRealtimeNanos()</code> is the only clock. <code>SensorEvent .timestamp</code> and <code>Location.getElapsedRealtimeNanos()</code> are both expressible in it. Wall-clock time is recorded once per session, as metadata, and never used for arithmetic.</li>
+<li><strong>GNSS:</strong> <code>LocationManager</code> for fixes at the fastest available rate, plus <code>GnssMeasurementsEvent</code>. On Android 12+ use <code>GnssMeasurementRequest.Builder</code> with full tracking enabled and <code>intervalMillis = 0</code>. Log raw measurements and the chipset's own fix; the pipeline decides later which to trust.</li>
+<li><strong>IMU:</strong> accelerometer and gyroscope at the fastest rate the device supports, via <code>SensorDirectChannel</code> where available (hardware FIFO, shared memory, low jitter), else <code>SENSOR_DELAY_FASTEST</code> with batching. Barometer and magnetometer at their natural rate.</li>
+<li><strong>Threading:</strong> capture callbacks on a dedicated <code>HandlerThread</code>; a lock-free ring buffer; a single writer thread doing sequential appends. Any ring-buffer overrun is a hard, logged, surfaced error — never a silent drop (non-functional requirement).</li>
+<li><strong>Log format:</strong> length-prefixed records, one file per session, plus a JSON manifest (device, sensor inventory, rates, app version, track id, calibration). Every record carries its sensor id and raw timestamp, <strong>uncorrected</strong>. The format must support schema evolution: a v1 session must still be readable by v3 code. <strong>The protobuf choice stated here is superseded by</strong> <a href="decisions/0002-raw-log-format.html">ADR 0002</a> — it is a hand-rolled framed binary log, for the reasons set out there.</li>
+<li><strong>Durability:</strong> append-and-flush at a bounded interval so a crash loses at most a second. The reader tolerates a truncated final record.</li>
+<li><strong>Thermal and power:</strong> no screen, no analysis, no video, no network during capture. Register a thermal listener and record thermal status into the log, so we can prove whether throttling affected a session instead of guessing.</li>
+</ul>
+<hr>
+<h2 id="31-device-profiles">3.1 Device profiles</h2>
+<p>Two target devices, and the pipeline must be explicit about which it is reading.</p>
+<table>
+<thead>
+<tr><th></th><th>Galaxy Note 10 (primary)</th><th>Pixel 10 (fallback)</th></tr>
+</thead>
+<tbody>
+<tr><td>Role</td><td>the spare phone that actually rides in the pocket</td><td>backup, and the better-case reference</td></tr>
+<tr><td>Android</td><td>12, API 31 — <code>setFullTracking</code> yes, <code>setIntervalMillis</code> <strong>no</strong> (that is API 33)</td><td>current</td></tr>
+<tr><td>GNSS</td><td><strong>measured:</strong> raw measurements yes, full tracking accepted, 1.0 Hz; dual-band L1 (1575.42) + L5 (1176.45); <strong>carrier phase (ADR) available</strong>; GPS/GLONASS/Galileo/BeiDou/QZSS; 44 sats, max C/N0 45 dB-Hz; Broadcom BCM4775</td><td>not yet probed</td></tr>
+<tr><td>IMU</td><td><strong>measured:</strong> accel and gyro <strong>500 Hz</strong> (2000 µs); mag 100 Hz; baro 10 Hz</td><td>not yet probed</td></tr>
+<tr><td>Caveats</td><td>gyro has <strong>no FIFO</strong> (<code>fifoMaxEventCount = 0</code>) so there is no hardware buffer to absorb a scheduling stall; <strong>no <code>SensorDirectChannel</code></strong> on any sensor, so that phase-6 idea is off the table here</td><td>—</td></tr>
+<tr><td>Known risks</td><td>2019 hardware: degraded battery, weaker thermal headroom in 40 °C sun</td><td>none significant</td></tr>
+</tbody>
+</table>
+<p>Measured on 2026-10-28. Two notes that matter more than the numbers:</p>
+<ul>
+<li><strong>The IMU rate depends on a permission.</strong> Android 12+ clamps the <code>minDelay</code> it reports to 5000 µs unless the app holds <code>HIGH_SAMPLING_RATE_SENSORS</code>. The first probe ran without it and reported 200 Hz for a 500 Hz IMU — silently, with no error. The profile now records whether the permission was held, and a profile without it is not to be trusted.</li>
+<li><strong>GNSS stays at 1 Hz even with full tracking accepted.</strong> There is no free high-rate mode to find here. With the phone in the rider's pocket the IMU cannot fill the gaps either — its orientation relative to the bike is unknown (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>) — so what bridges one fix to the next is carrier-phase velocity and a backward smoother, not inertial propagation.</li>
+</ul>
+<p>Nothing above is assumed in code. <strong>A device capability probe is the first thing built</strong> and it is a shipped diagnostic, not a one-off script: raw GNSS measurement availability and actual rate, carrier-phase (ADR) availability, constellations and bands, duty-cycling behaviour with and without full tracking, IMU maximum rate and jitter, <code>SensorDirectChannel</code> support, barometer presence, thermal headroom under load.</p>
+<p>Its output is a <strong>device profile</strong> committed alongside each fixture, and the pipeline reads it rather than guessing. Two consequences that matter:</p>
+<ul>
+<li><strong>Per-device sensor latency offsets</strong> are calibrated and stored per profile. The Note 10 and the Pixel 10 will not report timestamps the same way, and a 20 ms error is 0.8 m of position error through the filter.</li>
+<li><strong>Accuracy targets in <a href="10-product-spec.html">10-product-spec.html</a> are provisional until the probe runs on the Note 10.</strong> If it turns out to be single-band with aggressive duty cycling, the targets get revised down in writing before any code depends on them. We do not quietly miss a published target.</li>
+</ul>
+<p>The Note 10's age is a real product risk, not a detail: a phone that thermally throttles or dies 15 minutes into a session fails completely regardless of the maths. Thermal status is logged during capture specifically so we can prove whether a session was affected.</p>
+<h2 id="4-processing-core">4. Processing (<code>:core</code>)</h2>
+<p>Fixed, ordered pipeline. Each stage is independently testable and each writes its output so a later stage can be re-run without redoing the earlier ones.</p>
+<pre><code> raw log
+   └─▶ 1. ingest + timestamp alignment      (per-sensor latency offsets, monotonic sort)
+   └─▶ 2. ENU projection                    (one origin per session, metres from here on)
+   └─▶ 3. GNSS solution selection           (Doppler velocity primary; raw/TDCP when available;
+                                             C/N0 and L5 weighting; multipath rejection)
+   └─▶ 4. (removed — mounting estimation)   the phone rides in the rider's pocket, so there
+                                             is no phone→bike rotation to solve: it changes
+                                             continuously.  See ADR 0004.
+   └─▶ 5. trajectory filter forward         (position/velocity/clock from GNSS; no IMU
+                                             attitude, so no inertial propagation; baro for
+                                             the vertical channel)
+   └─▶ 6. RTS smoother backward             (the offline advantage — halves error, removes lag)
+   └─▶ 7. track map build / registration    (average own laps → centreline; per-lap bias removal)
+   └─▶ 8. (s, n) projection                 (track-relative frame)
+   └─▶ 9. lap + sector + micro-sector times (zero-crossing solved on the continuous state)
+   └─▶ 10. corner segmentation              (curvature from the map; phases from the state)
+   └─▶ 11. metrics table                    (corner × lap × phase)
+   └─▶ 12. debrief ranking                  (time cost × confidence → three sentences)</code></pre>
+<p><strong>There is no live mode.</strong> Every session runs the whole pipeline, offline, after the fact (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>). That is a simplification — one entry point, one code path, no consistency problem between a live number and a debrief number — and it is also where the accuracy comes from, since stage 6 is only possible when the whole session is already recorded.</p>
+<p>Every stage output carries covariance or an explicit confidence. Stage 12 will not emit a finding whose confidence is below threshold (P4).</p>
+<hr>
+<h2 id="5-accuracy-gates">5. Accuracy gates</h2>
+<p>Per P4, every accuracy claim is an executable test. These run in CI over fixture sessions on every commit. A regression here fails the build.</p>
+<table>
+<thead>
+<tr><th>Gate</th><th>Criterion</th><th>Needs</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Determinism</strong></td><td>identical input → bit-identical output, across JVM and Android, across runs</td><td>nothing</td></tr>
+<tr><td><strong>No-Android check</strong></td><td><code>:core</code> and <code>:format</code> have zero Android dependencies</td><td>nothing</td></tr>
+<tr><td><strong>Suppression honesty</strong></td><td>on a deliberately degraded fixture (GNSS gaps injected), affected metrics are suppressed rather than reported</td><td>synthetic — <code>tdb synth</code> already injects gaps</td></tr>
+<tr><td><strong>Golden regression</strong></td><td>full metrics table over each fixture matches a committed golden file</td><td>any fixture</td></tr>
+<tr><td><strong>Lap-time stability</strong></td><td>re-processing a session with the input window shifted by ±N samples changes any lap time by &lt; 10 ms</td><td>any session with laps — a road loop via <code>tdb make-track</code></td></tr>
+<tr><td><strong>Closed-loop drift</strong></td><td>the smoothed trajectory for one lap returns to its start within 5 m</td><td>any closed loop ≥ 500 m — a block of streets</td></tr>
+<tr><td><strong>Speed integration</strong></td><td>distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 %</td><td>a loop of known length</td></tr>
+<tr><td><strong>Competitive baseline</strong></td><td>lap times vs RaceChrono on the same session: consistent offset, σ &lt; 50 ms</td><td>RaceChrono on the same ride — works on a road loop too</td></tr>
+<tr><td><strong>Reference agreement</strong></td><td>lap times vs a reference receiver on the same session: consistent offset, σ &lt; 30 ms</td><td>a reference receiver we have not bought</td></tr>
+</tbody>
+</table>
+<p><strong>Eight of the nine need no trackday.</strong> Only <em>reference agreement</em> needs hardware we do not own, and only the last two need a second device at all. STATUS.html used to list all nine as blocked on a real ride; that was wrong and it cost build time.</p>
+<p>The reference receiver is a development test instrument only (P2).</p>
+<h3 id="fixtures">Fixtures</h3>
+<p>Real recorded rides, committed via Git LFS under <code>tests/fixtures/</code>. Target set, with where each one comes from:</p>
+<table>
+<thead>
+<tr><th>Fixture</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td>one session with deliberate GNSS degradation (pit buildings, a bridge, a phone in a bag)</td><td>a city street, tonight</td></tr>
+<tr><td>one short session on an unknown loop, for learn-from-a-ride</td><td>a block of streets, tonight</td></tr>
+<tr><td>one interrupted/truncated session, for crash recovery</td><td>synthetic, or kill the app mid-ride</td></tr>
+<tr><td>one clean full session at Aruani Grid (short track, 25+ laps), with simultaneous RaceChrono data</td><td>trackday</td></tr>
+<tr><td>one clean session at a full circuit (MMRT or Kari), to prove the parameters really are scale-derived and not tuned to a kart track</td><td>trackday</td></tr>
+<tr><td>one hot-weather session with recorded thermal throttling</td><td>trackday, or a long ride in sun</td></tr>
+</tbody>
+</table>
+<p>Three of the six do not need a track. A fixture is not just data — each one is committed with its expected results.</p>
+<hr>
+<h2 id="6-conventions">6. Conventions</h2>
+<ul>
+<li><strong>Kotlin</strong>, JDK 17, Gradle with the wrapper and a version catalog (<code>libs.versions.toml</code>). Identical builds on Ubuntu and macOS; nobody installs anything by hand beyond a JDK and the Android SDK.</li>
+<li><strong>Units in names.</strong> <code>speedMps</code>, <code>leanDeg</code>, <code>brakePointM</code>, <code>tNanos</code>. No bare <code>speed</code>. Unit confusion is the most common source of silent wrongness in this domain.</li>
+<li><strong>SI internally, rider units at the edge.</strong> km/h and degrees only in the UI layer.</li>
+<li><strong>All geometry in ENU metres.</strong> Latitude/longitude exist only at ingest and export. No trigonometry on degrees, ever.</li>
+<li><strong>Immutable data classes</strong> through the pipeline; no mutable shared state in <code>:core</code>.</li>
+<li><strong>Errors are values.</strong> A metric is <code>Value(x, uncertainty)</code> or <code>Suppressed(reason)</code>. There is no third option and no nullable-double-meaning-unknown.</li>
+<li><strong>Tests:</strong> JUnit 5, golden files for pipeline stages, property tests for the geometry.</li>
+<li><strong>CI:</strong> GitHub Actions — <code>:core</code> + <code>:format</code> tests, replay regression over fixtures, the no-Android check, lint, and an <code>:app</code> assemble. Must pass identically on both machines.</li>
+</ul>
+<hr>
+<h2 id="7-build-order">7. Build order</h2>
+<p><strong>Building and validating are two separate tracks.</strong> The build track moves every day, against synthetic and road data. The validation track only moves when track data arrives — and it validates whatever happens to be built at the time, so one Aruani fixture can close several gates at once.</p>
+<p>This matters because a trackday comes round about once a week. Waiting for one before building the next thing puts a scarce resource on the critical path of work that never needed it. The thing to maximise is <strong>questions answered per trip</strong>, not trips.</p>
+<p><strong>Phase numbers are names, not an order.</strong> They are referenced from code comments and ADRs, so they do not get renumbered. <strong>What state each phase is in, what it is blocked on, and what order to build in are not here</strong> — they are on the roadmap board in Notion (<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Roadmap</a>), which is the source of truth for all three. A second status list in a git repo is a list that goes stale and that only engineers can see. The running order is mirrored under <em>Next</em> in <a href="STATUS.html">STATUS.html</a> so a session can start without a Notion round-trip.</p>
+<p>What stays below is the part that does not change when work moves: <strong>what each phase is and what it gives us.</strong> The gates all of it is held to are in <a href="#5-accuracy-gates">§5</a> — nine of them, run in CI on every commit, eight needing no trackday.</p>
+<h3 id="phases">Phases</h3>
+<table>
+<thead>
+<tr><th>#</th><th>Phase</th><th>What it gives us</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>0</strong></td><td>Foundations</td><td>Four modules, CI, log format v2, <code>:replay</code> CLI, device capability probe, a capture service that records a clean session</td></tr>
+<tr><td><strong>1</strong></td><td>Ingest and laps</td><td>Raw log → ENU session, fix selection, lap detection against a placed line, <code>tdb laps</code></td></tr>
+<tr><td><strong>2</strong></td><td>TDCP and smoother</td><td>Carrier-phase velocity, forward filter, RTS backward smoother. The accuracy of everything downstream</td></tr>
+<tr><td><strong>3</strong></td><td>Map and sectors</td><td><code>(s,n)</code> track frame, curvature-driven corner/straight segmentation, auto sectors, sector times, <code>tdb track</code></td></tr>
+<tr><td><strong>4</strong></td><td>Corners and metrics</td><td>Corner phases from the speed trace, the corner × lap table, Groups B and C shipped <code>Suppressed</code> until a fixture validates them, <code>tdb corners</code></td></tr>
+<tr><td><strong>5</strong></td><td>Debrief</td><td>Ranking by time cost, Layer 1 (three things) and Layer 2 (session card), <code>tdb debrief</code></td></tr>
+<tr><td><strong>6</strong></td><td>Capture hardening</td><td>Thermal and battery behaviour, bounded blocking take in the writer loop, crash safety, integrity</td></tr>
+<tr><td><strong>7</strong></td><td>Track management</td><td><code>.tdbtrack</code>, <code>tdb make-track</code> (learn from a ride), <code>import-osm</code>, <code>import-track</code>, <code>tdb map</code></td></tr>
+<tr><td><strong>8</strong></td><td>UI</td><td>Debrief Layers 1–3, map view, progress view, CSV and VBO export</td></tr>
+<tr><td><strong>9</strong></td><td>Group D line scatter</td><td>Corner line scatter, if it validates at all</td></tr>
+<tr><td><strong>10</strong></td><td>Comparison harness</td><td><code>tdb compare</code> — read another system's lap list, align by sequence, report the deviation against the §5 competitive-baseline gate</td></tr>
+</tbody>
+</table>
+<p>Phase 8 was moved from last to early on purpose. It needs no real data, it is the only way to judge whether a finding teaches anything (P5: three findings beat forty charts), and it has to work on the phone <em>at</em> the trackday for the rider to know they captured well.</p>
+<h3 id="what-a-trackday-is-actually-for">What a trackday is actually for</h3>
+<p>Everything a road loop can prove, prove on a road loop. A street at night is the harder GNSS case — see <a href="14-road-testing.html">14-road-testing.html</a>. What is left that genuinely needs a circuit:</p>
+<ol>
+<li>Speeds over 100 km/h and real corner speeds</li>
+<li>Four hours of heat in direct sun</li>
+<li>Whether <code>aruani-grid.tdbtrack</code> is correct</li>
+<li>Whether the parameters are scale-derived or secretly tuned to one track</li>
+<li>Whether the findings teach a rider anything</li>
+</ol>
+<p>None of that is "does the maths work". The maths validates on a road.</p>
+<h3 id="before-any-trip">Before any trip</h3>
+<p>A trip that produces an unusable fixture costs a week. This has already happened once: pre-v2 logs carry no satellite geometry, so those sessions can never support phase 2.</p>
+<p>So: <strong>a CI test asserts the log schema carries every field every later phase needs</strong>, and it is checked before the phone leaves the house. Capture is scripted, not improvised — two minutes stationary for the noise floor, N clean laps, one lap with the phone in the wrong place, one deliberately slow lap, RaceChrono running throughout.</p>
+<hr>
+<h2 id="8-repo-layout">8. Repo layout</h2>
+<pre><code>trackday-buddy/
+├── CLAUDE.md                  # context for Claude Code on either machine
+├── README.md
+├── docs/
+│   ├── index.html             # the table of contents
+│   ├── style.css              # the only stylesheet; no CDN, no JavaScript
+│   ├── 00-principles.html       # binding
+│   ├── 03-accuracy-playbook.html  # background research, cited from source
+│   ├── 10-product-spec.html     # requirements the code is held to
+│   ├── 11-engineering.html      # this file
+│   ├── 12-working-agreement.html
+│   ├── STATUS.html              # living: where we are, what's next
+│   └── decisions/             # ADRs, NNNN-title.html
+├── core/                      # :core
+├── format/                    # :format
+├── replay/                    # :replay
+├── app/                       # :app
+├── tracks/                    # bundled .tdbtrack files
+├── tests/fixtures/            # recorded sessions (Git LFS) + expected results
+├── notebooks/                 # exploration only, never load-bearing
+├── gradle/libs.versions.toml
+└── .github/workflows/</code></pre>
+</main>
+</body>
+</html>

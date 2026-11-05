@@ -1,0 +1,204 @@
+/* trackday-buddy engineering docs.
+   One stylesheet, no CDN, no JavaScript, no webfont: these pages have to be
+   readable opened straight off disk with no network, because the project is
+   offline-first and a doc set that needs the internet would be the wrong shape. */
+
+:root {
+  --ink: #1b1b1b;
+  --ink-soft: #4a4a4a;
+  --rule: #d8d4cc;
+  --rule-firm: #b4ada1;
+  --paper: #fbfaf7;
+  --panel: #f1efe9;
+  --accent: #8a3b12;
+  --measure: 40rem;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.62 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+        Arial, sans-serif;
+}
+
+main {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 1rem 1.25rem 6rem;
+}
+
+/* --- the one bit of chrome: a way back to the index ------------------- */
+
+.crumb {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 0;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.crumb a { color: var(--ink-soft); }
+
+/* --- headings --------------------------------------------------------- */
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  font-weight: 650;
+  margin: 2.25rem 0 0.75rem;
+  scroll-margin-top: 1rem;   /* so an #anchor jump does not clip the heading */
+}
+
+h1 {
+  font-size: 1.75rem;
+  margin-top: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--rule-firm);
+}
+
+h2 {
+  font-size: 1.3rem;
+  margin-top: 2.75rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+h3 { font-size: 1.08rem; }
+h4 { font-size: 0.98rem; color: var(--ink-soft); }
+
+/* --- text ------------------------------------------------------------- */
+
+p, li { overflow-wrap: break-word; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+
+strong { font-weight: 650; }
+
+del { color: var(--ink-soft); }
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 2.5rem 0;
+}
+
+ul, ol { padding-left: 1.4rem; }
+li { margin: 0.3rem 0; }
+li > ul, li > ol { margin: 0.3rem 0; }
+
+blockquote {
+  margin: 1.25rem 0;
+  padding: 0.65rem 1.1rem;
+  border-left: 3px solid var(--rule-firm);
+  background: var(--panel);
+}
+
+blockquote > :first-child { margin-top: 0; }
+blockquote > :last-child { margin-bottom: 0; }
+
+/* --- code ------------------------------------------------------------- */
+
+code, pre {
+  font-family: "JetBrains Mono", "Fira Mono", "DejaVu Sans Mono", "SF Mono",
+               Menlo, Consolas, monospace;
+}
+
+/* Tight horizontal padding on purpose: these docs put inline code next to
+   punctuation constantly ("`AruaniLapDebounceTest`." and "(`MIN_LAP_FRACTION`)")
+   and a roomier box leaves a visible gap before the full stop. */
+code {
+  font-size: 0.875em;
+  background: var(--panel);
+  padding: 0.1em 0.18em;
+  border-radius: 2px;
+}
+
+pre {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.8rem 0.9rem;
+  overflow-x: auto;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* --- tables ----------------------------------------------------------- */
+
+/* Tables carry the measured record, so they get the width they need and
+   scroll rather than crush a column. */
+table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-size: 0.9rem;
+}
+
+th, td {
+  border: 1px solid var(--rule);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th { background: var(--panel); font-weight: 650; }
+
+tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.015); }
+
+/* --- the index -------------------------------------------------------- */
+
+.lede {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.status-card {
+  margin: 1.5rem 0 2rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--rule-firm);
+  border-left: 4px solid var(--accent);
+  background: var(--panel);
+}
+
+.status-card p { margin: 0.35rem 0; }
+.status-card a { font-weight: 650; }
+
+td.adr-status { white-space: nowrap; font-size: 0.85em; color: var(--ink-soft); }
+
+/* --- print ------------------------------------------------------------ */
+
+@media print {
+  :root { --paper: #fff; --panel: #fff; }
+  body { font-size: 10.5pt; }
+  main { max-width: none; padding: 0; }
+  .crumb { display: none; }
+  a { color: var(--ink); text-decoration: none; }
+  /* a printed page cannot be clicked, so spell the target out */
+  main a[href^="http"]::after { content: " <" attr(href) ">"; font-size: 0.85em; }
+  pre, blockquote, table { break-inside: avoid; border-color: #999; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+  table { display: table; font-size: 9pt; }
+  thead { display: table-header-group; }
+}
+
+@media (max-width: 34rem) {
+  main { padding: 0.5rem 0.9rem 4rem; }
+  h1 { font-size: 1.45rem; }
+  h2 { font-size: 1.15rem; }
+}

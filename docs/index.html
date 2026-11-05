@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>trackday-buddy — engineering docs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1 id="trackday-buddy-engineering-docs">trackday-buddy — engineering documentation</h1>
+
+<p class="lede">An Android app that turns a phone in your pocket into honest trackday
+coaching for beginner and intermediate riders. These pages are the engineering record:
+principles, the requirements the code is cited against, architecture, decisions, what
+was measured, and how to build and debug.</p>
+
+<p>The product and the plan — the brief, the users, the PRDs, the UX flows, the v1
+definition of done and the roadmap with every item's state — are in Notion under
+<a href="https://app.notion.com/p/Track-buddy-4078c80ae45380749e59ea407d43779b">Track-buddy</a>.
+This set is offline by design: no stylesheet from a CDN, no JavaScript, nothing that
+needs a network to read.</p>
+
+<div class="status-card">
+<p><a href="STATUS.html">STATUS — where the work is right now</a></p>
+<p>Read this first, and read it before anything else here. It says what is
+half-finished, what is broken, what to run next and what is unverified, and it carries
+a compressed product summary so you can start without opening Notion.</p>
+</div>
+
+<h2 id="the-numbered-docs">The numbered docs</h2>
+
+<p>Read only what the task needs. The right-hand column is when each one earns its
+reading.</p>
+
+<table>
+<thead>
+<tr><th>Document</th><th>When to read it</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="00-principles.html">00 — Binding principles</a></td><td>before proposing anything that changes scope, or when something feels out of bounds. <strong>Binding — supersedes every other document.</strong></td></tr>
+<tr><td><a href="03-accuracy-playbook.html">03 — How to beat them on accuracy</a></td><td>the twelve accuracy levers — background research, cited from source</td></tr>
+<tr><td><a href="10-product-spec.html">10 — Requirements the code is held to</a></td><td>when code cites a section number at you, or before changing what a metric means</td></tr>
+<tr><td><a href="11-engineering.html">11 — Engineering</a></td><td>§4 before touching the pipeline, §5 before an accuracy claim, §7 for the phases themselves</td></tr>
+<tr><td><a href="12-working-agreement.html">12 — Working agreement (Ubuntu ⇄ macOS)</a></td><td>cross-machine workflow and session handoff</td></tr>
+<tr><td><a href="13-metrics-feasibility.html">What we can actually measure</a></td><td>before proposing a new metric — it says what is impossible and why</td></tr>
+<tr><td><a href="14-road-testing.html">Testing on the road, not at the track</a></td><td>planning a ride, or deciding whether something needs a trackday</td></tr>
+<tr><td><a href="15-android-build-and-install.html">Building the app and getting it onto the phone</a></td><td>building the APK, installing it, pulling sessions, reading crash logs</td></tr>
+<tr><td><a href="16-what-we-measured.html">What we measured</a></td><td>before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed.</td></tr>
+<tr><td><a href="17-first-trackday-rca.html">17 — Aruani, 2026-11-01: what went wrong</a></td><td>before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained.</td></tr>
+<tr><td><a href="dev-setup.html">Dev setup</a></td><td>setting up either machine: the JDK, Gradle and Android SDK versions, and the two gitignored files a build needs</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Decisions</h2>
+
+<p>One record per decision, in number order. A superseded ADR is kept in full rather
+than rewritten, because how the reasoning failed is the useful part. <strong>Check here
+before re-litigating anything.</strong></p>
+
+<table>
+<thead>
+<tr><th>#</th><th>Decision</th><th>Status</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="decisions/0001-kotlin-core-over-python-analyser.html">0001</a></td><td>A Kotlin :core instead of a Python analyser</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0002-raw-log-format.html">0002</a></td><td>A hand-rolled framed binary log, not protobuf</td><td class="adr-status">accepted Supersedes the "protobuf" note in 11-engineering §3.</td></tr>
+<tr><td><a href="decisions/0003-live-lap-board.html">0003</a></td><td>A line-triggered lap board, because there is no helmet audio</td><td class="adr-status">superseded by 0004</td></tr>
+<tr><td><a href="decisions/0004-no-live-ui-body-carried-phone.html">0004</a></td><td>No live UI, and the phone rides on the rider</td><td class="adr-status">accepted · Supersedes 0003</td></tr>
+<tr><td><a href="decisions/0005-osm-geometry-over-google-maps.html">0005</a></td><td>OpenStreetMap geometry over the Google Maps SDK</td><td class="adr-status">partly superseded by 0006.</td></tr>
+<tr><td><a href="decisions/0006-satellite-backdrop-with-an-offline-data-layer.html">0006</a></td><td>A satellite backdrop, over a data layer that never needs it</td><td class="adr-status">accepted · Closes the backdrop question reopened in 0005</td></tr>
+<tr><td><a href="decisions/0007-a-capture-that-stops-must-say-so.html">0007</a></td><td>A capture that stops recording must say so, and must always be stoppable</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0008-build-and-validation-are-separate-tracks.html">0008</a></td><td>Building and validating are separate tracks</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0009-core-and-format-compile-against-androids-api-surface.html">0009</a></td><td>:core and :format compile against Android's API surface</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0010-the-road-ride-is-the-instrument.html">0010</a></td><td>The road ride is the instrument, and an observation is not a coaching claim</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0011-the-phone-draws-a-satellite-backdrop.html">0011</a></td><td>The phone draws the satellite backdrop ADR 0006 chose</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.html">0012</a></td><td>A backdrop is framed on the track, not on the screen</td><td class="adr-status">accepted · supersedes part of 0011</td></tr>
+<tr><td><a href="decisions/0013-an-observation-is-a-channel-the-receiver-reports.html">0013</a></td><td>An observation is a channel the receiver reports, not anything computable from one pass</td><td class="adr-status">accepted · amends 0010</td></tr>
+<tr><td><a href="decisions/0014-record-two-location-providers-at-once.html">0014</a></td><td>Record two location providers at once</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">0015</a></td><td>The lap debounce comes from the track, never from the crossings we found</td><td class="adr-status">accepted · corrects 17 §F3 — the mechanism is real, the Aruani evidence for it was not</td></tr>
+<tr><td><a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">0016</a></td><td>A session states how far it may be believed, before it states anything else</td><td class="adr-status">accepted · implements 17 §7 A1 and A3 · builds on 0013</td></tr>
+</tbody>
+</table>
+
+<h2 id="review-checklists">Review checklists</h2>
+
+<p>Checks that need a human, a phone and daylight. Each row says what to look for and
+what it would mean if it failed — none of them can be closed by a test.</p>
+
+<table>
+<thead>
+<tr><th>Checklist</th><th>What it covers</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="reviews/mount-choice-and-backdrop-zoom.html">Review — the mount question, and the backdrop's sharpness</a></td><td>For you, on the Note 10. Two changes from 17 §7: A5, which replaces the pre-filled mount text field with a choice that has to be made every session, and D1, which caps the satellite backdrop at zoom 17.</td></tr>
+<tr><td><a href="reviews/phase8-screens.html">Review — phase 8's three screens</a></td><td>For you, on the Note 10. Three screens landed without ever being seen on a phone: the debrief, the map, and placing a start/finish on it. 412 tests say the arithmetic is right. Not one of them says a thumb can hit the buttons, or that any of it is readable in sunlight, which is where it gets used.</td></tr>
+<tr><td><a href="reviews/pre-trackday.html">Before Aruani — ten minutes, at home</a></td><td>Row 0 is the one that cannot be done later. Everything else can be done in the car park; the imagery cannot, because downloading it needs signal and Aruani has none.</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

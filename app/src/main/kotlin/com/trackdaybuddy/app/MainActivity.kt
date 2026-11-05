@@ -47,7 +47,7 @@ import kotlin.concurrent.thread
  *
  * Deliberately crude: plain framework views, no androidx, no design. Its only jobs are
  * to run the capability probe and to record a log we can pull off the phone and replay
- * on the desktop. The real UI is phase 9 (docs/11-engineering.md §7), and building it
+ * on the desktop. The real UI is phase 9 (docs/11-engineering.html §7), and building it
  * now would mean designing against capabilities we have not measured yet.
  *
  * Three tabs replace the original pile of buttons:
@@ -1007,7 +1007,7 @@ public class MainActivity : Activity() {
 
     /**
      * The probe's findings in the terms that actually decide things. Everything here
-     * maps to a question in docs/11-engineering.md §3.1.
+     * maps to a question in docs/11-engineering.html §3.1.
      */
     private fun describe(profile: DeviceProfile): String = buildString {
         val d = profile.device

@@ -101,7 +101,7 @@ class DebriefPipelineTrustTest {
         assumeTrue(
             found!!.length() > LFS_POINTER_MAX_BYTES || !relative.endsWith(".tdblog"),
             "${found.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.md.",
+                "`git lfs pull` — see docs/dev-setup.html.",
         )
         return found
     }

@@ -3,7 +3,7 @@
 *.png binary
 *.tdblog binary
 
-# Recorded sessions are large binaries. See docs/12-working-agreement.md.
+# Recorded sessions are large binaries. See docs/12-working-agreement.html.
 tests/fixtures/**/*.tdblog filter=lfs diff=lfs merge=lfs -text
 tests/fixtures/**/*.mp4    filter=lfs diff=lfs merge=lfs -text
 

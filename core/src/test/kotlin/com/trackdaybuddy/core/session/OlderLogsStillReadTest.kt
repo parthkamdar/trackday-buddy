@@ -29,7 +29,7 @@ class OlderLogsStillReadTest {
         assumeTrue(file != null, "no session fixture found — run from inside the repository")
         assumeTrue(
             file!!.length() > 200_000,
-            "${file.name} is a Git LFS pointer. Run `git lfs pull` — see docs/dev-setup.md.",
+            "${file.name} is a Git LFS pointer. Run `git lfs pull` — see docs/dev-setup.html.",
         )
 
         val reader = LogReader.open(file)

@@ -3,13 +3,13 @@
 An Android app that turns a phone in your pocket into honest trackday
 coaching for beginner and intermediate riders.
 
-**Read [docs/STATUS.md](docs/STATUS.md) first.** It says where the work is right now.
+**Read [docs/STATUS.html](docs/STATUS.html) first.** It says where the work is right now.
 
 ---
 
 ## Binding principles
 
-Full text in [docs/00-principles.md](docs/00-principles.md). In short:
+Full text in [docs/00-principles.html](docs/00-principles.html). In short:
 
 1. **Android only.** Desktop exists for development only.
 2. **Phone hardware only.** No external GNSS, OBD, CAN or BLE sensors. Ever.
@@ -25,7 +25,7 @@ Full text in [docs/00-principles.md](docs/00-principles.md). In short:
 Out of scope, deleted not deferred: iOS, video, audio RPM/gear, external hardware, cloud
 and accounts, prescribed racing lines, any live UI, phone mounts, and every metric that
 needs motorcycle attitude — lean angle, roll rate, trail braking, wheelie detection.
-What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md).
+What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.html).
 
 ## Targets
 
@@ -43,13 +43,13 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.md
 **The roadmap is the Notion board**
 ([track-buddy-roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02)) —
 every item with its state, its priority and the measured reason it exists.
-[11 §7](docs/11-engineering.md#7-build-order) keeps the phases themselves: what each
+[11 §7](docs/11-engineering.html#7-build-order) keeps the phases themselves: what each
 one is and what it has to achieve, not where it stands. *Next* in
-[docs/STATUS.md](docs/STATUS.md) mirrors the board's running order for anyone working
+[docs/STATUS.html](docs/STATUS.html) mirrors the board's running order for anyone working
 from the repo alone.
 
 Building and validating are separate tracks
-([ADR 0008](docs/decisions/0008-build-and-validation-are-separate-tracks.md)). Build
+([ADR 0008](docs/decisions/0008-build-and-validation-are-separate-tracks.html)). Build
 every day against synthetic and road data; validate when track data arrives. Eight of
 the nine accuracy gates need no trackday. Metrics ship `Suppressed` until a fixture
 validates them.
@@ -70,7 +70,7 @@ validates them.
 `:core` and `:format` must never gain an Android dependency; CI enforces it. They also
 compile against the **Java 8 API surface**, because they run on the phone and Android
 lint does not analyse them — a Java 9+ call is a compile error here rather than a
-`NoSuchMethodError` on the bike ([ADR 0009](docs/decisions/0009-core-and-format-compile-against-androids-api-surface.md)).
+`NoSuchMethodError` on the bike ([ADR 0009](docs/decisions/0009-core-and-format-compile-against-androids-api-surface.html)).
 Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Conventions
@@ -85,7 +85,7 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Read this much, and no more
 
-**Always:** this file, then [docs/STATUS.md](docs/STATUS.md). That is ~2,000 words and
+**Always:** this file, then [docs/STATUS.html](docs/STATUS.html). That is ~2,000 words and
 it is enough to start. STATUS.md carries a compressed product summary at the top, so
 **you do not need Notion to begin work.**
 
@@ -93,17 +93,18 @@ Then read *only* what the task needs:
 
 | Reading | When |
 |---|---|
-| [00-principles.md](docs/00-principles.md) | before proposing anything that changes scope, or when something feels out of bounds. Binding — supersedes every other document. |
-| [11-engineering.md](docs/11-engineering.md) | §4 before touching the pipeline, §5 before an accuracy claim, §7 for the phase table and roadmap |
-| [10-product-spec.md](docs/10-product-spec.md) | when code cites a section number at you, or before changing what a metric means |
-| [16-what-we-measured.md](docs/16-what-we-measured.md) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
-| [13-metrics-feasibility.md](docs/13-metrics-feasibility.md) | before proposing a new metric — it says what is impossible and why |
+| [index.html](docs/index.html) | the table of contents for everything below. Start here when you do not already know which document you want. |
+| [00-principles.html](docs/00-principles.html) | before proposing anything that changes scope, or when something feels out of bounds. Binding — supersedes every other document. |
+| [11-engineering.html](docs/11-engineering.html) | §4 before touching the pipeline, §5 before an accuracy claim, §7 for the phase table and roadmap |
+| [10-product-spec.html](docs/10-product-spec.html) | when code cites a section number at you, or before changing what a metric means |
+| [16-what-we-measured.html](docs/16-what-we-measured.html) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
+| [13-metrics-feasibility.html](docs/13-metrics-feasibility.html) | before proposing a new metric — it says what is impossible and why |
 | [decisions/](docs/decisions/) | when you are about to re-litigate something. Check here first. |
-| [12-working-agreement.md](docs/12-working-agreement.md) | cross-machine workflow and session handoff |
-| [14-road-testing.md](docs/14-road-testing.md) | planning a ride, or deciding whether something needs a trackday |
-| [15-android-build-and-install.md](docs/15-android-build-and-install.md) | building the APK, installing it, pulling sessions, reading crash logs |
-| [03-accuracy-playbook.md](docs/03-accuracy-playbook.md) | the twelve accuracy levers — background research, cited from source |
-| [17-first-trackday-rca.md](docs/17-first-trackday-rca.md) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
+| [12-working-agreement.html](docs/12-working-agreement.html) | cross-machine workflow and session handoff |
+| [14-road-testing.html](docs/14-road-testing.html) | planning a ride, or deciding whether something needs a trackday |
+| [15-android-build-and-install.html](docs/15-android-build-and-install.html) | building the APK, installing it, pulling sessions, reading crash logs |
+| [03-accuracy-playbook.html](docs/03-accuracy-playbook.html) | the twelve accuracy levers — background research, cited from source |
+| [17-first-trackday-rca.html](docs/17-first-trackday-rca.html) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
 | [reviews/](docs/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
 | [AGENTS.md](AGENTS.md) | only if you are an executor working a packet |
 
@@ -189,11 +190,29 @@ beside them:
 | how to build, install, pull sessions, debug | progress reporting, competitive work |
 | review checklists a human walks with a phone | anything a non-engineer would read |
 
-`docs/STATUS.md` stays, and stays engineering: **where the work is right now** — what
+`docs/STATUS.html` stays, and stays engineering: **where the work is right now** — what
 is half-finished, what is broken, what to run next, what is unverified. It carries a
 compressed product summary at the top so an agent can start without a Notion
 round-trip, and that block is the only product context in `docs/`. The ordered list of
 what to build, with status, is Notion's.
+
+### Engineering documentation is HTML
+
+Everything under `docs/` is `.html`, with `docs/index.html` as the table of contents and
+`docs/style.css` as the only stylesheet. Write new documents and new ADRs as HTML.
+
+- **`docs/` only.** `CLAUDE.md`, `AGENTS.md`, the root `README.md` and everything under
+  `.handoff/` stay markdown. Agents and tooling load those as plain text, and the one
+  place that must stay cheap to read should not be wrapped in tags.
+- **No CDN and no JavaScript.** A page must render correctly opened straight off disk
+  with no network, like everything else in this project.
+- **Cite docs by their `.html` path**, in KDoc and from other docs. Give every heading an
+  explicit `id`, because things link to them.
+- **Add a row to `docs/index.html`** when you add a page. A document nothing links to is
+  a document nobody reads.
+
+One consequence worth knowing: GitHub shows these files as tags rather than as prose. Read
+them from disk, starting at `docs/index.html`.
 
 When a session changes what is being built or finishes something, **update the Notion
 board as well as `STATUS.md`.** A roadmap only in a git repo is a roadmap only
@@ -217,7 +236,7 @@ and the loop is the part that gets forgotten.
    Sessions cannot see each other, so the defects live at the seams — a parameter one
    session added that another was supposed to pass, a doc two sessions both corrected.
 4. **Then documentation, once, on the merged result.** Move the Notion board items,
-   update `docs/STATUS.md`, and fix whatever the work proved wrong in the docs. Never
+   update `docs/STATUS.html`, and fix whatever the work proved wrong in the docs. Never
    per-branch: the documentation should see one coherent change, not three partial ones.
 5. **Then close the sessions.** A session kept alive "in case" is holding context nobody
    is reading.
@@ -233,7 +252,7 @@ Two things that are easy to get wrong:
 
 ## Session ritual
 
-Start: `git pull --rebase && git lfs pull`, then read `docs/STATUS.md`.
-End: update `docs/STATUS.md` (Now / Done / In flight / Next), write an ADR if a real
+Start: `git pull --rebase && git lfs pull`, then read `docs/STATUS.html`.
+End: update `docs/STATUS.html` (Now / Done / In flight / Next), write an ADR if a real
 decision was made, commit everything including WIP, push. Never leave a machine with
 uncommitted work.

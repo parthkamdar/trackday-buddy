@@ -49,7 +49,7 @@ public data class LapComparison(
      */
     val note: String,
 ) {
-    /** The docs/11-engineering.md §5 competitive-baseline gate. */
+    /** The docs/11-engineering.html §5 competitive-baseline gate. */
     public val gatePasses: Boolean
         get() = pairs.size >= LapComparator.MIN_OVERLAP_LAPS &&
             sigmaMs < LapComparator.COMPETITIVE_BASELINE_SIGMA_MS
@@ -75,7 +75,7 @@ public object LapComparator {
      */
     public const val MIN_OVERLAP_LAPS: Int = 3
 
-    /** docs/11-engineering.md §5, competitive baseline. */
+    /** docs/11-engineering.html §5, competitive baseline. */
     public const val COMPETITIVE_BASELINE_SIGMA_MS: Double = 50.0
 
     /**

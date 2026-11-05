@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  *
  * Two renderers draw this: the phone's `MapView`, with a `Canvas`, and `tdb map`, with
  * SVG. **A map that disagrees with the timing is worse than no map, because it looks
- * authoritative** (docs/10-product-spec.md §2.6) — and two renderers that each decide
+ * authoritative** (docs/10-product-spec.html §2.6) — and two renderers that each decide
  * for themselves where the track is, how wide to draw it and what counts as fast are
  * two maps that will eventually disagree with each other as well.
  *
@@ -52,7 +52,7 @@ public data class MapScene(
          * An assumption, stated rather than hidden: OSM carries no width for Aruani,
          * and a kart circuit runs 6-8 m. Once a centreline is averaged from the
          * rider's own laps the width can be measured from how much of it they actually
-         * use, which is both real and more useful (docs/10-product-spec.md §2.6).
+         * use, which is both real and more useful (docs/10-product-spec.html §2.6).
          */
         public const val ASSUMED_TRACK_WIDTH_M: Double = 7.0
 
@@ -99,7 +99,7 @@ public data class MapScene(
                 .map { frame.toEnu(GeoPoint(it.latDeg, it.lonDeg)) }
 
             // The top speed in THIS session, never an absolute scale: a slow session
-            // must not render as a failure (docs/10-product-spec.md §2.6).
+            // must not render as a failure (docs/10-product-spec.html §2.6).
             val top = fixes.maxOfOrNull { it.speedMps }
                 ?.takeIf { it > MIN_MEANINGFUL_TOP_SPEED_MPS }
                 ?: MIN_MEANINGFUL_TOP_SPEED_MPS

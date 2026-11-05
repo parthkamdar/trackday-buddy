@@ -26,7 +26,7 @@ public enum class FindingKind {
  * One thing worth telling a rider, and everything needed to decide whether to.
  *
  * Layer 1 of the debrief is three of these, one sentence each
- * (docs/10-product-spec.md, recovered in git history at `83171b3`). The rest of the
+ * (docs/10-product-spec.html, recovered in git history at `83171b3`). The rest of the
  * fields are Layer 2 and the audit trail: what it is worth, what it rests on, and
  * whether what it rests on may be shown at all.
  */
@@ -102,7 +102,7 @@ public data class Debrief(
      * Findings we found and may not show, with the reason on each one's [Finding.backing].
      *
      * Not a debugging aid. While nothing is validated
-     * (docs/decisions/0008-build-and-validation-are-separate-tracks.md) this list is
+     * (docs/decisions/0008-build-and-validation-are-separate-tracks.html) this list is
      * the entire output, and a debrief that silently showed nothing would be
      * indistinguishable from a session with nothing wrong in it.
      */

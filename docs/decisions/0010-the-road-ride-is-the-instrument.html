@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0010 — The road ride is the instrument, and an observation is not a coaching claim</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0010--the-road-ride-is-the-instrument-and-an-observation-is-not-a-coaching-claim">0010 — The road ride is the instrument, and an observation is not a coaching claim</h1>
+<p>Date: 2026-10-30 · Status: accepted</p>
+<h2 id="context">Context</h2>
+<p>Two commutes on 2026-10-30 recorded 706,190 and 581,490 records, 416 and 419 fixes, both dual-band with valid carrier phase. On the phone they read as blank pages. Three separate causes, and only one of them was a decision anyone made.</p>
+<p><strong>One.</strong> <code>DebriefPipeline.run</code> returned null when the track had no start/finish line, so no track meant no laps meant no pipeline meant no screen. A ride that happened was indistinguishable from a capture that failed.</p>
+<p><strong>Two.</strong> Everything the pipeline computed was hung off a <code>LapSet</code>. <code>TrackTraceBuilder.build</code> takes laps; <code>CornerPhases.analyse</code> takes a lap; the metric table is a table of corners seen repeatedly. That is correct for the metrics it was built for — <a href="../10-product-spec.html">10 §1</a>'s suppression column reads "&lt; 3 clean laps", "&lt; 5 clean laps", "&lt; 10 laps", because left/right asymmetry and brake-point scatter are <em>spreads across repetitions</em> and a single pass has no spread. It was never correct for distance, top speed, time moving or peak braking, which need one pass. A lap had quietly become the unit of everything, and nobody decided that.</p>
+<p><strong>Three.</strong> <code>MetricValidation.VALIDATED</code> is empty (<a href="0008-build-and-validation-are-separate-tracks.html">ADR 0008</a>), so every metric suppresses — correctly, and at a circuit with twenty laps it still would.</p>
+<p>Underneath all three sits a scheduling problem this project cannot engineer its way around. <strong>A trackday comes round about once a week. A commute comes round twice a day.</strong> Eight of the nine accuracy gates in <a href="../11-engineering.html">11 §5</a> need no circuit, and the reason they can be closed at all is that road data is frequent. But a pipeline that shows nothing without a track cannot be checked on the road, and a validation strategy whose instrument is unreadable is not a strategy.</p>
+<p><a href="../00-principles.html">P3</a> says "circuit riding on tarmac… no street mode, no navigation", and that is binding. The tension is only apparent: P3 settles what the <em>product</em> is for. It does not say the app may not tell a rider what their recording contains — and <a href="../14-road-testing.html">14-road-testing.html</a> already makes road rides a first-class development tool.</p>
+<h2 id="decision">Decision</h2>
+<p><strong><code>DebriefPipeline.run</code> never returns null, and takes a nullable track.</strong> No line still means no laps, because a start/finish is never inferred (P6) — inventing one gives entirely plausible lap times measured from the wrong place, and nothing downstream could detect it. But the stages that could not run are null fields with a sentence in <code>limitations</code>, and the ride is described either way.</p>
+<p><strong>A session digest is computed from fixes alone.</strong> <code>SessionDigest</code> gives distance, top speed, time moving, average moving speed, hardest braking, hardest acceleration and peak lateral acceleration, from a <code>List&lt;FixSample&gt;</code> and nothing else. <code>SessionDigest.forSpan</code> gives the same figures for one lap, so a rider who completes a single lap has a benchmark instead of waiting for three.</p>
+<p><strong>Observations ship; coaching claims wait.</strong> <code>MetricValidation.OBSERVATIONS</code> passes the validation gate, and the line is drawn at <em>claims about technique</em>, not at numbers:</p>
+<table>
+<thead>
+<tr><th></th><th>A gated metric</th><th>An observation</th></tr>
+</thead>
+<tbody>
+<tr><td>What it is</td><td>an inference about the rider</td><td>the receiver's channel restated</td></tr>
+<tr><td>How it is built</td><td>segmentation → corner model → comparison across laps</td><td>integrated or differentiated directly</td></tr>
+<tr><td>How it can be wrong</td><td>silently, at any of those steps</td><td>by the receiver's own stated accuracy</td></tr>
+<tr><td>How it gets checked</td><td>a second timing system at a circuit</td><td>an odometer, a speedo, a map</td></tr>
+</tbody>
+</table>
+<p>Nothing in <code>OBSERVATIONS</code> is ranked, compared across laps, or turned into advice. A test fails if a coaching metric is ever added to it.</p>
+<p><strong>A value whose uncertainty exceeds it is suppressed.</strong> <code>Metric.meaningful</code> returns <code>Suppressed(UNCERTAIN)</code> rather than <code>Known</code>. "0.23 g ±1.55" is the receiver saying it does not know, written in the shape of a number that does — and a rider skims the figure, not the tolerance. P4 says a value ships with its uncertainty; the corollary nobody had written down is that when the uncertainty swallows the value there is nothing left.</p>
+<p><strong>Peak lateral acceleration is named "hardest turn", never lean angle.</strong> It is the rider's <em>path</em> curving, which GNSS sees directly. A pocket-carried phone cannot know the motorcycle's attitude (<a href="../13-metrics-feasibility.html">13</a>) and the same lateral acceleration is reached at very different lean angles on different machines.</p>
+<p><strong><code>tdb ride &lt;session&gt;</code> is the desktop instrument.</strong> It asks for a log and nothing else, because the thing a road ride does not have is a track with a start/finish line.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>The road is now a usable instrument. Every figure in a digest can be checked against something the rider already has, which is how the suppressed table eventually drains.</li>
+<li><code>:core</code> gains <code>PathLength</code>, lifted out of <code>LapDetector</code> so that lap debounce and "how far did you ride" cannot measure distance differently. One ride, one answer.</li>
+<li>P4's wall has exactly one documented hole in it, with a test guarding the edges. That is a real cost and the reason it is an ADR rather than a commit.</li>
+<li>The phone shows numbers before anything has been validated at a track. The risk is that a rider — currently Parth — comes to trust a figure by familiarity. The mitigation is the uncertainty printed beside every one of them, and that none of them is advice.</li>
+<li>This is <strong>not street mode</strong> and must not grow into one. No navigation, no route history, no trip log, no scoring of road riding. The digest exists because a track session is rare and the instrument has to be available daily.</li>
+</ul>
+</main>
+</body>
+</html>

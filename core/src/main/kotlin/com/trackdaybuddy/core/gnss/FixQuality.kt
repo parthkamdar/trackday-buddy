@@ -7,7 +7,7 @@ package com.trackdaybuddy.core.gnss
  * reports horizontal accuracy as a coarse ladder — measured on 2026-10-28, it emits
  * only 3, 4, 6, 8, 12, 16, 24, 32, 48 and 96, roughly 1.5x steps — so the number is a
  * quality bucket the chipset has chosen, not an error estimate
- * (docs/13-metrics-feasibility.md). Treating it as a variance would be reading precision
+ * (docs/13-metrics-feasibility.html). Treating it as a variance would be reading precision
  * into a label. Treating it as a three-level gate is reading it for what it is.
  */
 public enum class FixQuality {
@@ -31,7 +31,7 @@ public enum class FixQuality {
  * Every threshold is a *rung of the reported ladder*, not a round number we liked. That
  * matters: picking "10 m" would silently behave as 8 m on this chipset and as something
  * else on the next one, which is the kind of hidden device dependence
- * docs/00-principles.md warns about.
+ * docs/00-principles.html warns about.
  */
 public object FixClassifier {
 

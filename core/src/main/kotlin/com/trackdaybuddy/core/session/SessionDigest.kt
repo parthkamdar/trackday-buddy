@@ -54,7 +54,7 @@ public data class SessionDigest(
      *
      * This is the rider's *path* curving, which GNSS sees directly. It is not lean
      * angle and must never be presented as lean angle: a pocket-carried phone cannot
-     * know the motorcycle's attitude (docs/13-metrics-feasibility.md), and the same
+     * know the motorcycle's attitude (docs/13-metrics-feasibility.html), and the same
      * lateral acceleration is reached at very different lean angles on different bikes.
      */
     public val peakLateralMps2: Metric,
@@ -355,7 +355,7 @@ public data class SessionDigest(
          *
          * Six of these figures are in [MetricValidation.OBSERVATIONS] and pass
          * through unchanged. The seventh is not, and must not
-         * (docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.md).
+         * (docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.html).
          */
         private fun gate(id: MetricId, computed: Metric): Metric =
             MetricValidation.gate(id, computed)

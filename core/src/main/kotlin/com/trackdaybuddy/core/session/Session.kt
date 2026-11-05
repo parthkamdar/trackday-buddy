@@ -11,7 +11,7 @@ import com.trackdaybuddy.format.SessionManifest
 /**
  * A session after ingest: ordered, projected, and judged.
  *
- * Stage 1 and 2 of the pipeline (docs/11-engineering.md §4) land here. Everything
+ * Stage 1 and 2 of the pipeline (docs/11-engineering.html §4) land here. Everything
  * downstream — laps, sectors, corners, metrics — reads this and never the raw log, so
  * there is exactly one place where "what the phone recorded" becomes "where the
  * motorcycle was".
@@ -36,7 +36,7 @@ public data class Session(
  * [enu] is the position in the session frame. [speedMps] is the receiver's Doppler
  * speed, which is a far better channel than differentiating [enu] and is why the
  * position's own accuracy bucket matters less than it looks
- * (docs/13-metrics-feasibility.md).
+ * (docs/13-metrics-feasibility.html).
  */
 public data class FixSample(
     public val tNanos: Long,

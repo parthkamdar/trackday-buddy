@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0009 — :core and :format compile against Android&#x27;s API surface</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0009--core-and-format-compile-against-androids-api-surface">0009 — <code>:core</code> and <code>:format</code> compile against Android's API surface</h1>
+<p>Date: 2026-10-30 · Status: accepted</p>
+<h2 id="context">Context</h2>
+<p>On 2026-10-30 the debrief screen reported "That session could not be read" for a commute that had recorded perfectly. The cause:</p>
+<pre><code>NoSuchMethodError: No virtual method readNBytes([BII)I in class Ljava/io/InputStream;</code></pre>
+<p><code>InputStream.readNBytes(byte[], int, int)</code> is <strong>Java 9</strong>. Android did not add it until <strong>API 33</strong>. The Note 10 is <strong>API 31</strong>.</p>
+<p>The call had been in <code>LogReader</code> since the first commit of the project. So <strong>reading a session on the phone had never once worked</strong> — not on the day "Check last session" was shipped, not on the day "Lap times on the phone" was shipped. It compiled. 425 JVM tests passed. The phone threw every time, and <code>MainActivity</code> caught the throwable and printed it into the Logs tab as a line of text, where it read as a log entry rather than as a feature that did not exist.</p>
+<p><strong>Android lint is the check that should have caught this, and it is structurally blind to it.</strong> Every build prints:</p>
+<pre><code>Warning: Lint will treat :core as an external dependency and not analyze it.
+Warning: Lint will treat :format as an external dependency and not analyze it.</code></pre>
+<p><code>:core</code> and <code>:format</code> are plain Kotlin/JVM modules, not Android library modules, so lint skips them — and they are precisely the modules that read files, parse formats and do the maths that runs on the phone. <code>:app</code> is lint-checked and contains almost no logic. The safety net covers the thin part and not the thick part.</p>
+<p>This is the third API-level defect of the same family. The first was <code>GnssMeasurementRequest.Builder.setIntervalMillis</code> (API 33, guarded at API 31), which lint <em>did</em> catch because it was in <code>:app</code>. The second was <code>HIGH_SAMPLING_RATE_SENSORS</code>. Both compiled and both failed on the primary device.</p>
+<h2 id="decision">Decision</h2>
+<p><strong><code>:core</code> and <code>:format</code> compile their <code>main</code> source sets against the Java 8 API surface</strong>, with <code>-Xjdk-release=8</code> and a matching Java 8 bytecode target.</p>
+<p>Java 8 is the baseline minSdk 29 can be relied on to provide. The modules are still <em>built</em> with JDK 17 — only the visible API surface is restricted. A Java 9+ call is now a compile error on this machine instead of a <code>NoSuchMethodError</code> on a motorcycle.</p>
+<p>Test source sets keep Java 17. Tests run here and never reach a phone; JUnit 6 requires 17, and restricting them would buy nothing.</p>
+<p><code>:replay</code> is unrestricted. It is a desktop CLI and the binding principle is that desktop exists for development only.</p>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>A whole class of defect moves from "found by a rider, days later, on a ride that cannot be repeated" to "found by the compiler, in seconds".</li>
+<li><code>java.time</code> remains available: it is Java 8, and Android has had it since API 26.</li>
+<li>Writing <code>List.of</code> or <code>Map.of</code> in <code>:core</code> is now a compile error. Kotlin's <code>listOf</code> and <code>mapOf</code> are the idiomatic forms here anyway and are unaffected.</li>
+<li>The restriction is verified rather than assumed: adding <code>List.of(1, 2)</code> to <code>:format</code> fails the build, and removing it passes. The shipped jars are class file version 52.</li>
+<li><code>:app</code> is unaffected — it is an Android module and keeps Java 17 source compatibility with lint checking it.</li>
+</ul>
+<h2 id="what-this-does-not-fix">What this does not fix</h2>
+<p>Lint still does not analyse <code>:core</code> and <code>:format</code>, so an <em>Android</em> API misuse in them would still slip through. Nothing there touches an Android API today, and <code>checkNoAndroidAll</code> fails the build if that changes — so the two guards together cover it. If <code>:core</code> ever gains an Android dependency, this ADR needs revisiting along with that decision.</p>
+</main>
+</body>
+</html>
