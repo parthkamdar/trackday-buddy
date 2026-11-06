@@ -48,7 +48,7 @@ reading.</p>
 <tr><td><a href="15-android-build-and-install.html">Building the app and getting it onto the phone</a></td><td>building the APK, installing it, pulling sessions, reading crash logs</td></tr>
 <tr><td><a href="16-what-we-measured.html">What we measured</a></td><td>before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed.</td></tr>
 <tr><td><a href="17-first-trackday-rca.html">17 — Aruani, 2026-11-01: what went wrong</a></td><td>before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained.</td></tr>
-<tr><td><a href="18-what-the-competitors-do.html">18 — What RaceChrono and TrackAddict actually do</a></td><td>before building anything the competition has already solved, and before trusting ADR 0014's three candidates for the distance gap. It is what the two teardowns mean for our plan: borrow, improve, invent.</td></tr>
+<tr><td><a href="18-what-the-competitors-do.html">18 — What RaceChrono and TrackAddict actually do</a></td><td>before building anything the competition has already solved, and before trusting ADR 0014's three candidates for the distance gap — two of the three are now excluded. It is what the two teardowns mean for our plan: borrow, improve, invent.</td></tr>
 <tr><td><a href="dev-setup.html">Dev setup</a></td><td>setting up either machine: the JDK, Gradle and Android SDK versions, and the two gitignored files a build needs</td></tr>
 </tbody>
 </table>
@@ -77,7 +77,7 @@ before re-litigating anything.</strong></p>
 <tr><td><a href="decisions/0011-the-phone-draws-a-satellite-backdrop.html">0011</a></td><td>The phone draws the satellite backdrop ADR 0006 chose</td><td class="adr-status">accepted</td></tr>
 <tr><td><a href="decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.html">0012</a></td><td>A backdrop is framed on the track, not on the screen</td><td class="adr-status">accepted · supersedes part of 0011</td></tr>
 <tr><td><a href="decisions/0013-an-observation-is-a-channel-the-receiver-reports.html">0013</a></td><td>An observation is a channel the receiver reports, not anything computable from one pass</td><td class="adr-status">accepted · amends 0010</td></tr>
-<tr><td><a href="decisions/0014-record-two-location-providers-at-once.html">0014</a></td><td>Record two location providers at once</td><td class="adr-status">accepted</td></tr>
+<tr><td><a href="decisions/0014-record-two-location-providers-at-once.html">0014</a></td><td>Record two location providers at once</td><td class="adr-status">accepted · <strong>answered 2026-11-06</strong> — the fused provider recovers nothing, and the decision is not superseded</td></tr>
 <tr><td><a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">0015</a></td><td>The lap debounce comes from the track, never from the crossings we found</td><td class="adr-status">accepted · corrects 17 §F3 — the mechanism is real, the Aruani evidence for it was not</td></tr>
 <tr><td><a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">0016</a></td><td>A session states how far it may be believed, before it states anything else</td><td class="adr-status">accepted · implements 17 §7 A1 and A3 · builds on 0013</td></tr>
 </tbody>

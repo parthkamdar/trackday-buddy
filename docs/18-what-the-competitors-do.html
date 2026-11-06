@@ -325,6 +325,33 @@ loss is not inherent to the <em>method</em>; what is not established is its size
 track.</p>
 </div>
 
+<p><strong>Confirmed by our own ride, 2026-11-06 — and this is no longer the teardowns'
+conclusion on loan.</strong> Three road sessions on the same phone, same trouser pocket, no
+throttling, give the controlled comparison:</p>
+
+<table>
+<tr><th></th><th>Aruani S1 / S2 / S3</th><th>road T1 / T2 / T3</th></tr>
+<tr><td>satellites visible</td><td>45 / 45 / 43</td><td>47 / 46 / 46</td></tr>
+<tr><td><strong>satellites used, median</strong></td><td><strong>16 / 10 / 10</strong></td><td><strong>23 / 27 / 25</strong></td></tr>
+<tr><td><strong>fix rate</strong></td><td><strong>0.97 / 0.87 / 0.76 Hz</strong></td><td><strong>1.00 / 0.99 / 0.96 Hz</strong></td></tr>
+<tr><td>dropouts</td><td>11 / 61 / 54</td><td>0 / 0 / 3</td></tr>
+<tr><td>median h-accuracy</td><td>8 / 24 / 24 m</td><td>8 / 8 / 8 m</td></tr>
+</table>
+
+<p>With the fix stream intact, chord-summing landed within about <strong>6 %</strong> of a
+map-estimated route on all three trips. With it collapsed, the same code is 16–37 % short. The
+mount, body shadowing and heat are excluded because they were held constant; <strong>why a
+receiver seeing 45 satellites uses 10 is still unexplained</strong>, and that ride cannot
+separate the venue from the riding because both changed at once.
+<a href="16-what-we-measured.html#the-gap-is-the-fix-stream-and-it-is-not-sky-view">16, "The gap is the fix stream"</a>
+has the figures and the caveats; the raw logs are not in the repository.</p>
+
+<p>One correction to <a href="#12-distance-is-summed-from-positions-not-integrated-from-speed">§1.2</a>'s
+reasoning while we are here. It explained the chord shortfall as corner-cutting at 1&nbsp;Hz,
+and that cannot be the whole story: the <em>road</em> ride is also about 1&nbsp;Hz and
+chord-summing was accurate to 6&nbsp;% there. Corner-cutting needs corners taken faster than
+the fix rate resolves — it is a track effect, not a 1&nbsp;Hz effect.</p>
+
 <h3 id="82-a-gate-is-a-circle">8.2 TrackAddict's gate is a circle, not a line — the largest borrow on this page</h3>
 
 <p>This was question 4, asked because at 1&nbsp;Hz a radius test and a segment test differ
@@ -424,18 +451,31 @@ largest single borrow available, aimed squarely at F2, and the geometry is alrea
 the test, not the number. This is the same B3 as before — "a noise-aware gate" — now with a
 shape, so it keeps B3's other requirement: <strong>a gate that is missed must be missed
 loudly</strong>, reported rather than silently absorbed.</li>
-<li><strong>B0 — ride it, for the fix rate.</strong> Promoted above chord distance, and this
-is where the old separate "fix rate" item goes. §8.1 moves the distance gap onto the fix
-stream, and 0.76&nbsp;Hz on a phone asked for 10&nbsp;Hz is the clearest unexplained number we
-hold.</li>
+<li><strong>B5 — a controlled repeat of the road ride, for the collapse. Was B0.</strong>
+B0 was ridden on 2026-11-06 and is <strong>done</strong>: it excluded the fused provider, the
+mount, body shadowing and heat, and it confirmed that a healthy fix stream is worth about
+6&nbsp;% where a collapsed one costs 16–37&nbsp;%. It did <em>not</em> explain the collapse,
+because it changed the venue, the mobile data and the riding all at once. B5 is the same ride
+with one variable moved at a time, and <strong>median satellites used</strong> — 23–27 healthy
+against 10 collapsed — is the readout, not distance. 0.76&nbsp;Hz on a phone asked for
+10&nbsp;Hz is still the clearest unexplained number we hold.</li>
 <li><strong>B4 — chord-summed distance, with a standstill speed gate. New.</strong> Still
 worth doing, no longer first: a measured 12–14&nbsp;% on two of three sessions, and now known
-to be a partial fix rather than the fix.</li>
+to be a partial fix rather than the fix. <strong>Strengthened 2026-11-06:</strong> on the road
+ride chord beat Doppler on all three trips and landed within about 6&nbsp;% of a map-estimated
+route, while Doppler was short every time — the first evidence for chord against an external
+reference rather than against our other channel.</li>
 <li><strong>B2 — lap detection from path shape.</strong> Unchanged by the answers, and still
 the principled fix for the lap counts, but B3 is far cheaper and aimed at the same failure, so
 B3 goes first.</li>
 <li><strong>B1 — TDCP velocity. Stays demoted.</strong> Nothing in the answers revives the
 hypothesis that justified it, and §8.1 points the distance problem elsewhere.</li>
+<li><strong>C2 — a road ride with the odometer read, per session. Rewritten 2026-11-06.</strong>
+The 2026-11-06 ride was referenced against Parth's own Google Maps route estimates, with his
+stated ±200–300&nbsp;m. That was enough to kill the fused-provider hypothesis and to show chord
+beats Doppler; it is <strong>too soft to set a CI threshold against</strong>, since ±300&nbsp;m
+on 3.4&nbsp;km is ±8.8&nbsp;%. A gate on <code>DISTANCE_RIDDEN</code> needs the trip meter
+photographed or written down at the start and end of each session.</li>
 </ol>
 
 <h3 id="85-one-difference-we-should-keep">8.5 One difference we should keep</h3>

@@ -116,10 +116,18 @@ speedAccuracyMps = if (location.hasSpeedAccuracy()) … else -1f,   // guarded</
 <tr><td>its lap distance</td><td>0.88–0.91 km</td><td>0.86–0.92 km</td><td>0.86–0.92 km</td></tr>
 <tr><td><strong>RaceChrono session</strong></td><td><strong>9.222 km</strong></td><td><strong>12.444 km</strong></td><td><strong>10.714 km</strong></td></tr>
 <tr><td><strong>odometer</strong></td><td><strong>8.9 km</strong></td><td><strong>12.3 km</strong></td><td><strong>10.6 km</strong></td></tr>
-<tr><td><strong>ours</strong></td><td><strong>6.60 km</strong></td><td><strong>7.66 km</strong></td><td><strong>6.67 km</strong></td></tr>
+<tr><td><strong>ours</strong> — speed-integrated (see note)</td><td><strong>6.60 km</strong></td><td><strong>7.66 km</strong></td><td><strong>6.67 km</strong></td></tr>
 </tbody>
 </table>
 <p><strong>RaceChrono and the trip meter agree to 1–4 %.</strong> Two independent references, one of them mechanical. My earlier hypothesis that the odometer over-read was wrong, and I had put it at about even odds; it is now excluded.</p>
+<blockquote>
+<p><strong>Which method the <code>ours</code> row is — recorded 2026-11-06.</strong> It is
+<strong>Doppler speed-integration</strong>, the channel the code uses. Summing chords between
+the same positions gives <strong>7.439 / 8.702 / 6.675 km</strong> — better on S1 and S2 by
+13–14 %, identical on S3, and still 16–37 % short. Reproduce with
+<code>./tdb providers &lt;fixture&gt;</code>. Neither method reaches the odometer, so this does
+not change §4's conclusion; it means the shortfall is not an artefact of one formula.</p>
+</blockquote>
 <h3 id="it-does-not-even-need-racechronos-distance">It does not even need RaceChrono's distance</h3>
 <p>The strongest form of the argument uses only its lap <strong>count</strong> and lap <strong>times</strong>, plus the circuit's own surveyed length:</p>
 <blockquote>
@@ -159,6 +167,39 @@ speedAccuracyMps = if (location.hasSpeedAccuracy()) … else -1f,   // guarded</
 </tbody>
 </table>
 <p>The third is the one we were going to build anyway, and §6 of our own <code>tdb inspect</code> output is the reason to expect it to work: <strong>the receiver was tracking 43 satellites per epoch while using 8 in its position solution.</strong> There is far more signal in the raw measurements than the chipset's PVT is making use of.</p>
+<div class="status-card">
+<p><strong>Two of the three candidates are now excluded — 2026-11-06, and the question is
+not closed.</strong></p>
+<p><strong>Candidate 1, the fused provider: excluded.</strong> A three-session road ride on a
+v3 build logged both streams at once. <code>FUSED_PROVIDER</code> measured 98 %, 99 % and
+103 % of what <code>GPS_PROVIDER</code> measured, and dropped more fixes rather than fewer
+(0&nbsp;/&nbsp;4&nbsp;/&nbsp;25 against 0&nbsp;/&nbsp;0&nbsp;/&nbsp;3). It does not dead-reckon
+through anything. Figures and caveats in
+<a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16, "Bangalore city roads, 2026-11-06"</a>;
+<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a> records the
+outcome.</p>
+<p><strong>Candidate 2, the update rate: already excluded</strong> by ADR 0014 — asking
+<code>GPS_PROVIDER</code> for 100 ms changes nothing, because the Note 10 answers at 1 Hz
+either way.</p>
+<p><strong>Candidate 3 is what is left</strong>, and the teardowns have since shown RaceChrono
+does <em>not</em> read raw measurements either
+(<a href="18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a>),
+so it cannot be <em>its</em> trick. It remains our own best lever, for the reason below.</p>
+<p><strong>What the question has turned into.</strong> RaceChrono sums chords between its
+recorded fixes — that is settled, decoded from its own engine and checked against its odometer
+to a median 0.000 m per step. Summing chords between <em>our</em> recorded fixes on the same
+sessions gives 7.439&nbsp;/&nbsp;8.702&nbsp;/&nbsp;6.675&nbsp;km, against its
+9.222&nbsp;/&nbsp;12.444&nbsp;/&nbsp;10.714. Same receiver, same formula, 19–38 % apart.
+<strong>So the difference is in the fixes themselves, not in what either app does with
+them</strong> — how many there are, where they are, and what span they cover.</p>
+<p><strong>What the same ride did not answer, and must stay open: why a receiver seeing 45
+satellites uses 10.</strong> On the road the median satellites used was 23&nbsp;/&nbsp;27&nbsp;/&nbsp;25
+and the fix rate 1.00&nbsp;/&nbsp;0.99&nbsp;/&nbsp;0.96&nbsp;Hz, against 16&nbsp;/&nbsp;10&nbsp;/&nbsp;10
+and 0.97&nbsp;/&nbsp;0.87&nbsp;/&nbsp;0.76&nbsp;Hz at Aruani — same phone, same trouser pocket, no
+throttling in either, so the mount, body shadowing and heat are out. But the ride changed the
+venue, the mobile data and the riding all at once, so it cannot separate them. <strong>The
+collapse itself is still unexplained.</strong></p>
+</div>
 <h2 id="5-the-reference-data-and-what-it-took-to-get-it">5. The reference data, and what it took to get it</h2>
 <p>RaceChrono's three <strong>CSV exports</strong> each stop at <strong>elapsed_time 121.0 s</strong> — 2420 rows, all of them before or at the very start of riding. They are not a lap-time reference and not a distance reference.</p>
 <p>They were still worth having, for the one thing they prove: over the window they cover, the two apps' reported positions differ by a median of 2.5 / 4.1 / 8.2 m. Both were reading the same receiver, so our fix request is not the difference between us.</p>

@@ -115,7 +115,7 @@
 </ul>
 <h2 id="two-findings-that-change-how-laps-are-measured">Two findings that change how laps are measured</h2>
 <p>Both came out of simulating a session on Aruani's real OSM geometry on 2026-10-29, with the position noise the Note 10 actually reports.</p>
-<h3 id="distance-must-come-from-speed-never-from-summing-positions">Distance must come from speed, never from summing positions</h3>
+<h3 id="distance-must-come-from-speed-never-from-summing-positions">Distance must come from speed, never from summing positions. <strong>Half of this is wrong — corrected 2026-11-06 below.</strong></h3>
 <p>Adding up the straight lines between fixes is the obvious method and is badly wrong once the positions are noisy — noise does not cancel when lengths are added, because a random walk is longer than the line through it. Measured on a simulated 809 m lap:</p>
 <table>
 <thead>
@@ -130,6 +130,29 @@
 </table>
 <p>This is <a href="03-accuracy-playbook.html">03 §1</a> — Doppler speed is the primary channel, not position — with a number attached for the first time.</p>
 <p><strong>It means a figure already reported here was wrong.</strong> The 21.7-minute road session was described as 2.56 km; it is <strong>1.92 km</strong>, and the pocket session is 1.82 km rather than 2.1 km. Both were overstated by about a third by exactly this effect. Corrected above, and pinned by a test that also checks the wrong method still fails, so the reason stays on record.</p>
+<blockquote>
+<p><strong>Corrected 2026-11-06, by the first real ride that could test it.</strong> On
+<a href="#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">Bangalore roads</a>, against a
+map reference, chord-summing was out by <strong>−6.4 %, −5.9 % and +5.0 %</strong> and
+speed-integration by <strong>−16.8 %, −10.5 % and −5.4 %</strong>. Chord was the better
+channel on all three trips. The <strong>+30.8 % inflation this table predicts did not
+appear</strong> — it would have made trip 1 read 5.0 km against a 3.8 km route.</p>
+<p><strong>What is wrong is the noise model, not the arithmetic.</strong>
+<code>DistanceMeasurementTest.noisyCircle</code> draws a fresh independent Gaussian
+offset for every fix, and a random walk really is longer than the line through it. The
+Note 10's position error is evidently not independent between consecutive fixes — but
+<strong>its correlation has not been measured</strong>, so that is the explanation this
+data is consistent with, not a result. What the ride establishes is the outcome:
+<strong>a simulation with i.i.d. position noise does not predict this receiver.</strong></p>
+<p><strong>What still stands:</strong> the two corrected road figures in this section came
+from re-measuring the <em>same</em> logs both ways, and speed-integration remains the
+channel the code uses today. What falls is the word <em>never</em>, and with it the case
+for preferring Doppler on a clean road stream.</p>
+<p><strong>Not yet fixed in code.</strong> <code>PathLength</code>'s KDoc still states the
++31 % figure as the reason it integrates speed, and <code>DistanceMeasurementTest</code>
+still pins the simulated result. Both are correct about the simulation and misleading
+about the phone. That is a <code>:core</code> change, not a documentation one.</p>
+</blockquote>
 <h3 id="a-timing-gate-must-be-sized-for-the-receiver-not-just-the-track">A timing gate must be sized for the receiver, not just the track</h3>
 <p><a href="10-product-spec.html">10 §2.5.1</a> said trap width scales with track width. That is half the rule. A gate also has to be wide enough that a noisy position still lands inside it, and Aruani's imported 15 m trap is not. Eight laps simulated, laps correctly detected:</p>
 <table>
@@ -213,6 +236,14 @@
 <p><strong>It is not the pocket on its own.</strong> The 34-minute ride to the circuit that morning, same phone, same pocket, recorded 1998 fixes in 2025 s at 8 m median accuracy with 8 dropouts. Upright road riding does not reproduce it.</p>
 <p><strong>Reported horizontal accuracy is a coarse ladder</strong>, confirmed again: only 2, 4, 6, 8, 12, 16, 24, 32 and 48 appear in 2648 track fixes, and 48 is the ceiling.</p>
 <p><strong>The Doppler distance channel is sound at 8 m accuracy.</strong> On the ride to the circuit, speed-integration and chord-summing agree to <strong>3 %</strong> over 22 km (22.19 vs 22.86 km), against a straight-line distance of 16.31 km — a road circuity of 1.36. The arithmetic is not the problem; the input is.</p>
+<blockquote>
+<p><strong>"Sound" was too strong — amended 2026-11-06.</strong> That the two methods
+agree says only that they agree; neither was checked against a reference. On the
+<a href="#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">2026-11-06 ride</a>,
+also at 8 m reported accuracy, Doppler was <strong>10–17 % short on two of three trips</strong>
+and the two methods differed by 5–13 %, not 3 %. The claim that survives is the last
+sentence: the input is the problem.</p>
+</blockquote>
 <p><strong>At the track, distance under-reads by 30–40 %.</strong> Ours 6.60 / 7.66 / 6.67 km against RaceChrono's own lap tables (9.222 / 12.444 / 10.714 km) and the bike's trip meter (8.9 / 12.3 / 10.6 km), which agree with each other to 1–4 %. Session 2 alone holds 13 RaceChrono-timed laps of an 812 m circuit — at least 10.6 km — where we recorded 7.64.</p>
 <p><strong>The speed channel loses about 40 % while riding.</strong> Over all fixes, binned by satellites used: 3.3 km/h at 20+ satellites (stationary), then 27.0, 34.0, 31.0 and 29.3 km/h at 14–19, 10–13, 7–9 and 4–6. RaceChrono's lap times put the real figure at about <strong>52 km/h</strong>. The speed implied by differencing our own reported positions — 31 to 40 km/h — is also far short, so the position stream is travelling a shorter path than the motorcycle did.</p>
 <blockquote>
@@ -221,6 +252,97 @@
 <p><strong>Dropouts are not where the distance goes.</strong> Across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges.</p>
 <p><strong>The receiver tracks far more than it uses.</strong> 43 satellites per epoch carry valid carrier phase while the position solution uses 8 — which is the reason to expect TDCP to beat the chipset's own velocity.</p>
 <p><strong>Two apps on one phone see the same receiver.</strong> Over the 121 s that RaceChrono's export overlaps our log, the median difference between the two apps' reported positions is 2.5 / 4.1 / 8.2 m. <strong>How RaceChrono then produced a correct distance from it is unmeasured</strong> — three candidates in 17 §4, and an hour's riding separates them.</p>
+<h2 id="bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">Bangalore city roads, 2026-11-06 — a distance reference, and the fused provider excluded</h2>
+<p>Three sessions on the Note 10, 11:11–13:06, city roads, <strong>46.5 minutes recorded and 27 minutes of it moving</strong> — the rest is traffic. Phone in a trouser pocket, mobile data on, log format v3, so this is the first ride that can compare the two location providers. Reproduce any figure below with <code>./tdb providers &lt;log&gt;</code> and <code>./tdb inspect &lt;log&gt;</code>.</p>
+<div class="status-card">
+<p><strong>The raw logs are not in the repository.</strong> They are at <code>pulled/20261106-{111124,115858,124042}.tdblog</code> on the ubuntu machine and <code>.gitignore</code> excludes <code>*.tdblog</code> outside <code>tests/fixtures/</code>. Whether they become fixtures is Parth's call and has not been made, so <strong>no test and no doc may cite a fixture path for them yet.</strong></p>
+<p><strong>And the distance reference is a map estimate, not an odometer</strong> — the odometer was not read. Parth's own Google Maps route figures, in his words: trip 1 3.8 km, trip 2 3.4 km, trip 3 7.2 km, "consider a delta of 200-300 mts not more". That is ±7.9 %, ±8.8 % and ±4.2 %. Good enough to kill a hypothesis; <strong>too soft to set a CI threshold against.</strong></p>
+</div>
+<h3 id="the-fused-provider-recovers-nothing">The fused provider recovers nothing — <a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a>'s first candidate is dead</h3>
+<p><code>tdb providers</code>, the identical pipeline over each stream:</p>
+<table>
+<thead>
+<tr><th>trip</th><th>fused ÷ gps distance</th><th>gps dropouts</th><th>fused dropouts</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>98 %</td><td>0</td><td>0</td></tr>
+<tr><td>2</td><td>99 %</td><td>0</td><td>4</td></tr>
+<tr><td>3</td><td>103 %</td><td>3</td><td>25</td></tr>
+</tbody>
+</table>
+<p>The two providers agree on distance to 1–3 %, and the fused stream drops <em>more</em> fixes, not fewer. <strong>Switching providers recovers nothing.</strong> This is the question <a href="17-first-trackday-rca.html#the-one-thing-still-unexplained">17 §4</a>'s first candidate was written to ask, and the answer is no. The fused stream also carries no satellite count at all — median satellites reads 0 on all three — so it is a worse diagnostic channel as well.</p>
+<h3 id="chord-summing-is-right-on-the-road-and-is-not-the-fix-for-the-track">Chord-summing is right on the road, and is not the fix for the track</h3>
+<p>Against the map estimates, <code>GPS_PROVIDER</code>:</p>
+<table>
+<thead>
+<tr><th>trip</th><th>map estimate</th><th>chord</th><th>error</th><th>Doppler</th><th>error</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>3.8 km</td><td>3.558</td><td>−242 m (−6.4 %)</td><td>3.160</td><td>−640 m (−16.8 %)</td></tr>
+<tr><td>2</td><td>3.4 km</td><td>3.199</td><td>−201 m (−5.9 %)</td><td>3.043</td><td>−357 m (−10.5 %)</td></tr>
+<tr><td>3</td><td>7.2 km</td><td>7.557</td><td><strong>+357 m (+5.0 %)</strong></td><td>6.811</td><td>−389 m (−5.4 %)</td></tr>
+<tr><td><strong>total</strong></td><td><strong>14.4 km</strong></td><td><strong>14.314</strong></td><td>−86 m (−0.6 %)</td><td><strong>13.014</strong></td><td>−1386 m (−9.6 %)</td></tr>
+</tbody>
+</table>
+<p><strong>Chord beats Doppler on every trip, and Doppler is short on every trip</strong> — three negatives in a row is a bias, not noise.</p>
+<p>Two things this table must not be read as saying:</p>
+<ul>
+<li><strong>−0.6 % is not our accuracy.</strong> The per-trip errors are −6.4 %, −5.9 % and +5.0 % and they happen to cancel in the sum. The honest precision from this ride is about <strong>±6 %</strong>, which is roughly all a ±300 m reference can resolve anyway.</li>
+<li><strong>Chord is inside the stated ±300 m on two of three trips, not all three.</strong> Trip 3 is 57 m outside it. Doppler is outside on all three.</li>
+</ul>
+<p>Now the same report over the committed Aruani fixtures, odometer column from <a href="17-first-trackday-rca.html#4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">17 §4</a>:</p>
+<table>
+<thead>
+<tr><th></th><th>S1</th><th>S2</th><th>S3</th></tr>
+</thead>
+<tbody>
+<tr><td>odometer</td><td>8.9 km</td><td>12.3 km</td><td>10.6 km</td></tr>
+<tr><td>chord</td><td>7.439 (−16 %)</td><td>8.702 (−29 %)</td><td>6.675 (−37 %)</td></tr>
+<tr><td>Doppler</td><td>6.600 (−26 %)</td><td>7.657 (−38 %)</td><td>6.671 (−37 %)</td></tr>
+<tr><td>chord ÷ Doppler</td><td>1.127</td><td>1.137</td><td><strong>1.001</strong></td></tr>
+</tbody>
+</table>
+<p>So the same code is accurate to about 6 % on the road and 16–37 % short at the track, and on S3 chord bought <strong>nothing at all</strong>. <strong>Chord-summed distance is worth shipping and is not the fix for the track.</strong></p>
+<p>The <code>ours</code> row in 17 §4 — 6.60 / 7.66 / 6.67 km — is the <strong>Doppler</strong> figure. It matches exactly, and 17 does not currently say which method it is.</p>
+<h3 id="the-gap-is-the-fix-stream-and-it-is-not-sky-view">The gap is the fix stream, and it is not sky view</h3>
+<p><a href="18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a> reached this conclusion from the competitor teardowns. This is our own controlled measurement of it: same phone, same mount, the only deliberate changes being the venue and the riding.</p>
+<table>
+<thead>
+<tr><th></th><th>Aruani S1 / S2 / S3</th><th>today T1 / T2 / T3</th></tr>
+</thead>
+<tbody>
+<tr><td>satellites visible</td><td>45 / 45 / 43</td><td>47 / 46 / 46</td></tr>
+<tr><td>satellites used, peak</td><td>34 / 31 / 37</td><td>36 / 36 / 37</td></tr>
+<tr><td><strong>satellites used, median</strong></td><td><strong>16 / 10 / 10</strong></td><td><strong>23 / 27 / 25</strong></td></tr>
+<tr><td>median h-accuracy (<code>inspect</code>)</td><td>8 / 24 / 24 m</td><td>8 / 8 / 8 m</td></tr>
+<tr><td><strong>fix rate</strong></td><td><strong>0.97 / 0.87 / 0.76 Hz</strong></td><td><strong>1.00 / 0.99 / 0.96 Hz</strong></td></tr>
+<tr><td>dropouts</td><td>11 / 61 / 54</td><td>0 / 0 / 3</td></tr>
+</tbody>
+</table>
+<p>At Aruani the receiver <em>saw</em> 43–45 satellites and at peak <em>used</em> 37, then sat at a median of 10. It collapsed and recovered, repeatedly.</p>
+<p><strong>What is held constant, and therefore excluded as the cause:</strong></p>
+<ul>
+<li><strong>The phone.</strong> SM-N970F, Android 12 (API 31), all six sessions.</li>
+<li><strong>The mount.</strong> The manifest says <code>In pants pocket</code> on all six. Body shadowing and pocket placement are out.</li>
+<li><strong>Heat.</strong> Thermal status <code>none</code> for 100 % of samples in all six, headroom 0.52–0.58 at Aruani and 0.64–0.70 today. Throttling is out.</li>
+<li><strong>Ephemeris.</strong> Largely out too: today added mobile data, but a receiver without ephemeris could not use 37 satellites at peak, which Aruani S3 did.</li>
+</ul>
+<p><strong>What is not established, and stays unexplained: why a receiver seeing 45 satellites uses 10.</strong> Today changed the venue <em>and</em> the mobile data at once, and the riding with it, so this ride cannot separate the venue, the riding dynamics (lean, braking, sustained 60+ km/h — trip 3 topped 73 km/h against Aruani's 64–68) or anything cyclical in the receiver. It narrows the field; it does not close the question.</p>
+<h3 id="four-caveats-on-this-rides-data">Four caveats on this ride's data</h3>
+<ul>
+<li><strong>All three logs report <code>INTEGRITY NOT CLEAN</code></strong> — 5, 1 and 63 out-of-order timestamps. Small against 0.8–1.8 million records each, but it is the first time this has appeared and nothing above accounts for it.</li>
+<li><strong>Trip 2 lost raw GNSS 74 s before the end.</strong> <code>gnss_clock</code> and <code>gnss_meas</code> span 500.2 s of a 574.8 s session, and <code>gnss_fix</code> carries a <strong>22.8 s</strong> gap. Trip 3 has a 10.5 s fix gap and an 11.0 s raw-measurement gap. Anything computed from raw measurements on these logs covers less of the ride than it looks.</li>
+<li><strong><code>providers</code> and <code>inspect</code> disagree on median h-accuracy</strong> for Aruani S2 and S3: 16.0 m against 24.00 m. Probably different populations — <code>providers</code> reports per stream and <code>inspect</code> over the whole log — but <strong>neither code path has been read, so this is an open discrepancy and not a verdict on either number.</strong> The table above quotes <code>inspect</code>.</li>
+<li><strong>The version stamp in all three manifests is wrong</strong> — see the next section.</li>
+</ul>
+<h3 id="the-version-stamp-lies-when-the-tree-is-dirty">The version stamp can name a commit the build does not contain</h3>
+<p>All three logs carry <code>0.1.0-phase0+206beab-dirty</code>. The APK that wrote them cannot have been built from <code>206beab</code>:</p>
+<ul>
+<li>the logs are <strong>log format v3</strong>, and <code>LogFormat.FORMAT_VERSION</code> is <code>2</code> at <code>206beab</code>;</li>
+<li>they carry a provider byte per fix, which arrives with <code>1958005 Record both location providers</code> — a commit <code>206beab</code> is an ancestor of.</li>
+</ul>
+<p>So the build was newer than the string it stamped, and <a href="15-android-build-and-install.html#did-the-new-build-actually-install">15's "did the new build actually install?"</a> is misleading as it stands: a match proves less than it looks.</p>
+<p><strong>The mechanism, as far as it is established.</strong> <code>app/build.gradle.kts</code> reads the stamp with <code>providers.exec { git describe … }</code>, which is a configuration-time value, and <code>gradle.properties</code> sets <code>org.gradle.configuration-cache=true</code>. Nothing under <code>.git</code> is a declared input to it, so a cached configuration keeps serving the commit it was first populated at. The KDoc beside it names cache-stability as the goal — "the same source always builds the same string and Gradle's cache is not invalidated on every build" — which is exactly the property that lets it go stale. <strong>This is inference from the configuration, not a reproduction</strong>: confirm it before relying on any fix.</p>
 </main>
 </body>
 </html>

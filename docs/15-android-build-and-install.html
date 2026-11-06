@@ -61,6 +61,26 @@
 <p>Compare it with what you are building from:</p>
 <pre><code class="language-bash">git describe --always --dirty --abbrev=7</code></pre>
 <p>If they match, the phone has this source. <code>-dirty</code> means there were uncommitted changes when it was built, which is normal while developing.</p>
+<div class="status-card">
+<p><strong>A match proves less than it looks — found 2026-11-06.</strong> Three sessions
+recorded that day stamped <code>0.1.0-phase0+206beab-dirty</code> in their manifests, and the
+APK that wrote them <em>cannot</em> have been built from <code>206beab</code>: the logs are
+<strong>log format v3</strong>, while <code>LogFormat.FORMAT_VERSION</code> is <code>2</code> at
+that commit, and they carry a per-fix provider byte that arrives two commits later in
+<code>1958005</code>. The build was newer than the string it stamped.</p>
+<p><strong>So a mismatch still means something, but a match does not mean the phone has this
+source.</strong> The stamp comes from <code>providers.exec { git describe … }</code> in
+<code>app/build.gradle.kts</code>, which is read at configuration time, and
+<code>gradle.properties</code> has <code>org.gradle.configuration-cache=true</code> with
+nothing under <code>.git</code> declared as an input — so a cached configuration keeps serving
+the commit it was first populated at. <strong>That is inference from the configuration, not a
+reproduction.</strong></p>
+<p><strong>What to do until it is fixed.</strong> Trust what the artefact itself says over what
+the stamp says: <code>./tdb inspect &lt;log&gt;</code> prints the log format version and the
+manifest fields, and those come from the code that ran. To force a fresh stamp, build once with
+<code>--no-configuration-cache</code>:</p>
+<pre><code class="language-bash">./gradlew --no-configuration-cache :app:assembleDebug</code></pre>
+</div>
 <h3 id="uninstalling">Uninstalling</h3>
 <pre><code class="language-bash">adb uninstall com.trackdaybuddy.app</code></pre>
 <p>This deletes the app <strong>and every session recorded with it</strong>. Pull anything you want first.</p>
