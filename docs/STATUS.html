@@ -13,9 +13,9 @@
 <p>Updated: 2026-11-06 · Machine: ubuntu · Branch: main · <strong>505 tests green, re-run 2026-11-06</strong> (<code>:core :format :replay :app</code> plus <code>checkNoAndroidAll</code>; 0 failures, 0 skipped) · <strong>Whether <code>main</code> is pushed: check, do not read it here.</strong>
 <code>git ls-remote origin main</code> against <code>git rev-parse HEAD</code> — the local
 tracking ref lies in both directions. Two things worth knowing: this file claimed "nothing is
-pushed" until the first such check on 2026-11-06, which was false; and the documentation commits
-of 2026-11-06 were <em>not</em> pushed when they were written, so a named SHA here goes stale
-within the hour and has been dropped.</p>
+pushed" until the first such check on 2026-11-06, which was false; and the four documentation
+commits of 2026-11-06 sat unpushed for most of that day and were then pushed at the end of it,
+which is exactly why a named SHA here goes stale within the hour and has been dropped.</p>
 <p>The re-run was not a formality: the <code>.md</code> → <code>.html</code> doc move rewrote citations inside <em>string literals</em> in <code>:core</code>, <code>:format</code>, <code>:replay</code> and the build logic, not only in prose, and several tests assert on those messages. "Documentation only" would have been the wrong thing to trust.</p>
 <p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this <strong>under about 4,000 words</strong>: a handoff nobody reads to the end is not a handoff. <em>[The budget used to read "~200 lines", and was rewritten as words on 2026-11-06. The sections rewritten that day wrap at about 90 columns, as the rest of <code>docs/</code> does, while the older sections above and below are still one long line per paragraph — so a line count now measures wrapping style rather than reading length. By words the file got <strong>shorter</strong> that day, from 4,267 to about 4,080, while covering three new findings.]</em></p>
 <hr>
@@ -156,7 +156,7 @@ on the track, a 24-item checklist. <strong>A session now opens with how far it m
 believed</strong>: Aruani S3 comes back untimeable and its laps are suppressed outright, while the
 clean road fixture is unaffected. Nothing printed can exceed 1.5 g.</p>
 <h2 id="done">Done</h2>
-<p>Landed 2026-11-02 onwards. <code>git log --oneline 749afc8..main</code> is the run of work since the trackday. <strong>Whether it is pushed is a thing to check, not to read here</strong> — as of this edit the documentation commits of 2026-11-06 were not.</p>
+<p>Landed 2026-11-02 onwards. <code>git log --oneline 749afc8..main</code> is the run of work since the trackday. <strong>Whether it is pushed is a thing to check, not to read here</strong> — <code>git ls-remote origin main</code>, never the local tracking ref.</p>
 <table>
 <thead>
 <tr><th>Ref</th><th>What</th><th>Where</th></tr>
