@@ -13,7 +13,9 @@
 <p class="lede">A static teardown of <code>com.racechrono.app_10.2.4.apk</code> (RaceChrono Oy), done on 2026-11-06
 with <a href="https://github.com/morluto/rea"><code>rea</code></a> and the Android SDK tools. The app was never
 installed or run. Every claim says how I know it. <a href="#not-verified">Section 14</a> lists what I could not
-read, most importantly the native algorithms for lap building and IMU orientation.</p>
+read, most importantly the native algorithms for lap building and IMU orientation. <a href="#follow-up">Section
+17</a> is a follow-up that answers four questions about how the distance is computed, whether a fix is rejected, the
+lap threshold and the location request.</p>
 
 <div class="status-card">
 <p><strong>Read this first.</strong> This is a competitor's product, analysed for understanding. The APK is not
@@ -203,7 +205,7 @@ engine's encrypted channel cache. That is inference; the example channel files a
 <tr><td>Request</td><td><code>LocationManager.requestLocationUpdates("gps", 0, 0, listener)</code> on a dedicated thread with its own <code>Looper</code> (class <code>he1</code>). Two more call sites, <code>cs2</code> and <code>x8</code>, also use 0&nbsp;ms / 0&nbsp;m; <code>cs2</code> asks for <code>"gps"</code>, <code>x8</code> takes the provider name from a variable.</td><td>bytecode</td></tr>
 <tr><td>Read from a fix</td><td>latitude, longitude, <code>getTime</code>, bearing, speed, altitude, horizontal accuracy (the last four only when the fix says it has them)</td><td>bytecode</td></tr>
 <tr><td>Never read</td><td><code>GnssMeasurement</code>, accumulated delta range (carrier phase), <code>GnssClock</code>, <code>getSpeedAccuracyMetersPerSecond</code>, bearing accuracy, vertical accuracy, <code>getElapsedRealtimeNanos</code>. Zero references to any of them. These are framework classes, so R8 cannot hide them.</td><td>bytecode</td></tr>
-<tr><td>Satellites</td><td><code>GnssStatus</code> callback: count, SVID, used-in-fix, C/N0, azimuth, elevation. A flag switches to an NMEA listener instead; I did not trace what sets it.</td><td>bytecode</td></tr>
+<tr><td>Satellites</td><td><code>GnssStatus</code> callback: count, SVID, used-in-fix, C/N0, azimuth, elevation. A flag switches to an NMEA listener instead. The flag is true when a device-config field equals 3, and in that mode the location callback does nothing, so positions must come from the NMEA parser (<a href="#follow-up">section 17.2</a>).</td><td>bytecode; the last part is inference</td></tr>
 <tr><td>Timer</td><td>After registering the status callback the thread posts a 2,500&nbsp;ms delayed task. It looks like a no-fix watchdog.</td><td>bytecode; purpose is inference</td></tr>
 <tr><td>Other</td><td><code>Geocoder.getFromLocation</code> names a session from its first position (<code>firstPositionReverseGeocoding</code>). An “Align with Chinese maps” option shifts GPS data to match the offset in Chinese map tiles.</td><td>bytecode, example files, strings</td></tr>
 </tbody>
@@ -244,7 +246,9 @@ time. <em>(bytecode)</em></li>
 <li>Delays between devices are estimated, not assumed: <code>getCrossCorrelationDelay</code> and a UI action
 “Auto-detect device delays, IMU orientation, gyro bias etc.” (<a href="#imu">section 10</a>).
 <em>(bytecode, strings)</em></li>
-<li>I did not trace which clock stamps a phone GPS fix. <em>(see <a href="#not-verified">section 14</a>)</em></li>
+<li>A phone GPS fix is stamped with <code>Location.getTime()</code> plus a per-device offset, and each fix also feeds a
+running mean of fix time minus <code>System.nanoTime()</code> (<a href="#follow-up">section 17.2</a>).
+<em>(bytecode)</em></li>
 </ul>
 
 <h2 id="engine">7. The native engine, class by class</h2>
@@ -335,7 +339,7 @@ traced. <em>(example files, strings)</em></p>
 <tr><td>Trigger kinds</td><td>Line trigger, speed trigger, standing-start trigger, standing-start-distance trigger. The UI has “Add Start/Finish”, “Add Standing start”, and an in-session “add trap” screen (<code>LiveAddTrapActivity</code>).</td><td>strings, manifest</td></tr>
 <tr><td>Track library</td><td>A shared Track Library. Tracks can be submitted to it, and a submitted track can only be changed by making a copy. Settings: “Auto-detect track again, if current lap is finished”, “Auto-detect My Tracks only”, “Exclude Track Library from auto-detection of the track”.</td><td>strings</td></tr>
 <tr><td>Auto-detect</td><td>The engine has <code>CoreTrapTree</code> and <code>CoreTrapTreeChild</code>. I read these as a spatial index over many tracks' traps.</td><td>strings; role is inference</td></tr>
-<tr><td>Lap builder</td><td>Two log strings: <code>CoreLapBuilder(): Lap #%d %.2f</code> and <code>CoreLapBuilder(): Lap #%d removing, no finish, no traps, too short</code>. A lap with no finish, no traps and a short length is dropped. <strong>The “too short” threshold is not read.</strong> Both strings are used in one function, <code>sub_1129bc</code>, 2,435 lines of Hopper pseudo-code, of which I skimmed the first 140.</td><td>strings, native</td></tr>
+<tr><td>Lap builder</td><td>Two log strings: <code>CoreLapBuilder(): Lap #%d %.2f</code> and <code>CoreLapBuilder(): Lap #%d removing, no finish, no traps, too short</code>. A lap with no finish, no traps and a short length is dropped. <strong>The only numeric threshold in the function is a constant 100.0, and what it is relative to is not established</strong> (<a href="#follow-up">section 17.3</a>). Both strings are used in one function, <code>sub_1129bc</code>, 2,435 lines of Hopper pseudo-code.</td><td>strings, native</td></tr>
 <tr><td>Lap channels</td><td><code>lap_number</code>, <code>previous_lap_number</code>, <code>previous_lap_time</code>, <code>best_lap_number</code>, <code>best_lap_time</code>, <code>comparison_lap_number</code>, <code>comparison_lap_time</code>, <code>lap_time_gain</code>, <code>lap_distance</code>, <code>sector_time</code>, <code>sector_distance</code>, <code>total_race_time</code>, <code>total_race_distance</code>, <code>elapsed_time</code>, <code>distance_traveled</code></td><td>strings</td></tr>
 <tr><td>Optimal lap</td><td>Stored per session as <code>optimalLaptime</code>; there is an “Optimal lap” label</td><td>example files, strings</td></tr>
 <tr><td>Predictive lap time</td><td>Sold separately in the Analysis Pack with a time-delta channel and comparison-graph scaling by position</td><td>strings</td></tr>
@@ -417,12 +421,15 @@ look for them. <em>(strings)</em></li>
 manifest, class and method signatures, call sites and string constants, and the disassembly of the capture threads.
 UI flows, billing gates and network code are unread.</li>
 <li><strong>The native algorithms.</strong> Lap building (<code>sub_1129bc</code>) and the orientation estimator
-(<code>sub_f57f0</code>) are located but not read. So: the “too short” lap threshold, the speed below which
-orientation estimation stops, the window sizes and the filter constants are unknown.</li>
-<li><strong>GPS processing.</strong> There are GPS acceleration and lean-angle filters, but I did not read whether a
-phone fix is smoothed, interpolated or re-timed before it reaches the channel store, or which clock stamps it.</li>
-<li><strong>The NMEA branch.</strong> I saw a flag that registers an NMEA listener instead of the satellite-status
-callback. I did not trace what sets it, or whether the phone's NMEA stream feeds any channel.</li>
+(<code>sub_f57f0</code>) are located but not read in full. So: what the lap builder's 100.0 is relative to (<a
+href="#follow-up">section 17.3</a>), the speed below which orientation estimation stops, the window sizes and the
+filter constants are unknown.</li>
+<li><strong>GPS processing, native side.</strong> The Java capture code does not smooth, interpolate or re-time a
+phone fix (<a href="#follow-up">section 17.2</a>). What the native parser does with a record after
+<code>handleData</code>, for example with a repeated or out-of-order timestamp, I did not read.</li>
+<li><strong>The NMEA branch.</strong> A device-config field equal to 3 switches the phone GPS to the NMEA listener
+(<a href="#follow-up">section 17.2</a>). Which setting that is, and whether the phone's NMEA stream feeds any
+channel, I did not trace.</li>
 <li><strong>Roles of <code>JniApiC</code>, <code>JniApiK</code>, <code>JniApiE</code></strong>, and the purpose of the
 rotation-vector listener <code>eh2</code>.</li>
 <li><strong>Channel-file names.</strong> The first three numbers of <code>channel_a_b_c_d_e</code> are unexplained.
@@ -450,7 +457,8 @@ atomics on that SoC. It is the NDK's code, not RaceChrono logic, and says nothin
 <tr><td>IMU</td><td>Three sensors at the game rate; flat-surface calibration; orientation estimated from GPS acceleration windows; orientation lock; gyro bias.</td><td>All of it assumes a rigid mount. Principle 5 says the phone is in a pocket and the IMU measures the rider, so this machinery does not carry over.</td></tr>
 <tr><td>Clock alignment between sensors</td><td>Estimates device-vs-GPS delay by cross-correlating channels, with a one-tap “auto-detect”.</td><td>Worth a look if IMU-to-GNSS alignment matters. I did not check whether trackday-buddy already does it.</td></tr>
 <tr><td>Track model</td><td>Traps with centre, width (mm), bearing and a one-way flag. Example 1: all seven traps 50&nbsp;m wide. Example 2: 75&nbsp;m start and finish, 50&nbsp;m splits. Library plus auto-detect.</td><td>Width is stored per trap, set by whoever drew it. trackday-buddy derives it from the track.</td></tr>
-<tr><td>Lap sanity</td><td>A lap with no finish, no traps and a short length is dropped. Threshold unread.</td><td>The idea exists there too. See <a href="../decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a> for how trackday-buddy gets its number.</td></tr>
+<tr><td>Distance</td><td>A running sum of the spherical chord between consecutive recorded fixes (R = 6,371,000&nbsp;m). No resampling, no dead-band, no gap rule (<a href="#follow-up">section 17.1</a>).</td><td>Checked against both example sessions to the millimetre per step.</td></tr>
+<tr><td>Lap sanity</td><td>A lap with no finish, no traps and a short length is dropped. The one constant in that function is an absolute 100.0; its unit and reference are not established.</td><td>The idea exists there too. See <a href="../decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a> for how trackday-buddy gets its number.</td></tr>
 <tr><td>Raw versus derived</td><td>Recorded channels on disk; computed ones are “virtual channels”; there is a <code>regenerate</code> call.</td><td>Looks like “logger writes raw only”. Inference from names.</td></tr>
 <tr><td>Units on disk</td><td>Fixed-point integers: ms, mm, mm/s, milli-degrees, 1e-5 arc-minutes.</td><td>If anyone ever imports a RaceChrono session, the coordinate unit is the trap (<a href="#files">section 8</a>).</td></tr>
 </tbody>
@@ -491,6 +499,163 @@ SHA-256 <code>361ae076fcd8acfe943dae2742e773e79d96783e806570ec1218102cc2ad017b</
 properly, install a jadx-headless-mcp 0.7.1 JAR and set <code>REA_JADX_MCP_JAR</code>; then
 <code>rea inspect-android-package</code>, <code>search-android-classes</code> and <code>inspect-android-method</code>
 become available.</p>
+
+<h2 id="follow-up">17. Follow-up: distance, fix rejection, the lap threshold, the location request</h2>
+<p>Added 2026-11-06 after a teammate session asked four questions that decide a roadmap item. Their context: on
+2026-11-01 at Aruani, RaceChrono and trackday-buddy recorded the same sessions on the same Galaxy Note 10;
+RaceChrono's distance was reported to be close to the bike's odometer, and trackday-buddy's 30–40&nbsp;% low. Those
+figures were relayed to me and are the other session's arithmetic from RaceChrono's in-app lap table. I did not see
+either set of logs or check the comparison. Everything below comes from the APK. Class names such as <code>cs1</code> and
+<code>he1</code> are R8 names and hold for 10.2.4 only.</p>
+
+<h3>17.0 The answers, in one table</h3>
+<table>
+<thead><tr><th>Question</th><th>Answer</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. Are positions resampled or interpolated before the distance is summed?</td><td><strong>No.</strong> Distance is a running sum of the spherical chord between consecutive recorded fixes. No interpolation, no fixed-rate resampling, no dead-band, no gap rule.</td><td>bytecode, checked</td></tr>
+<tr><td>2. Does anything upstream reject or weight a fix?</td><td><strong>Not in the phone-GPS path.</strong> Every callback from the provider becomes a record. Accuracy is stored and shown, never tested. The only gates are a latitude and longitude range check, a stopped flag and an NMEA-mode flag.</td><td>bytecode</td></tr>
+<tr><td>3. The lap builder's “too short” threshold</td><td><strong>Not settled.</strong> The function holds one numeric constant, 100.0, applied as <code>d0 &gt; X − 100.0</code>. I could not identify <code>d0</code> or <code>X</code>, so I cannot give the unit or what it is relative to.</td><td>native; meaning unread</td></tr>
+<tr><td>4. Does the legacy <code>requestLocationUpdates("gps", 0, 0, …)</code> behave differently from a <code>LocationRequest</code>?</td><td><strong>Nothing in the APK shows it.</strong> RaceChrono never uses <code>LocationRequest</code> at all. How the framework treats the legacy call, I did not read.</td><td>bytecode</td></tr>
+</tbody>
+</table>
+
+<h3>17.1 How the distance channel is computed</h3>
+<p><strong>The definition is in Java, not hidden in the engine.</strong> Class <code>cs1</code> holds the table of
+channel definitions. For the GPS device it says: <em>(bytecode)</em></p>
+<table>
+<thead><tr><th>Channel</th><th>Definition</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>3</td><td>Stored as recorded: the packed position (longitude high 32 bits, latitude low 32 bits)</td><td><code>cs1.A</code></td></tr>
+<tr><td>44 (latitude)</td><td><code>lowIntToFloat(storage(3))</code>, plus an optional offset (the Chinese-map shift)</td><td><code>cs1.A</code></td></tr>
+<tr><td>45 (longitude)</td><td><code>highIntToFloat(storage(3))</code>, plus the same kind of offset</td><td><code>cs1.A</code></td></tr>
+<tr><td>2 (distance)</td><td><code>sum(positionDistance(storage(44), storage(45)))</code></td><td><code>cs1.D</code></td></tr>
+<tr><td>20 (elapsed time)</td><td><code>elapsedTime(storage(1))</code>, plus the device delay when one is set</td><td><code>cs1.D</code></td></tr>
+</tbody>
+</table>
+<p>Channel 2 is the file <code>channel_1_1_0_2_1</code> from <a href="#files">section 8</a>. The distance definition has
+no <code>interpolate</code>, <code>fixedRate</code> or <code>updateRate</code> in it. Those builders exist
+(<code>interpolate(</code>, <code>fixedRate(</code>, <code>fixedRateX(</code>, <code>updateRate(</code>) and are used in
+other definitions, such as the lean-angle formula in <a href="#imu">section 10</a> and some external-device channels.
+The engine's filter-name table also lists <code>positiondistance</code> and <code>sum</code>.</p>
+
+<p><strong>The data agrees, step by step.</strong> For every pair of consecutive stored positions in both example
+sessions I computed the chord and compared it with the odometer's increment. <em>(checked)</em></p>
+<table>
+<thead><tr><th>Model for one step</th><th>Total vs odometer</th><th>Per-step difference, steps over 2&nbsp;m</th></tr></thead>
+<tbody>
+<tr><td>Sphere, R = 6,371,000&nbsp;m (haversine or equirectangular; they cannot be told apart at these step lengths)</td><td>1.00000</td><td>median 0.000&nbsp;m, maximum 0.00&nbsp;m</td></tr>
+<tr><td>Sphere, R = 6,371,008.8&nbsp;m</td><td>1.0000014</td><td>not separable from the row above</td></tr>
+<tr><td>Sphere, R = 6,378,137&nbsp;m (WGS-84 equatorial radius)</td><td>0.99888</td><td>median 0.006&nbsp;m, maximum 0.02&nbsp;m</td></tr>
+<tr><td>Sphere, R = 6,367,449&nbsp;m</td><td>1.00056</td><td>median 0.003&nbsp;m, maximum 0.01&nbsp;m</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Counts:</strong> 8,303 steps in example 1 and 2,385 in example 2. Both give the same result.</li>
+<li><strong>No dead-band:</strong> no step with a chord over 5&nbsp;cm failed to add to the odometer, and it never grew
+when the chord was zero.</li>
+<li><strong>No gap rule:</strong> example 1 has a 1,169.9&nbsp;s gap between two fixes. The odometer adds that step's
+21.1&nbsp;m chord, the same as my sum.</li>
+<li><strong>The sum is over rounded positions.</strong> The capture code multiplies degrees by 6,000,000 and rounds to
+a whole number (<code>Math.round</code>), so each coordinate is quantised to about 18.5&nbsp;mm before anything is
+summed. <em>(bytecode)</em></li>
+<li><strong>The formula comes from data, not from reading the native filter.</strong> I did not find the filter's
+code. The engine's constant pool holds no literal for any common earth radius (I scanned the file for six), and
+<code>rea</code>'s byte search is not available on this target. The match above is the evidence.</li>
+</ul>
+
+<p><strong>How much does the fix rate change the sum?</strong> I applied this same formula to RaceChrono's own example
+data, keeping every <em>n</em>th fix. <em>(computed from the example files)</em></p>
+<table>
+<thead><tr><th>Fixes kept</th><th>Example 1 (5&nbsp;Hz source, 28,346&nbsp;m at full rate)</th><th>Example 2 (10&nbsp;Hz source, 10,668&nbsp;m at full rate)</th></tr></thead>
+<tbody>
+<tr><td>all</td><td>100%</td><td>100%</td></tr>
+<tr><td>every 2nd</td><td>99.9% (2.5&nbsp;Hz)</td><td>99.9% (5&nbsp;Hz)</td></tr>
+<tr><td>every 5th</td><td>99.5% (1&nbsp;Hz)</td><td>99.7% (2&nbsp;Hz)</td></tr>
+<tr><td>every 10th</td><td>98.6% (0.5&nbsp;Hz)</td><td>99.4% (1&nbsp;Hz; 99.1–99.6% across start offsets)</td></tr>
+<tr><td>every 20th</td><td>—</td><td>98.4% (0.5&nbsp;Hz)</td></tr>
+</tbody>
+</table>
+<p>Both examples are cars on large circuits (the first lap is about 3&nbsp;km) from clean external receivers. Going to
+1&nbsp;Hz costs under 1&nbsp;% there. That says nothing about an 800&nbsp;m kart circuit with tight corners; I have no
+RaceChrono data from one. Noise adds to the sum in the other direction: in example 1 the steps where both speeds were
+under 0.5&nbsp;m/s add 52&nbsp;m, 0.18&nbsp;% of the total.</p>
+
+<p><strong>What follows</strong> <em>(inference: one logical step from the checks above)</em>. RaceChrono's distance is a
+plain chord sum of the fixes it recorded. So the reported 30–40&nbsp;% difference between its distance and yours (a figure I did not check) cannot come from
+a cleverer distance formula or from interpolation. It has to come from the fix stream itself: how many fixes there
+are, where they are, and what stretch of time they cover. I cannot tell which from here. Two things in a RaceChrono
+session would show it directly: the timestamp channel (<code>channel_…_1_1</code>) gives the fix count and cadence,
+and the session's totals (<code>lengthTime</code>, <code>lengthDistance</code>) give the time span. Whether RaceChrono
+used the Note 10's internal GPS or an external receiver in those sessions is not something I can see.</p>
+
+<h3>17.2 Does anything reject or weight a fix?</h3>
+<p>Everything below is the phone-GPS callback, class <code>he1</code>, method <code>onLocationChanged</code>, read in
+full. <em>(bytecode)</em></p>
+<table>
+<thead><tr><th>Step</th><th>What the code does</th></tr></thead>
+<tbody>
+<tr><td>Where it runs</td><td>On the dedicated GPS thread. The four-argument <code>requestLocationUpdates</code> takes no <code>Looper</code>, so callbacks arrive on the thread that called it after <code>Looper.prepare()</code>.</td></tr>
+<tr><td>Early exits</td><td>Three: a stopped flag; an “NMEA mode” flag (true when a device-config field equals 3, and then this callback does nothing, so positions must come from the NMEA parser; that last part is inference); and the engine reference having been cleared.</td></tr>
+<tr><td>Timestamp</td><td><code>Location.getTime()</code> plus a per-device offset passed to the constructor. If <code>getTime()</code> is not positive the timestamp is left empty. Each fix also calls a clock helper that keeps a running mean, over at most 200 fixes, of (fix time − <code>System.nanoTime()</code> in ms). So the phone's monotonic <code>nanoTime</code> clock, not <code>elapsedRealtime</code>, is what GPS time is tied to.</td></tr>
+<tr><td>Position</td><td>Latitude and longitude times 6,000,000, as doubles. The only test is a range check: latitude within ±90° and longitude within ±180° (limits 5.4e8 and 1.08e9). Valid values are rounded and stored; invalid ones become the NaN marker. Nothing looks at accuracy, satellite count or fix age.</td></tr>
+<tr><td>Bearing, speed, altitude</td><td>Stored when the fix says it has them. If bearing or altitude is missing the field is left empty. <strong>If speed is missing it is stored as 0.</strong></td></tr>
+<tr><td>Accuracy</td><td><code>Location.getAccuracy()</code> is stored as channel 30007, labelled “Accuracy”, next to satellite count (30002) and fix type (30003). Channels 30004–30006 hold coordinate, altitude and 3-D precision for other sources. They appear in the channel lists in the UI. No channel formula in <code>cs1</code> refers to 30007, and nothing in this path compares it with a number.</td></tr>
+<tr><td>Hand-off</td><td>The record goes to the recorder and to a second listener with no further test.</td></tr>
+<tr><td>No-fix watchdog</td><td>If no fix arrives for 2.5&nbsp;s, a task (<code>in0</code>) writes a record that clears the timestamp, bearing, speed, altitude and accuracy fields and sets satellite count and fix type. I did not read what it does to the position or the values it sets.</td></tr>
+</tbody>
+</table>
+<p><strong>The short answer:</strong> RaceChrono keeps every fix the provider delivers, whatever its accuracy.
+Nothing here would let it keep a fix that your code throws away because of its quality. It also does not explain a rate
+below 1&nbsp;Hz on your side: its request is 0&nbsp;ms and 0&nbsp;m, so the rate is whatever the provider delivers.</p>
+<p><strong>Not read:</strong> what the native parser does with a record after <code>handleData</code>, for example one
+with a repeated or earlier timestamp. The NMEA and external-device parsers are separate code and are not covered by
+this section.</p>
+
+<h3>17.3 The lap builder's “too short” threshold</h3>
+<table>
+<thead><tr><th>Item</th><th>Finding</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Where</td><td><code>sub_1129bc</code> in the arm64 engine. It is the only function that uses either lap-builder log string. The “removing, no finish, no traps, too short” message appears at 78 sites in the pseudo-code and “Lap #%d %.2f” at one.</td><td>native</td></tr>
+<tr><td>Numeric thresholds</td><td>I scanned all 2,435 lines. <strong>One floating-point constant appears: −100.0</strong> (<code>0xc059000000000000</code>), at 42 comparison sites. No other floating-point constant appears, so there is no ratio, fraction or multiplier in the function.</td><td>native</td></tr>
+<tr><td>The comparison</td><td><code>d0 &gt; X − 100.0</code>, where <code>d0</code> is the function's floating-point argument and <code>X</code> is a double read through a pointer at offset 0x20 of an object. At 6 of the 42 sites it reads <code>kind == 5 || d0 &gt; X − 100.0</code>, so a lap of kind 5 is removed without the comparison.</td><td>native</td></tr>
+<tr><td>What I cannot say</td><td>What <code>d0</code> and <code>X</code> are, and so the unit of the 100 (metres, milliseconds or something else) and what it is measured against (circuit length, lap start, median lap). The decompiler output has no function prologue and no types, and I could not recover them. I am not going to guess.</td><td>—</td></tr>
+</tbody>
+</table>
+<p>What is established, and no more: within this function the margin is an <strong>absolute additive constant</strong>,
+not a fraction of anything. <code>X</code> may itself be derived from a track-length-like value, which I cannot see. The
+“too short” branch is reached only for a lap that, by the log text, has no finish trap and no other traps. Settling
+this needs type recovery on the engine, or its callers read. Ghidra is not configured here
+(<code>GHIDRA_INSTALL_DIR</code> is unset), and it would be the next tool to try.</p>
+
+<h3>17.4 The location request: legacy overload against <code>LocationRequest</code></h3>
+<ul>
+<li><strong>What RaceChrono calls:</strong> <code>LocationManager.requestLocationUpdates(provider, minTimeMs,
+minDistanceM, listener)</code> with <code>"gps"</code>, 0 and 0, at three call sites (<code>he1</code>,
+<code>cs2</code>, and <code>x8</code>, which takes the provider name from a variable). <em>(bytecode)</em></li>
+<li><strong>What it never uses:</strong> <code>LocationRequest</code>. There is no reference to the class anywhere in
+the DEX, so no interval, quality, update-delay or batching setting is passed. It uses this call on every Android version it
+supports, which is API 28 and up. <em>(bytecode)</em></li>
+<li><strong>Same thread, same time:</strong> the GNSS status callback is registered on the same thread. <em>(bytecode)</em></li>
+<li><strong>How the framework treats the legacy call:</strong> not read here. <em>(inference, from my memory of the
+Android source and not verified in this session)</em> the legacy overload builds a <code>LocationRequest</code> from the
+same arguments, with a high-accuracy quality for the <code>gps</code> provider, so the practical difference from
+yours would be an interval of 0 against 100&nbsp;ms. Treat that as a lead, not a finding.</li>
+<li><strong>So:</strong> nothing in the APK shows that the legacy 0/0 call behaves differently from a
+<code>LocationRequest</code>. That is all the APK can say. Any difference would be in the framework or the Note 10's GNSS
+driver.</li>
+</ul>
+
+<h3>17.5 What I tried and what did not work</h3>
+<table>
+<thead><tr><th>Attempt</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Decode the channel-definition table in Java (<code>cs1</code>, <code>fo1</code>)</td><td>Worked. It is the source for 17.1.</td></tr>
+<tr><td>Test the odometer against the position channel step by step</td><td>Worked. It is the evidence for 17.1.</td></tr>
+<tr><td>Read the native <code>CorePositionDistanceFilter</code></td><td>Not done. <code>rea xrefs</code> on its type-info name returned nothing, <code>rea search-bytes</code> is unavailable on this target (<code>capability_unavailable</code>), and no earth-radius constant is in the pool.</td></tr>
+<tr><td>Read the lap builder's threshold</td><td>Partly. The constant is found; its meaning is not.</td></tr>
+<tr><td>Read the Aruani logs</td><td>Not possible. I was not given them.</td></tr>
+</tbody>
+</table>
 </main>
 </body>
 </html>
