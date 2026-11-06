@@ -113,6 +113,23 @@ public data class GnssCapability(
      * the two cases must not be confused.
      */
     val timeToFirstFixSeconds: Double? = null,
+    /**
+     * Whether the platform accepted a `GnssNavigationMessage` registration.
+     *
+     * Null in a profile measured before the probe asked. Separate from
+     * [navigationMessagesSeen] on purpose: a device that refuses the registration and a
+     * device that accepts it and then delivers nothing are different devices, and
+     * collapsing them would make the second look like the first.
+     */
+    val navigationMessagesRegistered: Boolean? = null,
+    /**
+     * How many navigation messages arrived during the observation window.
+     *
+     * Zero with [navigationMessagesRegistered] true means the receiver will not hand
+     * them over on this device — which decides whether raw-GNSS velocity is possible
+     * here at all, so it is measured rather than assumed. Null means not asked.
+     */
+    val navigationMessagesSeen: Int? = null,
 )
 
 @Serializable
@@ -144,6 +161,24 @@ public data class SessionManifest(
     val mountNote: String = "",
     val riderNote: String = "",
     val deviceProfile: DeviceProfile,
+    /**
+     * Whether capture got a `GnssNavigationMessage` registration for this session.
+     *
+     * Null means the question was not recorded: every log before v4, and any v4 log
+     * whose closing manifest never got written because the session was cut short. Null
+     * is "unknown", never "no".
+     */
+    val navigationMessagesRegistered: Boolean? = null,
+    /**
+     * How many navigation messages this session actually received.
+     *
+     * Availability is device-dependent and some phones never deliver these at all, so
+     * this is the only honest way to know whether a given session can support
+     * raw-GNSS velocity: count what arrived. Written into a second manifest record at
+     * session end, because at session start the answer does not exist yet. Null means
+     * unknown, as above — not zero.
+     */
+    val navigationMessagesSeen: Int? = null,
 ) {
     public fun toJson(): String = DeviceProfile.json.encodeToString(this)
 

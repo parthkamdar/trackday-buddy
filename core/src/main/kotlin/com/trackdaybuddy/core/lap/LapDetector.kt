@@ -81,6 +81,27 @@ public object LapDetector {
     private const val PARAMETER_EPSILON: Double = 1e-9
 
     /**
+     * A span holding at least this many laps means a crossing was missed.
+     *
+     * 1.6 rather than 2.0 on purpose. A missed crossing produces a span of about two
+     * laps, but our measured distance runs short — 30-40 % low at Aruani
+     * (docs/17-first-trackday-rca.html §4) — so two real laps can measure 1.6. Setting
+     * it at 2.0 would under-report exactly the sessions where the gate fails worst,
+     * which is the wrong direction for a warning to err in. Above a long lap by any
+     * reading: a rider who goes off and rejoins does not ride 1.6 laps between
+     * crossings.
+     */
+    private const val MISSED_GATE_LAPS: Double = 1.6
+
+    /**
+     * For the note only: [RadiusGate.MAX_GATE_LAP_FRACTION] as the denominator a reader
+     * would say out loud, so "a 16th of this 809 m circuit" stays true if the fraction
+     * ever changes.
+     */
+    private val MAX_GATE_LAP_DENOMINATOR: Int =
+        Math.round(1.0 / RadiusGate.MAX_GATE_LAP_FRACTION).toInt()
+
+    /**
      * A crossing only counts if the bike was demonstrably moving: speed must exceed this
      * many standard deviations of the receiver's own speed accuracy.
      *
@@ -118,34 +139,67 @@ public object LapDetector {
      *   median gap between crossings, which is the rule F3 condemned, so the fallback
      *   says so out loud in [LapSet.note] rather than reading like a measurement.
      */
-    public fun detect(session: Session, startFinish: TrackLine, track: TrackFrame? = null): LapSet {
+    public fun detect(
+        session: Session,
+        startFinish: TrackLine,
+        track: TrackFrame? = null,
+        mode: GateMode = GateMode.LINE,
+    ): LapSet {
         val gate = TrackMap.lineGeometry(startFinish, session.frame)
         val fixes = session.usableFixes
         if (fixes.size < 2) {
             return LapSet(emptyList(), emptyList(), 0.0, "fewer than two usable fixes")
         }
 
-        val candidates = mutableListOf<Crossing>()
         // Distance along the ridden path at each usable fix. Kept rather than discarded
         // because everything downstream that asks "where in the lap" — sectors, brake
         // points, corner phases — must measure it the same way the crossings did, or the
         // two quietly disagree about where the lap starts.
+        //
+        // Computed in a pass of its own, ahead of the gate test, because the radius gate
+        // needs the whole array before it can place a crossing. Both gates then measure
+        // the crossing's distance against the same numbers.
         val cumulative = DoubleArray(fixes.size)
         var travelled = 0.0
         for (i in 0 until fixes.size - 1) {
-            val a = fixes[i]
-            val b = fixes[i + 1]
-            val segment = pathLength(a, b)
-            val hit = intersect(a.enu, b.enu, gate, startFinish.uniDirectional)
-            if (hit != null && isMoving(a, b, hit)) {
-                candidates += Crossing(
-                    tNanos = interpolateTime(a, b, hit),
-                    distanceM = travelled + segment * hit,
-                    fixIndex = i,
-                )
-            }
-            travelled += segment
+            travelled += pathLength(fixes[i], fixes[i + 1])
             cumulative[i + 1] = travelled
+        }
+
+        val circuitLapM = track?.takeIf { it.isClosed && it.lengthM > 0.0 }?.lengthM
+
+        var gateNote = ""
+        val candidates: List<Crossing> = when (mode) {
+            GateMode.LINE -> lineCrossings(fixes, gate, startFinish.uniDirectional, cumulative)
+            GateMode.RADIUS -> {
+                val radiusM = RadiusGate.radiusFor(fixes, circuitLapM)
+                if (radiusM == null) {
+                    // Nothing measured to derive a radius from, so no radius is
+                    // substituted. Said out loud rather than silently falling back to
+                    // the line gate, which would report a different gate's answer under
+                    // this one's name.
+                    gateNote = "radius gate suppressed: the session never moved far " +
+                        "enough between fixes to derive a radius"
+                    emptyList()
+                } else {
+                    gateNote = "radius gate at ${radiusM.toInt()} m, derived from this " +
+                        "session's fix spacing" +
+                        if (circuitLapM != null) {
+                            " and capped at a ${MAX_GATE_LAP_DENOMINATOR}th of this " +
+                                "${circuitLapM.toInt()} m circuit"
+                        } else {
+                            " (no centreline, so nothing caps it)"
+                        }
+                    RadiusGate.crossings(
+                        fixes = fixes,
+                        gate = gate,
+                        uniDirectional = startFinish.uniDirectional,
+                        radiusM = radiusM,
+                        cumulativeDistanceM = cumulative,
+                        medianFixIntervalSeconds = medianFixIntervalSeconds(fixes),
+                    )
+                }
+            }
         }
 
         // A fix that lands on the gate is found twice — once closing the segment before
@@ -160,15 +214,20 @@ public object LapDetector {
         }
 
         if (merged.size < 2) {
-            return LapSet(emptyList(), merged, travelled, "only ${merged.size} crossing(s) found",
-                cumulativeDistanceM = cumulative.toList())
+            return LapSet(
+                emptyList(),
+                merged,
+                travelled,
+                note(gateNote, "only ${merged.size} crossing(s) found"),
+                cumulativeDistanceM = cumulative.toList(),
+                missedGatesUnknown = circuitLapM == null,
+            )
         }
         val candidatesDeduped = merged.toList()
 
         // The re-trigger floor. A lap of this circuit is a fact about the circuit, so it
         // comes from the centreline and not from the crossings found — see the class
         // KDoc for what the alternative cost us.
-        val circuitLapM = track?.takeIf { it.isClosed && it.lengthM > 0.0 }?.lengthM
         val floorBasisM = circuitLapM ?: run {
             // No centreline, so there is nothing to ask. Median, not mean: one spurious
             // crossing should not move it.
@@ -205,28 +264,127 @@ public object LapDetector {
             )
         }.mapIndexed { i, lap -> lap.copy(index = i + 1) }
 
+        // The gate that was missed must be missed loudly. A lap longer than about one
+        // lap of the circuit means the rider went past the line and we did not see it,
+        // and absorbing that into a single long lap is the quiet failure P4 exists to
+        // prevent: the lap time would be the sum of two laps and nothing would say so.
+        val missed = missedGates(kept, circuitLapM)
+
+        val retriggerNote = if (candidatesDeduped.size > kept.size) {
+            "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below " +
+                "${minLapM.toInt()} m" +
+                if (circuitLapM != null) {
+                    " (half a lap of this ${circuitLapM.toInt()} m circuit)"
+                } else {
+                    " (half the median gap between the crossings found — no centreline, " +
+                        "so a missed crossing raises this floor)"
+                }
+        } else {
+            ""
+        }
+        val missedNote = if (missed.isEmpty()) {
+            ""
+        } else {
+            "${missed.sumOf { it.gatesMissed }} gate crossing(s) MISSED across " +
+                "${missed.size} span(s) — " +
+                missed.joinToString("; ") {
+                    "${it.spanM.toInt()} m span holds about ${"%.1f".format(it.laps)} laps"
+                }
+        }
+
         return LapSet(
             laps = laps,
             crossings = kept,
             sessionDistanceM = travelled,
-            note = buildString {
-                if (candidatesDeduped.size > kept.size) {
-                    append(
-                        "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below " +
-                            "${minLapM.toInt()} m",
-                    )
-                    append(
-                        if (circuitLapM != null) {
-                            " (half a lap of this ${circuitLapM.toInt()} m circuit)"
-                        } else {
-                            " (half the median gap between the crossings found — no centreline, " +
-                                "so a missed crossing raises this floor)"
-                        },
-                    )
-                }
-            },
+            note = note(gateNote, retriggerNote, missedNote),
             cumulativeDistanceM = cumulative.toList(),
+            missedGates = missed,
+            missedGatesUnknown = circuitLapM == null,
         )
+    }
+
+    /**
+     * Where the rider must have passed the line without the gate seeing it.
+     *
+     * Only answerable with a centreline: it is the circuit's lap length that says a
+     * 1,700 m span cannot be one lap. Without one this returns nothing, which is "we
+     * cannot tell" rather than "none" — and [LapSet.missedGatesUnknown] is what says so,
+     * because an empty list that means two different things is how a silent failure gets
+     * in.
+     *
+     * The test is deliberately conservative. A span is only called a miss when it holds
+     * at least [MISSED_GATE_LAPS] laps, so an ordinary long lap — a rider going off and
+     * rejoining — is not reported as a missed gate. At Aruani the spans this flags run
+     * to 3,038 m on an 809 m circuit, which is not a long lap by any reading.
+     */
+    private fun missedGates(kept: List<Crossing>, circuitLapM: Double?): List<MissedGate> {
+        if (circuitLapM == null || circuitLapM <= 0.0) return emptyList()
+        return kept.zipWithNext { start, end ->
+            val span = end.distanceM - start.distanceM
+            val laps = span / circuitLapM
+            if (laps >= MISSED_GATE_LAPS) {
+                MissedGate(
+                    afterTNanos = start.tNanos,
+                    beforeTNanos = end.tNanos,
+                    spanM = span,
+                    laps = laps,
+                    // Round rather than truncate: a 1.9-lap span is far likelier to be
+                    // two laps with one crossing lost than one lap ridden 90 % long.
+                    gatesMissed = Math.round(laps).toInt() - 1,
+                )
+            } else {
+                null
+            }
+        }.filterNotNull().filter { it.gatesMissed > 0 }
+    }
+
+    /** Joins the note fragments that are non-empty, so an absent one leaves no debris. */
+    private fun note(vararg parts: String): String =
+        parts.filter { it.isNotBlank() }.joinToString(". ")
+
+    /**
+     * Median seconds between consecutive usable fixes.
+     *
+     * Measured rather than assumed: the Aruani sessions ran at 0.97, 0.87 and 0.76 Hz
+     * on a receiver asked for 10 Hz, so a nominal rate would be wrong by a third.
+     */
+    private fun medianFixIntervalSeconds(fixes: List<FixSample>): Double {
+        val intervals = ArrayList<Double>(fixes.size)
+        for (i in 0 until fixes.size - 1) {
+            val dt = (fixes[i + 1].tNanos - fixes[i].tNanos) / 1e9
+            if (dt > 0.0) intervals += dt
+        }
+        if (intervals.isEmpty()) return 1.0
+        intervals.sort()
+        return intervals[intervals.size / 2]
+    }
+
+    /**
+     * The line gate: a segment between two fixes intersected with the gate line.
+     *
+     * Kept alongside [GateMode.RADIUS] rather than replaced, so the two can be measured
+     * against each other on the committed fixtures instead of one being swapped for the
+     * other on an argument.
+     */
+    private fun lineCrossings(
+        fixes: List<FixSample>,
+        gate: LineGeometry,
+        uniDirectional: Boolean,
+        cumulative: DoubleArray,
+    ): List<Crossing> {
+        val candidates = mutableListOf<Crossing>()
+        for (i in 0 until fixes.size - 1) {
+            val a = fixes[i]
+            val b = fixes[i + 1]
+            val hit = intersect(a.enu, b.enu, gate, uniDirectional) ?: continue
+            if (!isMoving(a, b, hit)) continue
+            candidates += Crossing(
+                tNanos = interpolateTime(a, b, hit),
+                distanceM = cumulative[i] + (cumulative[i + 1] - cumulative[i]) * hit,
+                fixIndex = i,
+            )
+        }
+        return candidates
     }
 
     /**
@@ -247,29 +405,19 @@ public object LapDetector {
     }
 
     /**
-     * How far the motorcycle actually travelled between two fixes.
-     *
-     * **Not the straight line between them.** At 1 Hz a rider covers 16-22 m between
-     * fixes, and on a kart-track corner the chord through that arc is measurably shorter
-     * than the road. Measured on an 809 m simulated lap of Aruani, chords lose 13 m —
-     * 1.6% — and worse, they lose a *different* amount each lap depending on where the
-     * samples happen to land, which turns into lap-time scatter that has nothing to do
-     * with the riding.
-     *
-     * Integrating the speed removes it. Doppler speed is the channel this project trusts
-     * over position (docs/03-accuracy-playbook.html §1), and the distance it implies is
-     * the path, not the chord.
-     *
-     * Falls back to the chord when the two disagree badly, which is what a GNSS glitch
-     * looks like — the same guard the crossing interpolation uses, for the same reason.
-     */
-    /**
      * Metres between two fixes.
      *
      * Delegates to [PathLength], which is where the method and the measurements behind
      * it live. It moved there when the session digest needed the same answer: lap
      * debounce and "how far did you ride" measuring distance differently would be two
      * parts of this app disagreeing about one ride.
+     *
+     * **This changed meaning on 2026-11-06** and it changes the debounce with it. It
+     * used to integrate Doppler speed; it now sums chords between positions, because
+     * the phone contradicted the simulation that justified the old choice — see
+     * [PathLength]. Every distance the floor is compared against moved as a result, and
+     * `AruaniLapDebounceTest` records by how much. The floor itself did not move: it
+     * comes from the circuit's centreline, which no distance method can touch.
      */
     private fun pathLength(a: FixSample, b: FixSample): Double = PathLength.between(a, b)
 
@@ -398,6 +546,49 @@ public enum class LapValidity(public val riderFacing: String) {
     UNKNOWN("not enough laps to judge"),
 }
 
+/**
+ * Which geometry the start/finish gate is tested with.
+ *
+ * Both are kept, and that is the point: the line gate found 5, 7 and 3 candidate
+ * crossings for 28 ridden laps at Aruani, so a different geometry is worth a
+ * measurement on the committed fixtures before anything is swapped
+ * (docs/18-what-the-competitors-do.html §8.2). A swap defended by an argument is how
+ * this project gets the defect it is organised against.
+ */
+public enum class GateMode {
+    /**
+     * A line of zero depth along the track, crossed by the segment between two fixes.
+     *
+     * The default, because it is what every committed result and every reported lap
+     * count was produced with, and changing that under them would make the comparison
+     * unreadable.
+     */
+    LINE,
+
+    /** A point with a radius derived from the track, tested per fix. See [RadiusGate]. */
+    RADIUS,
+}
+
+/**
+ * A stretch of riding in which the rider passed the start/finish line unseen.
+ *
+ * **Never silently absorbed.** Without this, a missed crossing becomes one long lap
+ * whose time is the sum of two, and the only hint is a `LONG` validity that reads like
+ * a rider going off. P4 requires that a number we cannot stand behind says so, and a
+ * lap built over an unseen crossing is such a number.
+ */
+public data class MissedGate(
+    /** The crossing this span starts at. */
+    val afterTNanos: Long,
+    /** The crossing it ends at. */
+    val beforeTNanos: Long,
+    val spanM: Double,
+    /** The span in laps of the circuit, as measured — which runs short. */
+    val laps: Double,
+    /** How many crossings the span implies were missed. At least one. */
+    val gatesMissed: Int,
+)
+
 public data class LapSet(
     val laps: List<Lap>,
     val crossings: List<Crossing>,
@@ -405,6 +596,20 @@ public data class LapSet(
     val note: String,
     /** Distance along the path at each usable fix, same indexing as `session.usableFixes`. */
     val cumulativeDistanceM: List<Double> = emptyList(),
+    /**
+     * Spans where a crossing was missed. Empty either because none was, or because
+     * there is no centreline to tell — [missedGatesUnknown] distinguishes the two.
+     */
+    val missedGates: List<MissedGate> = emptyList(),
+    /**
+     * True when no centreline was supplied, so whether a gate was missed cannot be
+     * answered at all.
+     *
+     * Separate from an empty [missedGates] because "none were missed" and "we cannot
+     * tell" are different answers, and presenting the second as the first is the
+     * failure this field exists to prevent.
+     */
+    val missedGatesUnknown: Boolean = false,
 ) {
     /** Comparable laps: the right length, and fully observed. */
     public val cleanLaps: List<Lap>

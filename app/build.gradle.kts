@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     // AGP 9 compiles Kotlin itself; the separate kotlin-android plugin is gone.
     // https://kotl.in/gradle/agp-built-in-kotlin
@@ -5,18 +7,64 @@ plugins {
 }
 
 /**
- * The commit this APK was built from, so a build on a phone can be identified.
+ * The source this APK was built from, so a build on a phone can be identified.
  *
  * Two installs with the same `versionName` are indistinguishable once they are on the
  * device — `dumpsys` reports the same string for both — so "is the new build actually
  * installed?" had no answer. It does now, and since CaptureService stamps the version
  * into every session manifest, a log recorded months from now still names the source it
- * came from. A commit rather than a timestamp, so the same source always builds the
- * same string and Gradle's cache is not invalidated on every build.
+ * came from.
+ *
+ * **Why there is a content hash and not just a commit.** Three sessions on 2026-11-06
+ * stamped `206beab-dirty`, and the APK that wrote them cannot have been built from
+ * `206beab`: the logs are log format v3, while `FORMAT_VERSION` is 2 at that commit and
+ * the per-fix provider byte arrives two commits later. docs/15 recorded the suspected
+ * cause as Gradle's configuration cache serving a stale `git describe`, flagged as
+ * inference rather than reproduction.
+ *
+ * **That inference does not hold.** Tested on Gradle 9.8.2, 2026-11-06: both a new
+ * commit and a newly dirtied working tree invalidate the entry, and Gradle says why —
+ * *"configuration cache cannot be reused because output of the external process 'git'
+ * has changed"*. `providers.exec` is tracked as a build input and re-run every build.
+ *
+ * What was actually wrong is simpler and was hiding in plain sight: **`-dirty` names no
+ * content.** The build was from `206beab` plus uncommitted changes, and those changes
+ * were the v3 work before it was committed — so the stamp was telling the truth and the
+ * truth was useless, because every different dirty tree on that commit shares one
+ * string. [treeHash] fixes that: a dirty build now carries a short hash of exactly what
+ * was uncommitted, so two builds differ in the stamp whenever they differ in source. A
+ * clean build is unchanged and still stamps the bare commit.
  */
 val gitStamp: String = providers.exec {
     commandLine("git", "describe", "--always", "--dirty", "--abbrev=7")
 }.standardOutput.asText.map { it.trim() }.orElse("nogit").get()
+
+/**
+ * A short hash of everything uncommitted, or empty when the tree is clean.
+ *
+ * `git status --porcelain` names every changed, added, deleted and untracked path, and
+ * `git diff HEAD` holds the content of the tracked changes. Hashing the two together
+ * gives a string that differs whenever the uncommitted state differs, which is the one
+ * property `-dirty` does not have. Untracked files contribute their names but not their
+ * contents — enough to tell two trees apart, and it keeps a huge pulled fixture out of
+ * the hash.
+ *
+ * Only read when [gitStamp] already says the tree is dirty, so a clean build pays
+ * nothing and its stamp is exactly the commit it was before.
+ */
+val treeHash: String = if (!gitStamp.endsWith("-dirty")) {
+    ""
+} else {
+    val status = providers.exec {
+        commandLine("git", "status", "--porcelain")
+    }.standardOutput.asText.map { it }.orElse("").get()
+    val diff = providers.exec {
+        commandLine("git", "diff", "HEAD")
+    }.standardOutput.asText.map { it }.orElse("").get()
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest((status + diff).toByteArray(Charsets.UTF_8))
+    "." + digest.take(4).joinToString("") { byte -> "%02x".format(byte) }
+}
 
 /**
  * The Mapbox token, for the satellite backdrop behind the map.
@@ -44,7 +92,9 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "0.1.0-phase0+$gitStamp"
+        // "0.1.0-phase0+<commit>" clean, "0.1.0-phase0+<commit>-dirty.<hash>" otherwise.
+        // The hash is what makes a dirty build identifiable; see treeHash.
+        versionName = "0.1.0-phase0+$gitStamp$treeHash"
 
         // Quoted, because buildConfigField writes the literal into generated Java.
         buildConfigField("String", "MAPBOX_TOKEN", "\"$mapboxToken\"")

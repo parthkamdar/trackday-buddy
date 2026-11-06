@@ -190,6 +190,35 @@ public class LogReader private constructor(
             presentFields = buf.int,
         )
 
+        // v4. Length-prefixed payload rather than "the rest of the frame", so a later
+        // version can append a field after it without this decode silently swallowing
+        // the new field as navigation-message bytes.
+        RecordType.GNSS_NAV_MESSAGE -> {
+            val t = buf.long
+            val type = buf.int
+            val svid = buf.short.toInt()
+            val messageId = buf.short.toInt()
+            val submessageId = buf.short.toInt()
+            val status = buf.short.toInt() and 0xFFFF
+            val length = buf.short.toInt() and 0xFFFF
+            if (length > buf.remaining()) {
+                throw LogFormatException(
+                    "navigation message claims $length bytes but the frame holds " +
+                        "${buf.remaining()}",
+                )
+            }
+            val data = ByteArray(length).also { buf.get(it) }
+            LogRecord.GnssNavigationMessage(
+                tNanos = t,
+                type = type,
+                svid = svid,
+                messageId = messageId,
+                submessageId = submessageId,
+                status = status,
+                data = data,
+            )
+        }
+
         RecordType.MARKER -> {
             val t = buf.long
             val kind = MarkerKind.fromOrdinal(buf.get().toInt() and 0xFF)

@@ -36,13 +36,15 @@ class LogFormatV2Test {
         )
 
     @Test
-    fun `the format version is 3`() {
+    fun `the format version is 4`() {
         val out = ByteArrayOutputStream()
         LogWriter.create(out).use { }
         val reader = LogReader.open(ByteArrayInputStream(out.toByteArray()))
         // Bumped deliberately, one version at a time, each with a reason recorded in
         // LogFormat's KDoc. This assertion exists so a bump cannot happen by accident.
-        assertEquals(3, reader.formatVersion)
+        // v4 is the satellite ephemeris, without which no log we have ever recorded can
+        // support raw-GNSS velocity.
+        assertEquals(4, reader.formatVersion)
     }
 
     @Test

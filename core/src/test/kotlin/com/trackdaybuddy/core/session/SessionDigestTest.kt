@@ -33,16 +33,26 @@ class SessionDigestTest {
     }
 
     @Test
-    fun `distance carries the receiver's own speed error, not a guess`() {
-        // 0.5 m/s of speed accuracy over 100 one-second steps. The errors are treated
-        // as independent, so the total grows as the square root of the count: about
-        // 0.5 * sqrt(100) = 5 m, not 50 m and not zero.
-        val digest = SessionDigest.of(straight(seconds = 100, speedMps = 20.0, speedAccuracy = 0.5))
+    fun `distance carries the receiver's own position error, not a guess`() {
+        // The distance is the sum of the chords between positions, so its uncertainty is
+        // the position channel's and not the speed channel's. It was the speed
+        // channel's until 2026-11-06, when the chord became the primary figure — at
+        // which point reporting a speed-accuracy sigma would have been the uncertainty
+        // of a quantity no longer being returned.
+        //
+        // 5 m of horizontal accuracy at each end gives sqrt(5^2 + 5^2) = 7.07 m per
+        // chord, and 100 chords summed in quadrature give 7.07 * 10 = 70.7 m on 2 km.
+        // Deliberately not a tight band: adjacent chords share an endpoint, so the real
+        // spread is smaller than this and the figure is the conservative one. See
+        // PathLength for what it does and does not express — in particular that it says
+        // nothing about the systematic inflation position noise puts into a summed path.
+        val digest = SessionDigest.of(straight(seconds = 100, speedMps = 20.0))
         val distance = digest.distanceM as Metric.Known
 
+        assertEquals(70.7, distance.uncertainty, 0.1)
         assertTrue(
-            distance.uncertainty in 2.0..12.0,
-            "distance uncertainty of ${distance.uncertainty} m is not the receiver's own error",
+            distance.uncertainty > 0.0,
+            "a distance with no uncertainty is a guess dressed as a measurement",
         )
     }
 
