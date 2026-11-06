@@ -81,7 +81,7 @@
 <tr><td>Raw measurements</td><td><strong>yes</strong>, full tracking accepted</td></tr>
 <tr><td>Rate</td><td><strong>1.0 Hz</strong> — no free high-rate mode</td></tr>
 <tr><td>Bands</td><td><strong>dual: L1 1575.42 MHz + L5 1176.45 MHz</strong></td></tr>
-<tr><td>Carrier phase (ADR)</td><td><strong>available</strong> — TDCP velocity is on the table</td></tr>
+<tr><td>Carrier phase (ADR)</td><td><strong>available</strong> — but <em>not</em> sufficient for TDCP on its own. <a href="#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">Satellite velocity is in no log we hold</a>, and on-device processing needs log v4 (found 2026-11-06)</td></tr>
 <tr><td>Constellations</td><td>GPS, GLONASS, Galileo, BeiDou, QZSS</td></tr>
 <tr><td>Satellites / C/N0</td><td>47 seen, max 46.3 dB-Hz; <strong>17–36 used</strong> while riding</td></tr>
 <tr><td>Chipset</td><td>Broadcom BCM4775 (2016)</td></tr>
@@ -108,7 +108,7 @@
 <p>Timestamps are very regular: interquartile range ~0.1 µs at 500 Hz. But the tail is not flat — accel showed a worst interval of 4.7 ms against a 2.0 ms median. <code>tdb inspect</code> now reports worst-gap alongside jitter for exactly this reason.</p>
 <h3 id="what-this-means-for-the-accuracy-targets">What this means for the accuracy targets</h3>
 <ul>
-<li><strong>TDCP velocity is now the whole ballgame</strong>, not a nice-to-have. ADR is available, which doc 03 §2 treated as unlikely on a phone. With no IMU attitude, carrier-phase velocity plus a backward smoother is the only thing standing between one 1 Hz fix and the next, and every Group A and B target depends on it.</li>
+<li><strong>TDCP velocity is now the whole ballgame</strong>, not a nice-to-have. ADR is available, which doc 03 §2 treated as unlikely on a phone. With no IMU attitude, carrier-phase velocity plus a backward smoother is the only thing standing between one 1 Hz fix and the next, and every Group A and B target depends on it. <em>[Qualified 2026-11-06: ADR being available is not the same as TDCP being computable. <a href="#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">Satellite velocity is in no log we hold</a>, so this is <strong>conditional on log format v4</strong> for on-device use, and on matching external orbit products for offline use. The architectural case for it is <a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, which is proposed, not taken.]</em></li>
 <li><strong>L5 matters at Aruani Grid</strong>, where fences and buildings are close.</li>
 <li><strong>The 500 Hz IMU is now largely surplus.</strong> It was the case for the ESKF; with the phone in a pocket it cannot be used for attitude or position. Keep logging it — it is cheap, it is raw, and braking-onset detection still uses it — but nothing load-bearing rests on it any more.</li>
 <li>The gyro's missing FIFO means a scheduling stall loses samples outright. The writer thread must never block, and this is a thing to watch in the phase-6 thermal work.</li>
@@ -186,6 +186,100 @@ about the phone. That is a <code>:core</code> change, not a documentation one.</
 <p><strong>Fixed.</strong> Format v2 adds <code>GNSS_STATUS</code> (per-satellite azimuth, elevation, C/N0, flags) and <code>GNSS_CLOCK</code> (time, biases, drift, leap second, and the hardware discontinuity count that says when phase continuity broke). Thermal headroom rode along. The reader branches on the file's own version, so the two committed v1 fixtures keep reading.</p>
 <p><code>tdb inspect</code> now prints a <strong>RAW GNSS PROCESSING</strong> block saying whether a session can support carrier-phase work, and says loudly when it cannot — a property of the recording, not of the code.</p>
 <p><strong>Capture the Aruani session on this build or later.</strong> A v1 recording is permanently limited to the chipset's own position solution.</p>
+
+<h2 id="phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">Phase 2's <em>second</em> capture blocker — satellite velocity is in no log we hold</h2>
+
+<p>Found 2026-11-06, reading the source, during the architecture review that produced
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>. It is
+the same class of mistake as the section above, one layer deeper, and the section above is why
+it is worth saying bluntly: <strong>that one was found before the trackday and fixed; this one
+was found five days after it.</strong></p>
+
+<div class="status-card">
+<p><strong>Satellite velocity is in no log we hold, so neither TDCP nor a raw-Doppler velocity
+solution is computable from any session recorded to date.</strong></p>
+<p>Not from the Aruani fixtures, not from the 2026-11-06 road logs, and <strong>not from any
+ride on the current build</strong>.</p>
+</div>
+
+<p>The Doppler observation equation is</p>
+
+<pre><code>ρ̇ᵢ = eᵢ · (v_rx − v_satᵢ) + c · (δṫ_rx − δṫ_satᵢ)</code></pre>
+
+<p>We log <code>eᵢ</code>, from the per-satellite azimuth and elevation in
+<code>LogRecord.GnssSatellite</code>, and we log <code>δṫ_rx</code> as
+<code>GnssClock.driftNanosPerSecond</code>. We do <strong>not</strong> log
+<code>v_satᵢ</code>.</p>
+
+<p>That term dominates the measurement. A GPS satellite travels at about
+<strong>3.87&nbsp;km/s</strong>, and its range rate along the line of sight reaches
+<strong>±800&nbsp;m/s</strong> — roughly <strong>60×</strong> the motorcycle's 13.5&nbsp;m/s at
+Aruani. The equation cannot be inverted for <code>v_rx</code> without it. <strong>TDCP has the
+identical dependency</strong>: over one second a satellite moves nearly 4&nbsp;km, so its own
+range change swamps the bike's displacement entirely.</p>
+
+<p>What the repository holds, checked rather than assumed:</p>
+
+<ul>
+<li><code>format/src/main/kotlin/com/trackdaybuddy/format/LogRecord.kt</code> has <strong>no
+<code>GnssNavigationMessage</code> record type</strong>, and <code>LogFormat.kt</code> has no
+record-type id for one.</li>
+<li>Grepping <code>core/src format/src replay/src app/src</code> for
+<code>navigationmessage</code>, <code>ephemeris</code>, <code>sp3</code>, <code>rinex</code>,
+<code>svPosition</code> and <code>satelliteVelocity</code> returns only the
+<code>hasEphemeris</code> <strong>boolean flag</strong> — which says the <em>receiver</em> has
+ephemeris, not what that ephemeris is.</li>
+</ul>
+
+<p><strong>Two places in the source record the reasoning that led here, and both conflate
+direction with velocity.</strong> <code>app/.../CaptureService.kt:359</code>: <em>"The receiver
+has already solved this from its own ephemeris, so logging azimuth…"</em>.
+<code>LogRecord.kt:117</code>: <em>"rather than decoding ephemeris ourselves."</em> Azimuth and
+elevation give the <strong>direction</strong> to a satellite. They never give its
+<strong>velocity</strong>.</p>
+
+<p><strong>And they cannot be made to substitute.</strong> Differencing azimuth and elevation
+between epochs gives an <em>angular</em> rate, not a range rate. Recovering satellite velocity
+from it would need an assumed orbit model, whose error maps directly to metres per second of
+range-rate error — far too coarse for a velocity solution that needs about 0.1&nbsp;m/s.</p>
+
+<h3 id="two-routes-out-and-they-unlock-different-things">Two routes out, and they unlock different things</h3>
+
+<table>
+<thead>
+<tr><th></th><th>What it is</th><th>What it unlocks</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>1 — offline, for validation</strong></td>
+  <td>GPS time <em>is</em> recoverable from the log: <code>GnssClock</code> carries
+  <code>timeNanos</code>, <code>fullBiasNanos</code>, <code>biasNanos</code> and
+  <code>leapSecond</code>, and <code>constellation</code> / <code>svid</code> are logged per
+  measurement. So public broadcast or precise orbit products for the session date can be matched
+  to the epochs. Standard GNSS post-processing, no new capture.</td>
+  <td>Makes the existing Aruani fixtures analysable — <strong>if <code>HAS_FULL_BIAS</code> is
+  set in them. That has not been checked.</strong> Do not assert either way until it has.</td>
+</tr>
+<tr>
+  <td><strong>2 — on-device, for shipping</strong></td>
+  <td>The app must log <code>GnssNavigationMessage</code> — broadcast subframes, via
+  <code>registerGnssNavigationMessageCallback</code>, needing no network. That is a <strong>log
+  format v4</strong> change. Availability is device-dependent and some phones never deliver
+  them, so the capability probe must report it and the manifest must record whether they
+  arrived.</td>
+  <td>On-device raw processing, and nothing before v4 lands. <strong>No session recorded on the
+  current build can ever support it.</strong></td>
+</tr>
+</tbody>
+</table>
+
+<p><a href="11-engineering.html#before-any-trip">11 §7, "Before any trip"</a> already records
+this exact class of mistake — <em>"pre-v2 logs carry no satellite geometry, so those sessions
+can never support phase 2"</em> — and the fixture-completeness CI test it asks for is still not
+written. It would not have caught this one either, because nothing in the schema <em>named</em>
+satellite velocity as a field a later phase needs; it has to assert against the inputs each
+phase's maths requires, not against the fields the schema happens to have.</p>
+
 <h2 id="field-notes">Field notes</h2>
 <ul>
 <li><strong>The Note 10 has no SIM — that is this device's property, not the product's.</strong> Most riders will use their daily phone with a SIM, and since the phone rides in a pocket rather than clamped to the bike, there is no reason to keep a sacrificial handset for it. <strong>Nothing may assume airplane mode</strong> (<a href="decisions/0006-satellite-backdrop-with-an-offline-data-layer.html">ADR 0006</a> — an earlier version of this note got generalised into a product constraint and drove a map decision the wrong way). No SIM does not affect accuracy — GNSS is receive-only and a fix is a fix. What a network buys is A-GNSS: cached ephemeris that cuts time to first fix from 30–60 s to a few seconds, measured at <strong>7.8 s</strong> here over Wi-Fi. On a phone with a SIM it is simply always quick. <strong>Corrected 2026-11-02:</strong> this note used to end "we read <code>GPS_PROVIDER</code> directly and never the fused or network provider, so no Wi-Fi or cell positioning enters the data either way." The first half stopped being true with <a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a>, which registers <code>FUSED_PROVIDER</code> alongside it. The second half was never measured: whether the platform's fused provider draws on Wi-Fi or cell positioning on the Note 10 is <strong>unknown</strong>, and if it does, its stream is not equivalent offline. So the B0 comparison ride is ridden with the network up — not because recording needs it, but so that connectivity is not a difference between the two streams being compared. <strong>Confirmed on 2026-10-28:</strong> with a hotspot connected, first fix came in <strong>7.8 s</strong>.</li>
@@ -266,11 +360,35 @@ better evidenced.]</em> <code>tdb inspect</code> over the three Aruani fixtures:
 <tr><td>S3</td><td>up to 43</td><td><strong>10</strong></td><td>24 m</td><td>706</td><td>0.76 Hz</td><td>929 in 927.5 s</td><td><strong>1.00 Hz, no gaps</strong></td><td>38.7</td></tr>
 </tbody>
 </table>
-<p>All three report carrier phase valid (ADR) and <code>READY — this session can support
-TDCP</code>. So in S3 the position engine returned 706 fixes while the raw stream handed us 929
+<p>So in S3 the position engine returned 706 fixes while the raw stream handed us 929
 consecutive epochs of about 39 measurements each, with no gap at all. <strong>The vendor engine
 reported a solution from a median of 10 satellites while the log held roughly 40 measurements a
 second.</strong></p>
+
+<div class="status-card">
+<p><strong>This paragraph used to end with the verdict <code>READY — this session can support
+TDCP</code>, cited as established. Corrected 2026-11-06: that verdict is wrong, and the
+check behind it does not check what its name says.</strong></p>
+<p><strong>What was established</strong> is that ADR validity was <em>seen at least once</em>
+and that the raw stream ran continuously at 1&nbsp;Hz. Both are true and both are in the table
+above.</p>
+<p><strong>What was not established</strong> is that TDCP is solvable from these logs. It is
+not: <a href="#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">satellite
+velocity is in no log we hold</a>.</p>
+<p><strong>Two defects in the check itself</strong>, in
+<code>core/.../session/SessionSummary.kt</code> and <code>SessionSummarizer.kt</code>.
+(1) <code>isReady = satelliteGeometry &amp;&amp; receiverClock &amp;&amp; carrierPhase</code>
+<strong>omits ephemeris entirely</strong>, so it reports READY while the one input that makes
+TDCP solvable was never logged. (2) <code>carrierPhase</code> is <strong>one boolean OR'd over
+the whole session</strong>: <code>SessionSummarizer.kt:72</code> sets it on the first
+measurement with ADR bit 0 valid and a non-zero delta range, and never reconsiders — so the
+verdict is satisfied by <em>one valid measurement anywhere in a 17-minute session</em>. It
+establishes nothing about phase <em>continuity</em>, which is the actual requirement for
+integrating carrier phase. <code>replay/.../SummaryReport.kt:129</code> prints "available (ADR
+valid) - TDCP velocity is on the table" on that basis.</p>
+<p>The check is being fixed as <strong>A6</strong>. Until it is, read <code>READY</code> as
+"the v2 channels arrived", which is what it genuinely tests, and nothing more.</p>
+</div>
 <p>That is a measurement, and only a measurement. What to do about it is <strong>not</strong>
 settled by it: TDCP gives a velocity, not a position fix, it needs its own validation, and the
 same raw stream went missing for 74&nbsp;s of one road trip

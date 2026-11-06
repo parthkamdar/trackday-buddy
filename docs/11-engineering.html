@@ -110,6 +110,25 @@
    └─▶ 12. debrief ranking                  (time cost × confidence → three sentences)</code></pre>
 <p><strong>There is no live mode.</strong> Every session runs the whole pipeline, offline, after the fact (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>). That is a simplification — one entry point, one code path, no consistency problem between a live number and a debrief number — and it is also where the accuracy comes from, since stage 6 is only possible when the whole session is already recorded.</p>
 <p>Every stage output carries covariance or an explicit confidence. Stage 12 will not emit a finding whose confidence is below threshold (P4).</p>
+
+<div class="status-card">
+<p><strong><a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>
+(proposed, 2026-11-06) would redraw stage 3, and the reason is worth reading before you touch
+this pipeline.</strong></p>
+<p>Stage 3 treats the chipset's own position solution as first-class and raw/TDCP as a "when
+available" upgrade. The vendor position engine is simultaneously the <strong>least
+device-independent component in the system</strong>
+(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>) and the
+<strong>only one measured to fail</strong>. 0018 proposes four layers instead, with our own
+observables — least-squares velocity from <code>pseudorangeRateMps</code>, displacement from
+TDCP — beneath one continuous state, and the vendor fix kept as a coarse absolute anchor and a
+cross-check. Three of the four measurement primitives every stage-1 metric reduces to need no
+absolute position at all.</p>
+<p><strong>It changes nothing yet.</strong> 0018 is proposed, it depends on 0017 which is also
+proposed, and its layer 1 is blocked on log format v4 because
+<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">satellite
+velocity is in no log we hold</a>. The pipeline above is what the code does today.</p>
+</div>
 <hr>
 <h2 id="5-accuracy-gates">5. Accuracy gates</h2>
 <p>Per P4, every accuracy claim is an executable test. These run in CI over fixture sessions on every commit. A regression here fails the build.</p>
@@ -125,11 +144,32 @@
 <tr><td><strong>Lap-time stability</strong></td><td>re-processing a session with the input window shifted by ±N samples changes any lap time by &lt; 10 ms</td><td>any session with laps — a road loop via <code>tdb make-track</code></td></tr>
 <tr><td><strong>Closed-loop drift</strong></td><td>the smoothed trajectory for one lap returns to its start within 5 m</td><td>any closed loop ≥ 500 m — a block of streets</td></tr>
 <tr><td><strong>Speed integration</strong></td><td>distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 %</td><td>a loop of known length</td></tr>
-<tr><td><strong>Competitive baseline</strong></td><td>lap times vs RaceChrono on the same session: consistent offset, σ &lt; 50 ms</td><td>RaceChrono on the same ride — works on a road loop too</td></tr>
+<tr><td><strong>Competitive baseline</strong></td><td>lap times vs RaceChrono on the same session: consistent offset, σ &lt; 50 ms. <strong>Weaker than designed — see the note below the table</strong></td><td>RaceChrono on the same ride. <strong>Not on a road loop:</strong> RaceChrono cannot record a road ride at all</td></tr>
 <tr><td><strong>Reference agreement</strong></td><td>lap times vs a reference receiver on the same session: consistent offset, σ &lt; 30 ms</td><td>a reference receiver we have not bought</td></tr>
 </tbody>
 </table>
 <p><strong>Eight of the nine need no trackday.</strong> Only <em>reference agreement</em> needs hardware we do not own, and only the last two need a second device at all. STATUS.html used to list all nine as blocked on a real ride; that was wrong and it cost build time.</p>
+<div class="status-card">
+<p><strong>The competitive-baseline gate has to be re-stated, and it comes out weaker than it
+was designed to be. Two constraints from Parth, 2026-11-06.</strong></p>
+<p><strong>1. RaceChrono cannot record a road ride at all.</strong> Selecting a track is the
+first step before recording can begin. So this gate needs a trackday, and the "works on a road
+loop too" in the <em>Needs</em> column was wrong.</p>
+<p><strong>2. Exports are not available to him.</strong> Data capture from RaceChrono is
+<strong>manual, by screenshot</strong>. <strong>No export is coming</strong>, so the gate cannot
+be fed a file, and C3 is not "ask for a longer export".</p>
+<p><strong>What a screenshot can and cannot carry.</strong> It can carry session distance, lap
+count and per-lap times at the 10&nbsp;ms precision the σ&nbsp;&lt;&nbsp;50&nbsp;ms gate needs —
+their best lap reads <code>0:59.83</code>. But it only becomes usable <strong>once lap detection
+produces matchable laps</strong>: 3&nbsp;/&nbsp;4&nbsp;/&nbsp;1 cannot be aligned to
+6&nbsp;/&nbsp;13&nbsp;/&nbsp;9. And with <strong>two phones</strong>, a "consistent offset" test
+measures two receivers as much as two algorithms, so <strong>the gate no longer isolates what it
+was written to isolate, and must say so when it reports</strong>.</p>
+<p><strong>If a screenshot is used</strong>, it becomes a <strong>hand-transcribed JSON with the
+image committed beside it</strong>, labelled hand-transcribed with the date and the reader. That
+is acceptable as a reference the gate compares <em>against</em>, and <strong>never as data we
+compute <em>over</em></strong>.</p>
+</div>
 <p>The reference receiver is a development test instrument only (P2).</p>
 <h3 id="fixtures">Fixtures</h3>
 <p>Real recorded rides, committed via Git LFS under <code>tests/fixtures/</code>. Target set, with where each one comes from:</p>
@@ -198,6 +238,24 @@
 <h3 id="before-any-trip">Before any trip</h3>
 <p>A trip that produces an unusable fixture costs a week. This has already happened once: pre-v2 logs carry no satellite geometry, so those sessions can never support phase 2.</p>
 <p>So: <strong>a CI test asserts the log schema carries every field every later phase needs</strong>, and it is checked before the phone leaves the house. Capture is scripted, not improvised — two minutes stationary for the noise floor, N clean laps, one lap with the phone in the wrong place, one deliberately slow lap, RaceChrono running throughout.</p>
+<div class="status-card">
+<p><strong>It has now happened twice, one layer deeper — and the second time nobody caught it
+before the trip.</strong></p>
+<p>Every session we hold, the Aruani fixtures included, <strong>carries no satellite
+velocity</strong>, so neither TDCP nor a raw-Doppler velocity solution is computable from any of
+them. On-device processing needs <strong>log format v4</strong>
+(<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16,
+"Phase 2's second capture blocker"</a>). It is the same shape of mistake as the paragraph above:
+a channel a later phase needs, absent from the log, unrecoverable afterwards.</p>
+<p><strong>The lesson for the CI test, which is still not written.</strong> It would not have
+caught this one as specified. Nothing in the schema <em>named</em> satellite velocity, so a test
+asserting "every field the schema declares is present" passes while the input the maths actually
+needs is missing. <strong>The test has to assert against the inputs each phase's equations
+require, derived from the maths, not against the fields the schema happens to have.</strong></p>
+<p>And the capture script's last clause now reads differently: <strong>RaceChrono cannot be
+compared on a road ride</strong> (it will not record without a track selected) and
+<strong>cannot be exported</strong> — only screenshotted. See <a href="#5-accuracy-gates">§5</a>.</p>
+</div>
 <hr>
 <h2 id="8-repo-layout">8. Repo layout</h2>
 <pre><code>trackday-buddy/

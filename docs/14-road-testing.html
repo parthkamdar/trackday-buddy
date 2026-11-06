@@ -19,7 +19,7 @@
 </thead>
 <tbody>
 <tr><td>The new v2 channels actually arrive on the phone</td><td><strong>yes</strong></td><td></td></tr>
-<tr><td><code>tdb inspect</code> says READY for carrier-phase work</td><td><strong>yes</strong></td><td></td></tr>
+<tr><td><code>tdb inspect</code> says READY — i.e. the v2 channels arrived. <strong>It does not mean carrier-phase work is possible</strong>; see the note under step 3</td><td><strong>yes</strong></td><td></td></tr>
 <tr><td>Distance is measured correctly</td><td><strong>yes</strong> — against an odometer</td><td></td></tr>
 <tr><td>Crossings are detected and laps counted</td><td><strong>yes</strong></td><td></td></tr>
 <tr><td>Lap-to-lap consistency (sigma) is computed</td><td><strong>yes</strong>, but see below</td><td></td></tr>
@@ -59,6 +59,18 @@
 <h3 id="3-check-the-recording-itself-before-anything-else">3. Check the recording itself, before anything else</h3>
 <pre><code class="language-bash">./tdb inspect tests/fixtures/sessions/&lt;name&gt;.tdblog</code></pre>
 <p>Looking for: <strong>clean</strong>, no losses, GNSS at 1.00 Hz, IMU at 500 Hz, and in the <strong>RAW GNSS PROCESSING</strong> block the word <strong>READY</strong>. Every session recorded before 2026-10-29 says NOT READY — if this one does too, the v2 channels are not arriving and nothing else matters until that is fixed.</p>
+<div class="status-card">
+<p><strong>What READY means, corrected 2026-11-06.</strong> It means the v2 channels arrived and
+that valid carrier phase was seen <em>at least once</em>. It does <strong>not</strong> mean the
+session can support carrier-phase work, and its wording says it does.</p>
+<p>Two reasons. The check omits ephemeris, and
+<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">satellite
+velocity is in no log we hold</a> — so <strong>no session recorded on the current build can
+support TDCP on the phone, whatever <code>inspect</code> says</strong>. And its carrier-phase
+test is one boolean over the whole session, so it says nothing about phase <em>continuity</em>.
+The check is being fixed as <strong>A6</strong>; the capture change is <strong>B7</strong> (log
+v4). Until both land, read READY as "the v2 channels arrived".</p>
+</div>
 <h3 id="4-make-a-track-out-of-the-loop">4. Make a track out of the loop</h3>
 <p>Open the loop in Google Maps, right-click the spot you want the start/finish, copy the coordinates. Then:</p>
 <pre><code class="language-bash">./tdb make-track tests/fixtures/sessions/&lt;name&gt;.tdblog tracks/home-loop.tdbtrack --at 12.9716,77.5946 --name "Home loop"</code></pre>
@@ -75,7 +87,7 @@
 <tr><th></th><th>expected</th></tr>
 </thead>
 <tbody>
-<tr><td><code>inspect</code></td><td>clean, 1.00 Hz GNSS, 500 Hz IMU, <strong>READY</strong></td></tr>
+<tr><td><code>inspect</code></td><td>clean, 1.00 Hz GNSS, 500 Hz IMU, <strong>READY</strong> (which means only that the v2 channels arrived — see step 3)</td></tr>
 <tr><td>laps found</td><td>one fewer than the number you rode</td></tr>
 <tr><td>lap distances</td><td>all within a few percent of each other</td></tr>
 <tr><td>total distance</td><td>within ~2% of your odometer</td></tr>
@@ -88,7 +100,15 @@
 <p><strong>No laps, zero crossings.</strong> The line is not where you think it is. Draw the map with <code>--track</code> and look at where the gate sits.</p>
 <p><strong>One lap came out roughly double.</strong> A crossing was missed. <code>make-track</code> sweeps gate widths and tells you one that works.</p>
 <p><strong>One lap came out roughly half.</strong> The gate is catching the loop somewhere else too — it is too wide, or the loop doubles back near it.</p>
-<p><strong>Distance is off by about a third.</strong> The distance measurement regressed to summing positions instead of integrating speed. There is a test for this (<code>DistanceMeasurementTest</code>); it should have failed first.</p>
+<p><strong>Distance is off by about a third.</strong> <em>[Rewritten 2026-11-06 — this row used to
+say the cause was "regressed to summing positions instead of integrating speed", and the road
+ride of that day contradicts it: summing chords <strong>beat</strong> Doppler integration on all
+three trips against an external reference, and <code>DistanceMeasurementTest</code>'s +31 %
+figure comes from a simulation with independent per-fix noise that this receiver does not
+exhibit (<a href="16-what-we-measured.html#distance-must-come-from-speed-never-from-summing-positions">16</a>).]</em>
+On present evidence a third missing is <strong>the fix stream, not the formula</strong>: check
+median satellites used and the fix rate in <code>inspect</code> first — 23–27 used at 1.00 Hz is
+healthy, a median of 10 at 0.8 Hz is the collapse seen at Aruani.</p>
 <p><strong>Lap times are implausible but consistent.</strong> The gate is in the wrong place but catching something regularly — a side road crossed every lap, for instance. The map settles it.</p>
 <h2 id="keeping-the-good-ones">Keeping the good ones</h2>
 <p>A road session that exposes something is a fixture worth committing, same as the two from 2026-10-28. They are the only thing that stops a bug coming back.</p>

@@ -196,7 +196,9 @@ this for us and the work is genuinely ours.</li>
 Nothing comparable in either. Both will happily show a lap time computed from poor data.</li>
 <li><strong>TDCP velocity (B1).</strong> Still novel against these two — and now
 <em>unjustified as catching up</em>, because there is nothing to catch up to. It has to
-stand on its own engineering merits, against cheaper candidates that now sit ahead of it.</li>
+stand on its own engineering merits, against cheaper candidates that now sit ahead of it.
+<em>[And it cannot be attempted at all until a capture change lands — see
+<a href="#b1-blocked-on-capture">§8.4's B1 item</a>, added later on 2026-11-06.]</em></li>
 </ul>
 
 <h2 id="5-what-this-does-to-the-roadmap">5. What this does to the roadmap</h2>
@@ -470,6 +472,103 @@ written before the answers arrived. These are the refs the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">board</a> and
 <a href="STATUS.html#next">STATUS</a> use, so the three places agree.</p>
 
+<div class="status-card">
+<p><strong>Redrawn 2026-11-06 by the architecture review, and the shape of the list changed as
+well as its contents.</strong> Parth's direction: <em>fix everything identified at medium-to-high
+confidence, and leave the repo in a state where the only thing remaining is the ride.</em> So the
+list is now in three parts — <strong>pre-ride</strong> (all ride-free, in flight now),
+<strong>the ride</strong>, and <strong>after the ride</strong> — rather than one running order.
+Five refs are new: <strong>A6</strong>, <strong>A7</strong>, <strong>B7</strong>,
+<strong>B8</strong>, <strong>C4</strong> and <strong>D3</strong>. The architecture decision
+behind the post-ride half is
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, which is
+<strong>proposed, not taken</strong>.</p>
+<p><strong>B5, B2, C1 and D2 are not re-placed by the review</strong> and keep the positions they
+had. Nothing measured them against the new items.</p>
+</div>
+
+<h4 id="841-pre-ride-all-ride-free-in-flight-now">Pre-ride — all ride-free, in flight now</h4>
+
+<p><strong>Decided and being implemented in a parallel session as this was written. None of them
+is done, and nothing here describes their implementation.</strong></p>
+
+<ol>
+<li><strong>B7 — log format v4: satellite navigation messages. New.</strong> The blocker that
+makes the rest of the raw-processing plan possible at all:
+<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">satellite
+velocity is in no log we hold</a>, so neither TDCP nor a raw-Doppler velocity is computable from
+any session recorded to date. v4 logs <code>GnssNavigationMessage</code> — broadcast subframes,
+via <code>registerGnssNavigationMessageCallback</code>, no network needed — and the capability
+probe must report whether the device delivers them, because some never do, and the manifest must
+record whether they actually arrived. v4 also carries whatever the ride needs to answer
+<strong>B6</strong>'s two request forms.</li>
+<li><strong>B3 — the radius gate with an extrapolated crossing time.</strong> Unchanged and still
+the first lap-timing fix; see <a href="#82-a-gate-is-a-circle">§8.2</a>. It still owes the other
+half of the original item: <strong>a missed gate must be reported loudly</strong>, not silently
+absorbed.</li>
+<li><strong>B4 — chord-summed distance, with TrackAddict's standstill speed gate.</strong>
+Promoted into the pipeline, with the <code>PathLength</code> / <code>DistanceMeasurementTest</code>
+correction it drags in. Unchanged below.</li>
+<li><strong>A6 — <code>RawProcessingReadiness</code> declares a capability it does not check.
+New.</strong> <code>isReady = satelliteGeometry &amp;&amp; receiverClock &amp;&amp;
+carrierPhase</code> omits ephemeris, so it reports "READY — this session can support TDCP" while
+the one input that makes TDCP solvable was never logged. And <code>carrierPhase</code> is one
+boolean OR'd over the whole session, set by the first valid measurement and never reconsidered,
+so it establishes nothing about phase <em>continuity</em>. Both citations of that verdict — in
+<a href="16-what-we-measured.html">16</a> and <a href="STATUS.html">STATUS</a> — are now
+corrected.</li>
+<li><strong>A7 — the version stamp can name a commit the build does not contain. New ref for an
+existing item.</strong> All three 2026-11-06 logs stamp <code>206beab</code>, which has
+<code>FORMAT_VERSION = 2</code>, while the logs are v3
+(<a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a>).</li>
+</ol>
+
+<h4 id="842-the-ride">The ride</h4>
+
+<p><strong>C4 — Aruani, this weekend or next. New.</strong> Parth's design, and it is better
+than the two-phone ride the review proposed: <strong>Note&nbsp;10 running our app; Pixel running
+our app <em>and</em> RaceChrono side by side.</strong></p>
+
+<ul>
+<li>The <strong>Pixel</strong> gives the same-phone, same-receiver comparison that the Aruani
+data was wrongly believed to be for five days.</li>
+<li>The <strong>Note&nbsp;10 against the Pixel</strong> gives the two-engine comparison.</li>
+<li><strong>One ride answers both.</strong></li>
+</ul>
+
+<p>Two apps on one receiver is sound: one <code>LocationManagerService</code> fans a single
+solution out to all listeners, and the 2026-11-06 ride demonstrated it directly with two
+simultaneous <code>LocationRequest</code>s — 0–3 dropouts, and the union of the two streams
+denser than either alone (1526 epochs against 1444 and 1463).</p>
+
+<p>It carries <strong>B6</strong> (both request forms), <strong>C2</strong> (the trip meter per
+session), <strong>C3</strong> (RaceChrono's lap table, by screenshot — see
+<a href="#86-two-constraints-that-change-c3-and-the-competitive-gate">§8.6</a>) and
+<strong>C1</strong> if there is time.</p>
+
+<h4 id="843-after-the-ride">After the ride</h4>
+
+<ol>
+<li><strong>B8 — the raw-processing experiment. New, and it is the test ADR 0018 rests
+on.</strong> First the diagnostics: ADR validity and continuity <em>per epoch</em>, cycle slips,
+clock discontinuities. Then a least-squares velocity from raw Doppler, compared against the
+odometer. <strong>Intact is not the same as invertible</strong>, and that is the whole bet.</li>
+<li><strong>B1 — TDCP velocity. Blocked on B7 and B8</strong> — see below.</li>
+<li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing rather than tidy: in
+the track frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap
+comparison, which is what makes sector deviation and trajectory comparison viable at 8&nbsp;m
+absolute accuracy (<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR
+0018</a>).</li>
+<li><strong>D3 — lap-to-lap trajectory comparison. New, and nothing on the roadmap builds
+it.</strong> It is on Parth's stage-1 list, and four of his items need it: corner lines,
+trajectory comparison across laps, sector-wise deviation, and <em>where</em> braking happened.
+<strong>Not the line against the real track edges</strong> — we will never know where the kerb is
+to a metre — but the deviation of the rider's own line between their own laps, which is also the
+only version <a href="00-principles.html">P5</a> permits and the more coachable of the two.</li>
+</ol>
+
+<h4 id="844-the-items-themselves">The items themselves</h4>
+
 <ol>
 <li><strong>B3 — a radius gate with an extrapolated crossing time. Now first.</strong> The
 largest single borrow available, aimed squarely at F2, and the geometry is already in
@@ -501,8 +600,27 @@ list is judgement, not evidence</strong> — it is here because it is cheap.</li
 <li><strong>B2 — lap detection from path shape.</strong> Unchanged by the answers, and still
 the principled fix for the lap counts, but B3 is far cheaper and aimed at the same failure, so
 B3 goes first.</li>
-<li><strong>B1 — TDCP velocity. Stays demoted, but the reason it was demoted is now
-weaker.</strong> Nothing in the answers revives the hypothesis that justified it, and §8.1
+<li><strong>B1 — TDCP velocity. <span id="b1-blocked-on-capture">No longer merely demoted: it is
+blocked on a capture change</span>, which is a different and more actionable state.</strong>
+<em>[Rewritten later on 2026-11-06, by the architecture review. The paragraph below this one is
+the demotion reasoning as it stood that morning, kept because it is still the reason B1 is not
+first.]</em>
+<strong>The blocker.</strong> Both the Doppler and the TDCP observation equations need each
+satellite's <em>own velocity</em>, and that is <strong>in no log we hold</strong> — the azimuth
+and elevation we log give the <em>direction</em> to a satellite, never its velocity, and the two
+were conflated in the KDoc that justified logging them
+(<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16,
+"Phase 2's second capture blocker"</a>). So B1 cannot start until <strong>B7</strong> (log v4)
+has shipped and <strong>B8</strong> has shown the raw stream is invertible. The architectural
+case for doing it at all is
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, proposed.
+<strong>And the honest reading of how it got re-justified is in that ADR too</strong>: B1 was
+made critical path on a hypothesis this page disproved, then re-justified by ADR 0017 — a
+justification that arrived <em>after</em> the original reason died, which is the signature of
+motivated reasoning. The guard is that nothing more gets built on it until B8 runs.
+<br><br>
+<em>The demotion reasoning, as of the morning of 2026-11-06:</em> nothing in the answers revives
+the hypothesis that justified it, and §8.1
 points the distance problem elsewhere. <strong>Weakened 2026-11-06, and recorded rather than
 acted on.</strong> The demotion rested on "RaceChrono reads no raw measurements, so we need not
 either". Under Parth's device-independence requirement
@@ -520,7 +638,18 @@ The 2026-11-06 ride was referenced against Parth's own Google Maps route estimat
 stated ±200–300&nbsp;m. That was enough to kill the fused-provider hypothesis and to show chord
 beats Doppler; it is <strong>too soft to set a CI threshold against</strong>, since ±300&nbsp;m
 on 3.4&nbsp;km is ±8.8&nbsp;%. A gate on <code>DISTANCE_RIDDEN</code> needs the trip meter
-photographed or written down at the start and end of each session.</li>
+photographed or written down at the start and end of each session. <em>[It rides with C4,
+2026-11-06.]</em></li>
+<li><strong>C3 — RaceChrono's lap table, by screenshot. Rewritten 2026-11-06, and the ask has
+changed shape entirely.</strong> It was "full-session exports, at 1&nbsp;Hz, with the phone
+recorded". <strong>No export is coming at all</strong> — Parth cannot export from RaceChrono; data
+capture is manual, by screenshot — so the <em>"ask for 1&nbsp;Hz, not merely longer"</em> advice is
+retired as moot. A screenshot can carry session distance, lap count and per-lap times at the
+10&nbsp;ms the gate needs, but only once lap detection produces matchable laps, and with two
+phones the gate measures two receivers as much as two algorithms. Full statement, including the
+form a screenshot has to take before it may be committed, in
+<a href="#86-two-constraints-that-change-c3-and-the-competitive-gate">§8.6</a>. Still a trackday
+item, and now necessarily so: RaceChrono will not record without a track selected.</li>
 </ol>
 
 <h3 id="85-one-difference-we-should-keep">8.5 One difference we should keep</h3>
@@ -534,6 +663,45 @@ choice for a phone in a pocket for a day: it is monotonic across sleep, where
 keep deliberately, not a divergence to correct. It is also worth recording that TrackAddict
 is <em>worse</em> than both of us here — it stamps a fix when its callback runs and never
 reads <code>getTime()</code> at all.</p>
+<h3 id="86-two-constraints-that-change-c3-and-the-competitive-gate">8.6 Two constraints from Parth that change C3 and the competitive gate</h3>
+
+<p><strong>Stated 2026-11-06. Both narrow what the comparison against RaceChrono can ever
+be.</strong></p>
+
+<p><strong>1. RaceChrono cannot record a road ride at all.</strong> Selecting a track is the
+first step before recording can begin. So every comparison against it needs a trackday, and
+<a href="11-engineering.html#5-accuracy-gates">11 §5</a>'s "works on a road loop too" was
+wrong.</p>
+
+<p><strong>2. Exports are not available to him.</strong> Data capture from RaceChrono is
+<strong>manual, by screenshot</strong>. <strong>No export is coming.</strong> That changes C3
+from "ask for a longer export, at 1&nbsp;Hz" into "read the lap table off the screen", and it
+retires the <em>"ask for 1&nbsp;Hz, not merely longer"</em> advice entirely — which was good
+advice about a file that will not exist.</p>
+
+<p><strong>What the screenshot route can carry, and what it costs.</strong></p>
+
+<ul>
+<li><strong>It carries enough in principle.</strong> Session distance, lap count and per-lap
+times at the 10&nbsp;ms precision the σ&nbsp;&lt;&nbsp;50&nbsp;ms gate needs — their best lap
+reads <code>0:59.83</code>.</li>
+<li><strong>But only once lap detection works.</strong> 3&nbsp;/&nbsp;4&nbsp;/&nbsp;1 cannot be
+aligned to 6&nbsp;/&nbsp;13&nbsp;/&nbsp;9, so there is nothing to compare until B3 or B2
+produces matchable laps.</li>
+<li><strong>And with two phones the gate is weaker than designed.</strong> A "consistent offset"
+test over two receivers measures two receivers as much as two algorithms. The gate must say so
+when it reports, rather than presenting the offset as an algorithmic difference.</li>
+<li><strong>Form, if it is used:</strong> a <strong>hand-transcribed JSON with the image
+committed beside it</strong>, labelled hand-transcribed with the date and the reader. Acceptable
+as a reference the gate compares <em>against</em>; <strong>never as data we compute
+<em>over</em></strong>.</li>
+</ul>
+
+<p>This does not reopen <a href="#83-the-other-four-answers">§8.3</a>'s finding about the
+interpolated CSVs. Those three files exist and are 20&nbsp;Hz resampled from 1&nbsp;Hz
+(<a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>);
+what is new is that no better file is ever arriving to replace them.</p>
+
 </main>
 </body>
 </html>

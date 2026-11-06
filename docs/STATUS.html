@@ -17,7 +17,7 @@ pushed" until the first such check on 2026-11-06, which was false; and the docum
 of 2026-11-06 were <em>not</em> pushed when they were written, so a named SHA here goes stale
 within the hour and has been dropped.</p>
 <p>The re-run was not a formality: the <code>.md</code> → <code>.html</code> doc move rewrote citations inside <em>string literals</em> in <code>:core</code>, <code>:format</code>, <code>:replay</code> and the build logic, not only in prose, and several tests assert on those messages. "Documentation only" would have been the wrong thing to trust.</p>
-<p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this under ~200 lines: a handoff nobody reads to the end is not a handoff.</p>
+<p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this <strong>under about 4,000 words</strong>: a handoff nobody reads to the end is not a handoff. <em>[The budget used to read "~200 lines", and was rewritten as words on 2026-11-06. The sections rewritten that day wrap at about 90 columns, as the rest of <code>docs/</code> does, while the older sections above and below are still one long line per paragraph — so a line count now measures wrapping style rather than reading length. By words the file got <strong>shorter</strong> that day, from 4,267 to about 4,080, while covering three new findings.]</em></p>
 <hr>
 <h2 id="the-product-in-one-read">The product, in one read</h2>
 <p><em>The one place in <code>docs/</code> that carries product context rather than engineering. The fuller version — the brief, users, PRDs, competitive analysis, UX flows, the v1 definition of done — is in Notion under <a href="https://app.notion.com/p/4078c80ae45380749e59ea407d43779b">Track-buddy</a>. An agent should not need Notion to start work.</em></p>
@@ -35,62 +35,128 @@ within the hour and has been dropped.</p>
 </div>
 <hr>
 <h2 id="now">Now</h2>
-<p><strong>Group A and D landed on 2026-11-02.</strong> The app no longer asserts what it cannot know. <strong>Lap detection at Aruani is still broken, and the cause is not what the post-mortem said it was.</strong></p>
-<p><strong>The correction that matters.</strong> <a href="17-first-trackday-rca.html">17 §F3</a> blamed the lap debounce for throwing away genuine crossings. <strong>It did not.</strong> Every candidate crossing is pinned in <code>AruaniLapDebounceTest</code>; the rejected gaps are 135 m, 357 m / 230 m and 346 m against a measured lap of about 500 m, so none of them is a lap, and the new 404 m floor rejects the same three. Lowering the floor recovers nothing. The cause is <strong>F2</strong>: across three sessions holding <strong>28 ridden laps the gate test produced 5 / 7 / 3 candidate crossings at all.</strong> The gate is not being crossed, so there was nothing for the debounce to discard. <strong>A4 fixed a real defect and did not fix lap detection</strong> (<a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>).</p>
-<p><strong>What the trackday showed.</strong> Full post-mortem in <a href="17-first-trackday-rca.html">17</a> — read it before changing anything in capture, lap detection or the debrief.</p>
-<ul>
-<li>The receiver loses about <strong>70 % of its satellites the moment track riding starts</strong> and gets them back when the bike stops: 26 satellites and 6 m accuracy stationary, 9 and 24 m riding, in all three sessions. Everything else follows.</li>
-<li><strong>Distance is 30–40 % low and the odometer was right.</strong> RaceChrono's lap tables (9.222 / 12.444 / 10.714 km) agree with the trip meter (8.9 / 12.3 / 10.6) to 1–4 %; we reported 6.60 / 7.66 / 6.67 (speed-integrated; chord-summing the same fixes gives 7.439 / 8.702 / 6.675, still short). While riding we measure 29–34 km/h where the truth is about 52. Session 2 alone holds 13 timed laps of an 812 m circuit — at least 10.6 km, against our 7.64 — so it does not need RaceChrono's distance to prove.</li>
-<li><strong>Laps: 3 / 4 / 1 against RaceChrono's 6 / 13 / 9</strong>, with times of 1:28, 2:58 and 5:03 against a real lap of about a minute.</li>
-<li><strong>The app printed all of it as fact</strong>, including a lateral acceleration of 2.65 g.</li>
-</ul>
-<p><strong>Ruled out with evidence</strong> (17 §3): the quality filter and the dropouts.
-<strong>Our own fix request is <em>not</em> ruled out any more</strong> — it was eliminated
-because "two apps on one phone saw positions a median 2.5–8.2 m apart", and there were
-<strong>two phones</strong>; see below. Three corrections are recorded in 17: the
-speed-attenuation claim in §3, F3 above, and that elimination.</p>
+<p><strong>A first-principles architecture review ran on 2026-11-06</strong>, against Parth's
+stage-1 metric list. It produced one architecture decision
+(<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>,
+<strong>proposed</strong>), three findings and a redrawn roadmap. The findings are below in
+descending order of how much they cost. <strong>Group A and D landed 2026-11-02; B0 was ridden
+2026-11-06; lap detection at Aruani is still broken.</strong></p>
+<p><strong>What the trackday showed is still the context for all of it.</strong> Full post-mortem
+in <a href="17-first-trackday-rca.html">17</a> — <strong>read it before changing anything in
+capture, lap detection or the debrief.</strong> The one line to carry in your head: the receiver
+loses about <strong>70 % of its satellites the moment track riding starts</strong> and gets them
+back when the bike stops — 26 satellites and 6 m accuracy stationary, 9 and 24 m riding, in all
+three sessions. Everything else follows from that.</p>
+
 <div class="status-card">
-<p><strong>A load-bearing fact in 17 was wrong — corrected 2026-11-06.</strong></p>
-<p>At Aruani on 2026-11-01 <strong>RaceChrono was on Parth's Pixel and our app on the
-Note&nbsp;10</strong> — his own account, given that day in answer to a direct question, and the
-only source for it. The docs had asserted "same phone" / "same receiver" / "two apps on one
-phone" in nine places and all nine were wrong.</p>
-<p><strong>What it breaks.</strong> Our <code>LocationRequest</code> was ruled out <em>because</em>
-both apps supposedly read one receiver. <strong>That elimination has no basis and the fix request
-is a live candidate again</strong> — and the cheapest one on the list. The comparison behind it
-was weaker still: RaceChrono's exports are <strong>20&nbsp;Hz linearly interpolated from a
-1&nbsp;Hz source</strong>, and two receivers in one pocket in a paddock would agree to within a
-few metres anyway, so the number never discriminated between one receiver and two. A reasoning
-error, not only a data error
-(<a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>).</p>
-<p><strong>What it does not break.</strong> Everything about <em>our own</em> six sessions — all
-six are <code>samsung SM-N970F</code>, so "same phone, same trouser pocket" still holds. And the
-distance shortfall itself: the trip meter was on the same bike, and 13 timed laps of an 812&nbsp;m
-circuit against our 7.64&nbsp;km needs no second phone.</p>
-<p><strong>What it must not be read as</strong> — a reason to move to the Pixel. Parth's stated
-requirement: the app must work the same on any phone with comparable hardware and report the same
-thing. <strong>A device difference is a legitimate diagnosis and never a legitimate
-resolution.</strong> Proposed as
-<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, which is his to
-accept or to fold into <a href="00-principles.html">00-principles</a>; <strong>00 has
-deliberately not been touched.</strong></p>
+<p><strong>Finding 1, and it is the expensive one. Satellite velocity is in no log we hold, so
+neither TDCP nor a raw-Doppler velocity solution is computable from any session recorded to
+date</strong> — not the Aruani fixtures, not the road logs, <strong>not any ride on the current
+build</strong>.</p>
+<p>Both observation equations need each satellite's own velocity. We log the <em>direction</em>
+to each satellite (azimuth/elevation) and the receiver clock; we never log
+<code>v_satᵢ</code>, whose range rate reaches ±800&nbsp;m/s against the bike's 13.5&nbsp;m/s.
+Two KDoc comments — <code>CaptureService.kt:359</code> and <code>LogRecord.kt:117</code> —
+conflate direction with velocity, and that is how it was missed.</p>
+<p><strong>Two routes out.</strong> <em>Offline</em>, match public orbit products to the logged
+GPS time — which makes the Aruani fixtures analysable <strong>if <code>HAS_FULL_BIAS</code> is
+set in them, and that has not been checked</strong>. <em>On-device</em>, log
+<code>GnssNavigationMessage</code>: a <strong>log format v4</strong> change, ref
+<strong>B7</strong>, device-dependent and therefore a capability the probe must report.</p>
+<p>Full statement and evidence in
+<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16,
+"Phase 2's second capture blocker"</a>. <strong>It is the same class of mistake as
+<a href="11-engineering.html#before-any-trip">11 §7, "Before any trip"</a> already records
+— one layer deeper, and this time found five days after the trackday rather than before it.</strong>
+The fixture-completeness CI test it asks for would not have caught it as specified; 11 §7 now
+says why.</p>
 </div>
-<p><strong>B0 was ridden on 2026-11-06, and it moved the question.</strong> Three sessions on Bangalore city roads, 46.5 minutes recorded, log v3, both providers at once. Figures and every caveat in <a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16, "Bangalore city roads, 2026-11-06"</a>. <strong>The raw logs are not in the repository</strong> — they are at <code>pulled/20261106-*.tdblog</code> on this machine, <code>.gitignore</code> excludes them, and whether they become fixtures has not been decided.</p>
+
+<p><strong>Finding 2 — <code>RawProcessingReadiness</code> declares a capability it does not
+check</strong> (ref <strong>A6</strong>). <code>isReady</code> omits ephemeris entirely, so it
+printed <code>READY — this session can support TDCP</code> while the one input that makes TDCP
+solvable was never logged. And its <code>carrierPhase</code> flag is one boolean OR'd over a
+whole session, set by the first valid measurement and never reconsidered, so it says nothing
+about phase <em>continuity</em>. <strong>This file and <a href="16-what-we-measured.html">16</a>
+both cited that verdict as established; both are now corrected</strong>, and
+<a href="14-road-testing.html">14</a>'s "look for READY" instruction now says what READY really
+means. Read it as "the v2 channels arrived".</p>
+
+<p><strong>Finding 3 — the competitor's method was never the variable, and this is the answer to
+"why did we fail while RaceChrono was accurate".</strong> The <em>chord</em> column in
+<code>tdb providers</code> <em>is</em> RaceChrono's method (18 §8.1 matched their own odometer to
+0.000&nbsp;m per step). Against the trip meter: <strong>their method on their stream, 101–104 %;
+their method on our stream, 63–84 %</strong> (7.439&nbsp;/&nbsp;8.702&nbsp;/&nbsp;6.675&nbsp;km
+against 8.9&nbsp;/&nbsp;12.3&nbsp;/&nbsp;10.6); our Doppler integration, 62–74 %. Six candidate
+causes are eliminated, each by a measurement. <strong>What survives is that the Note 10's
+position engine returned a trajectory shorter than the motorcycle travelled and an attenuated
+speed at the same moment, while the raw measurement stream stayed intact</strong> — 1.00 Hz, no
+gaps, 38.7–43.2 measurements per epoch, against the engine's 0.76–0.97 Hz from a median of 10
+satellites. So <strong>RaceChrono's accuracy is not transferable</strong>: copying them onto the
+Note 10 reproduces our own number. <strong>Why the engine collapses is unknown</strong> — no
+mechanism is established, and the review declined to name one.</p>
+
+<p><strong>Lap detection: the cause is still F2, not the debounce.</strong>
+<a href="17-first-trackday-rca.html">17 §F3</a> blamed the lap debounce and was wrong — the
+rejected gaps are 135 m, 357 m / 230 m and 346 m against a lap of about 500 m, so none is a lap,
+and the new 404 m floor rejects the same three. Across three sessions holding <strong>28 ridden
+laps the gate test produced 5 / 7 / 3 candidate crossings at all</strong>. The gate is not being
+crossed. <strong>A4 fixed a real defect and did not fix lap detection</strong>
+(<a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>). Laps were
+3 / 4 / 1 against RaceChrono's 6 / 13 / 9, with times of 1:28, 2:58 and 5:03 against a real lap
+of about a minute — and the app printed all of it as fact, including 2.65 g.</p>
+
+<p><strong>Standing corrections, both from 2026-11-06, both load-bearing.</strong></p>
 <ul>
-<li><strong>The fused provider is dead as a candidate.</strong> It measured 98 / 99 / 103 % of what <code>GPS_PROVIDER</code> measured and dropped <em>more</em> fixes (0 / 4 / 25 against 0 / 0 / 3). Switching providers recovers nothing (<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014, "Answered"</a>). Candidate 2 was already dead — 100 ms gets 1 Hz. The teardowns killed candidate 3 as <em>RaceChrono's</em> trick.</li>
-<li><strong>Chord-summing is right on the road and is not the fix for the track.</strong> Against Parth's map estimates: chord −6.4 / −5.9 / +5.0 %, Doppler −16.8 / −10.5 / −5.4 %. Chord won every trip; Doppler was short every trip. Over the Aruani fixtures chord is still 16–37 % short, and on S3 it bought nothing (chord ÷ Doppler 1.001).</li>
-<li><strong>The gap is the fix stream, and it is not sky view, the mount or heat.</strong> Median satellites used 23 / 27 / 25 on the road against 16 / 10 / 10 at Aruani; fix rate 1.00 / 0.99 / 0.96 Hz against 0.97 / 0.87 / 0.76. Same phone, same trouser pocket on all six, thermal status <code>none</code> throughout both. <strong>Why a receiver seeing 45 satellites uses 10 is still unexplained</strong> — the ride changed venue, mobile data and riding at once, so what is left of B0 is a controlled repeat.</li>
-<li><strong>The reference was a map estimate, not an odometer.</strong> Parth's Google Maps route figures, his stated ±200–300 m — ±4.2 % to ±8.8 %. Enough to kill a hypothesis, <strong>too soft for a CI threshold</strong>. The honest precision from this ride is about ±6 %; the −0.6 % total is three errors cancelling and is not an accuracy figure.</li>
+<li><strong>There were two phones, not one.</strong> At Aruani RaceChrono was on Parth's
+<strong>Pixel</strong> and our app on the <strong>Note 10</strong> — his own account, the only
+source. Nine places asserted "same phone" and all nine were wrong. It withdraws 17 §3's
+elimination of our own <code>LocationRequest</code>, which is a live candidate again (ref
+<strong>B6</strong>). It does <em>not</em> break anything about our own six sessions (all
+<code>samsung SM-N970F</code>) or the distance shortfall (the trip meter was on the same bike).
+<strong>And it must not be read as a reason to move to the Pixel</strong>: a device difference is
+a legitimate diagnosis and never a legitimate resolution
+(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, proposed;
+<strong>00-principles deliberately untouched</strong>).</li>
+<li><strong>B0's ride moved the distance question and did not close it.</strong> The fused
+provider is dead as a candidate, chord-summing beat Doppler against an external reference on all
+three trips, and the gap is confirmed to be the fix stream rather than sky view, the mount or
+heat. It could not say <em>which</em> variable collapses the receiver, because venue, mobile data
+and riding all changed at once — that remainder is <strong>B5</strong>. Figures and every caveat
+in <a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16</a>.
+<strong>The raw logs are not in the repository</strong> — <code>pulled/20261106-*.tdblog</code> on
+this machine, gitignored, and whether they become fixtures is undecided.</li>
 </ul>
-<p><strong>Verified:</strong> the provider tag end to end, and now both streams populated at once — 695 / 481 / 1444 GNSS against 787 / 502 / 1463 fused. <strong>Not verified:</strong> anything about battery cost from the second listener.</p>
-<p><strong>Two defects the ride exposed, neither fixed.</strong> (1) <strong>The version stamp can name a commit the build does not contain</strong>: all three logs say <code>206beab</code>, which has <code>FORMAT_VERSION = 2</code>, while the logs are v3 — Gradle's configuration cache serving a stale <code>git describe</code>, as far as inference goes (<a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a>). (2) <strong><code>PathLength</code>'s KDoc and <code>DistanceMeasurementTest</code> assert that chord-summing inflates by +31 % at 8 m noise</strong>, which the road ride contradicts; the simulation draws independent Gaussian noise per fix and this receiver's error is not independent. Both are <code>:core</code> changes, not documentation. Also open: <code>providers</code> and <code>inspect</code> disagree on median h-accuracy for Aruani S2/S3 (16.0 m against 24.00 m) and neither code path has been read.</p>
+
+<p><strong>Two defects the ride exposed, neither fixed when this was written</strong>, both
+<code>:core</code> or build rather than documentation. (1) <strong>The version stamp can name a
+commit the build does not contain</strong> — all three logs say <code>206beab</code>, which has
+<code>FORMAT_VERSION = 2</code>, while the logs are v3 (ref <strong>A7</strong>,
+<a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a>).
+(2) <strong><code>PathLength</code>'s KDoc and <code>DistanceMeasurementTest</code> assert that
+chord-summing inflates by +31 % at 8 m noise</strong>, which the road ride contradicts; the
+simulation draws independent Gaussian noise per fix and this receiver's error is not independent
+(folded into <strong>B4</strong>). Also open: <code>providers</code> and <code>inspect</code>
+disagree on median h-accuracy for Aruani S2/S3 (16.0 m against 24.00 m) and neither code path has
+been read.</p>
+
 <h3 id="decisions-already-taken">Decisions already taken</h3>
-<p>ADRs 0013–0016, in <a href="decisions/">decisions/</a>; one line each on the Notion <a href="https://app.notion.com/p/40b8c80ae4538151a494d02525a4b683">Decisions</a> page. The two that change how you read the code: <strong>0016</strong> — <code>SessionDigest</code> never called <code>MetricValidation.gate</code>, so 0010 and 0013 were decorative until it did; <strong>0014</strong> — <code>LogWriter.writeGnssFix</code> had a default provider for an hour and the feature silently measured nothing.</p>
-<p>The three sessions and RaceChrono's exports are <strong>committed as LFS fixtures</strong>, so every lap-detection change is judged against the real failure case.</p>
+<p>ADRs 0013–0016 are accepted, in <a href="decisions/">decisions/</a>; one line each on the
+Notion <a href="https://app.notion.com/p/40b8c80ae4538151a494d02525a4b683">Decisions</a> page.
+The two that change how you read the code: <strong>0016</strong> — <code>SessionDigest</code>
+never called <code>MetricValidation.gate</code>, so 0010 and 0013 were decorative until it did;
+<strong>0014</strong> — <code>LogWriter.writeGnssFix</code> had a default provider for an hour and
+the feature silently measured nothing. <strong>0017 and 0018 are both <em>proposed</em> and both
+Parth's to accept</strong>, and 0018 depends on 0017.</p>
+<p>The three sessions and RaceChrono's exports are <strong>committed as LFS fixtures</strong>, so
+every lap-detection change is judged against the real failure case.</p>
 <h3 id="what-the-app-does-today">What the app does today</h3>
-<p>Record → debrief → map, offline. Two debrief tabs, a page per lap, a satellite backdrop framed on the track, a 24-item checklist. <strong>A session now opens with how far it may be believed</strong>: Aruani S3 comes back untimeable and its laps are suppressed outright, while the clean road fixture is unaffected. Nothing printed can exceed 1.5 g.</p>
+<p>Record → debrief → map, offline. Two debrief tabs, a page per lap, a satellite backdrop framed
+on the track, a 24-item checklist. <strong>A session now opens with how far it may be
+believed</strong>: Aruani S3 comes back untimeable and its laps are suppressed outright, while the
+clean road fixture is unaffected. Nothing printed can exceed 1.5 g.</p>
 <h2 id="done">Done</h2>
-<p>Landed 2026-11-02 onwards, on <code>main</code> and <strong>pushed</strong>. <code>git log --oneline 749afc8..main</code> is the run of work since the trackday.</p>
+<p>Landed 2026-11-02 onwards. <code>git log --oneline 749afc8..main</code> is the run of work since the trackday. <strong>Whether it is pushed is a thing to check, not to read here</strong> — as of this edit the documentation commits of 2026-11-06 were not.</p>
 <table>
 <thead>
 <tr><th>Ref</th><th>What</th><th>Where</th></tr>
@@ -103,42 +169,170 @@ deliberately not been touched.</strong></p>
 <tr><td>A5</td><td>The mount field is a deliberate choice every session, never pre-filled</td><td><code>MainActivity</code></td></tr>
 <tr><td>D1</td><td>Backdrop zoom capped at 17, where Mapbox's Aruani imagery actually ends</td><td><code>core/map/MercatorView.kt</code></td></tr>
 <tr><td>B0</td><td><strong>Ridden 2026-11-06</strong> — three road sessions, both providers logged at once. The fused provider is excluded, chord beats Doppler against an external reference, and the distance gap is confirmed to be the fix stream. Did <strong>not</strong> explain the collapse; see <em>Now</em></td><td><a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16</a>, ADR 0014</td></tr>
+<tr><td>—</td><td><strong>First-principles architecture review, 2026-11-06</strong> — the pipeline against Parth's stage-1 metric list. One architecture decision (<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, proposed), three findings and a redrawn roadmap. See <em>Now</em>; the review <strong>wrote no code</strong></td><td><a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, <em>Now</em>, <em>Next</em></td></tr>
 <tr><td>—</td><td>Two competitor teardowns read from the shipped APKs, and <a href="18-what-the-competitors-do.html">18</a> written from them: what to borrow, where we are ahead, what to invent. Six follow-up questions asked and all six answered the same day (18 §8)</td><td><a href="racechrono-how-it-works/index.html">racechrono-how-it-works/</a>, <a href="trackaddict-how-it-works/index.html">trackaddict-how-it-works/</a>, <a href="18-what-the-competitors-do.html">18</a></td></tr>
 </tbody>
 </table>
 <p>Also: <code>docs/16</code> corrected — it claimed we never read the fused or network provider, which stopped being true with ADR 0014, and its second half was never measured at all.</p>
 <h2 id="in-flight">In flight</h2>
-<p><strong>Nothing is half-finished, and <code>main</code> is pushed.</strong> Group A and D are fully on <code>main</code> (rebased, so the branch SHAs differ from the commits that landed) — but <strong>six branches still exist and every one is a stale duplicate</strong>: <code>claude/app-surface-3e6354</code>, <code>claude/lap-debounce-09dca5</code>, <code>claude/core-honesty-1e5c70</code>, <code>integration/group-a-d</code>, <code>docs/racechrono-teardown</code> and <code>docs/racechrono-distance-followup</code>. Three of them are "ahead" of <code>main</code> by 1, 1 and 5 commits, which looks like unlanded work and is not: <code>git cherry main &lt;branch&gt;</code> marks every one of those patches as already present. Checked 2026-11-06. They can be deleted. Packets 0001–0003 are merged, their branches deleted, contract tags kept (<code>packet-0002-base</code>, <code>packet-0003-base</code>). Packet 0001's <code>REVIEW.md</code> is superseded by <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
+<p><strong>Code is in flight in a parallel session, and this file does not know its state.</strong>
+The pre-ride list under <em>Next</em> — B7, B3, B4, A6, A7 — was briefed to an execution session on
+2026-11-06 and was being implemented as this was written. <strong>Treat every one of them as
+undone until its diff is on <code>main</code></strong>; a session's report is a claim, not
+evidence. The documentation here records the <em>decisions</em>, never the implementation.</p>
+<p>Group A and D are fully on <code>main</code> (rebased, so the branch SHAs differ from the commits that landed) — but <strong>six branches still exist and every one is a stale duplicate</strong>: <code>claude/app-surface-3e6354</code>, <code>claude/lap-debounce-09dca5</code>, <code>claude/core-honesty-1e5c70</code>, <code>integration/group-a-d</code>, <code>docs/racechrono-teardown</code> and <code>docs/racechrono-distance-followup</code>. Three of them are "ahead" of <code>main</code> by 1, 1 and 5 commits, which looks like unlanded work and is not: <code>git cherry main &lt;branch&gt;</code> marks every one of those patches as already present. Checked 2026-11-06. They can be deleted. Packets 0001–0003 are merged, their branches deleted, contract tags kept (<code>packet-0002-base</code>, <code>packet-0003-base</code>). Packet 0001's <code>REVIEW.md</code> is superseded by <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
 <h2 id="next">Next</h2>
-<p>The running order is the list below and <a href="18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a>, which agree.
-<a href="17-first-trackday-rca.html#7-the-roadmap-out">17 §7</a> is where the A–D groups came from and is no longer the order — it predates both teardowns. Nothing in Group A or B needs a trackday; all three sessions are committed fixtures.</p>
-<p><strong>The board in Notion is the source of truth for state and order</strong> (<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Roadmap</a>; every item below carries its Ref there). The list here mirrors it so a session can start without a Notion round-trip. When one of these lands, move the item on the board as well as editing this file.</p>
-<p><strong>Group A and D are done, and so is B0</strong> — see <em>Done</em> above. What is left, in order. One line each; the board carries the why and the where. <strong>B0 became B5</strong>, which is the part of it the 2026-11-06 ride could not answer.</p>
+<p><strong>The board in Notion is the source of truth for state and order</strong>
+(<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Roadmap</a>; every item
+below carries its Ref there). The list here mirrors it so a session can start without a Notion
+round-trip, and <a href="18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a> agrees
+with both — the three places must. When one of these lands, move the item on the board as well as
+editing this file.</p>
+<p><strong>Redrawn 2026-11-06 by the architecture review, and the shape changed.</strong> Parth's
+direction: <em>fix everything identified at medium-to-high confidence, and leave the repo in a
+state where the only thing remaining is the ride.</em> So this is three parts, not one running
+order. <strong>Six refs are new: A6, A7, B7, B8, C4, D3.</strong>
+<a href="17-first-trackday-rca.html#7-the-roadmap-out">17 §7</a> is where the A–D groups came
+from and is no longer the order.</p>
+
+<h3 id="pre-ride">Pre-ride — all ride-free, and in flight in a parallel session</h3>
+<p><strong>Decided and being implemented as this was written. None of them is done.</strong></p>
 <ol>
-<li><strong>B3 — a radius gate with an extrapolated crossing time. Now first.</strong> TrackAddict's gate is a <em>circle</em>, not a line: radius 20&nbsp;/&nbsp;35&nbsp;/&nbsp;50&nbsp;m with 35 the default, and one fix inside it plus any later fix commits a pass, the crossing time coming from along-track distance ÷ speed within ±2&nbsp;s. Our line has no depth and needs two fixes straddling it — at 0.85&nbsp;Hz and about 49&nbsp;km/h those are 16&nbsp;m apart. <strong>This is the most likely fix for F2</strong>, the geometry is already in <code>TrackFrame</code>, and the radius stays derived from the track rather than stored per gate. This is the old B3 — "a noise-aware gate" — given a shape, so it still owes the other half of that item: <strong>a missed gate must be missed loudly.</strong> See <a href="18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a>.</li>
-<li><strong>B5 — a controlled repeat of B0, for the collapse. New, and it replaces what is left of B0.</strong> The 2026-11-06 ride excluded the fused provider, the mount, body shadowing and heat, but it changed the <strong>venue, the mobile data and the riding all at once</strong>, so it cannot say which of them collapses the receiver. Change one thing at a time. Cheapest useful split: a hard road ride on the same roads with mobile data <em>off</em> (ephemeris), then sustained hard cornering somewhere legal with it on (riding dynamics). <strong>The number to watch is median satellites used</strong> — 23–27 healthy, 10 collapsed — not distance. Nothing here needs a trackday.</li>
-<li><strong>B4 — chord-summed distance, with a standstill speed gate.</strong> Both competitors sum chords between fixes; neither integrates speed. We already compute both in <code>tdb providers</code>, so this promotes one into the pipeline. TrackAddict adds nothing while both fixes are under 1.0&nbsp;m/s; take that too. <strong>Now measured against something outside our own code</strong>: on the 2026-11-06 road ride chord beat Doppler on all three trips and landed within about 6&nbsp;% of a map-estimated route, while Doppler was short every time. Still <strong>known to be a partial fix</strong> — 16–37&nbsp;% short at Aruani, nothing gained on S3, and decimating a clean log to 1&nbsp;Hz costs under 1&nbsp;%, so the formula is not what loses 30–40&nbsp;%. Doing it also means correcting <code>PathLength</code>'s KDoc and <code>DistanceMeasurementTest</code>, which still assert the opposite from a simulation with i.i.d. noise.</li>
-<li><strong>B6 — test our own <code>LocationRequest</code>, which is no longer ruled out. New.</strong> It exists because an elimination was withdrawn, not because new evidence arrived: 17 §3 ruled the fix request out on the strength of a two-apps-one-phone comparison, and there were two phones. RaceChrono asks the legacy <code>requestLocationUpdates(provider, 0, 0, listener)</code> where we use the API 31 <code>LocationRequest.Builder(100&nbsp;ms)</code>, and we pass a direct executor so the listener runs on the calling thread rather than on the capture worker. Log both request forms on one ride; the readout is <strong>fix rate and median satellites used</strong>, not distance. <strong>Placed here by judgement and not by evidence</strong> — nothing measures its size. It is cheap, and it pairs with B5's ride.</li>
-<li><strong>B2 — lap detection from path shape</strong>, by correlating the path against itself so a common offset cancels. Still the principled answer, but <strong>try B3 first</strong>: it is far cheaper and aimed at the same failure.</li>
-<li><strong>B1 — phase 2, TDCP velocity. Demoted from the critical path.</strong> It was first largely because RaceChrono looked as though it must be reading raw measurements; the teardown found <strong>zero references to <code>GnssMeasurement</code>, carrier phase or <code>GnssClock</code></strong> in its DEX. The gap between what the receiver tracks and what it uses is unchanged and larger than the number this file used to quote — at Aruani the raw stream ran at a clean <strong>1 Hz with no gaps</strong> (1042 / 1074 / 929 epochs of 39–43 measurements) while the position engine managed 0.97 / 0.87 / 0.76 Hz from a median of 16 / 10 / 10 satellites. (The old "43 satellites tracked while 8 used" was wrong twice over: 43 is measurements per epoch, not satellites, and a dual-frequency measurement is one satellite on one band.) So this may still be right — it is no longer obviously next. <strong>2026-11-06 leaves it exactly there</strong>: the collapse is real and unexplained, and raw measurements are the one channel that does not pass through the chipset's solution — but they are also the channel that went missing for 74 s of trip 2, so a TDCP distance will have a coverage problem of its own. <strong>And its demotion rationale weakened on 2026-11-06, without changing the order.</strong> B1 was demoted because the teardown found RaceChrono reads no raw measurements; under Parth's device-independence requirement (<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, proposed) that is no longer sufficient on its own, since RaceChrono carries no such requirement and raw measurements are the one channel that bypasses a particular vendor's position engine. <strong>Recorded, not acted on</strong> — the experiment that would justify a reorder has not been run and has not been approved.</li>
-<li><strong>C2 — a known-distance run, with the odometer read per session.</strong> Still what lets <code>DISTANCE_RIDDEN</code> become the first validated metric, and <strong>the 2026-11-06 ride does not count as it</strong>: the reference was a Google Maps route estimate at ±200–300&nbsp;m, which is ±8.8&nbsp;% on the shortest trip. Write down or photograph the trip meter at the start and end of each session. Ten minutes, and it pairs with B5's ride.</li>
-<li><strong>C1 — one placement session, measured.</strong> Breast vs trouser pocket, leathers vs textile, satellite count as the readout. 17 §F1 says posture dominates, not which part.</li>
-<li><strong>C3 — full-session RaceChrono exports</strong> next time, <strong>and ask for 1&nbsp;Hz, not merely "longer"</strong>. The 121-second ones test nothing, and now we know why: each holds exactly 2420 rows at <strong>20&nbsp;Hz, linearly interpolated from a 1&nbsp;Hz source</strong>, so the row budget buys 121 seconds instead of 40 minutes. At the source rate the same budget would cover a whole session (<a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>). Also set it on whichever phone RaceChrono will run on, and <strong>record which phone that is in the file name</strong> — not doing so is what cost us an elimination.</li>
-<li><strong>D2 — confirm Aruani's day layout is the ~812 m OSM loop.</strong> (Two numbers circulate and <strong>both are right</strong>: 812 m is the OSM way, checked 2026-10-29 (<a href="decisions/0005-osm-geometry-over-google-maps.html">ADR 0005</a>); <strong>809.46 m</strong> is the resampled centreline stored in <code>tracks/aruani-grid.tdbtrack</code>, which is what <code>TrackFrame.lengthM</code> returns and ADR 0015 halves. They differ by 0.3 %. What D2 confirms is neither — it is whether the loop ridden on the day is that loop at all.) New: the fresh RaceChrono export holds <strong>two traps and no track geometry at all</strong>, so the layout seen in RaceChrono is the ridden trace, not a stored centreline. Ours is OSM way 956134919. Nothing is importable from the <code>.rcz</code>.</li>
+<li><strong>B7 — log format v4: satellite navigation messages. New.</strong> The capture change
+Finding 1 forces, and the thing that makes layers 1–2 of ADR 0018 possible at all. Log
+<code>GnssNavigationMessage</code> via <code>registerGnssNavigationMessageCallback</code>; the
+probe must report availability, because some phones never deliver them, and the manifest must
+record whether they arrived. Also carries whatever the ride needs for <strong>B6</strong>'s two
+request forms.</li>
+<li><strong>B3 — a radius gate with an extrapolated crossing time.</strong> TrackAddict's gate is
+a <em>circle</em>: radius 20 / 35 / 50 m with 35 the default, one fix inside plus any later fix
+commits a pass, crossing time from along-track distance ÷ speed. Our line has no depth and needs
+two fixes straddling it — at 0.85 Hz and ~49 km/h those are 16 m apart. <strong>The most likely
+fix for F2</strong>, and the geometry is already in <code>TrackFrame</code>. Still owes the other
+half of the original item: <strong>a missed gate must be missed loudly</strong>
+(<a href="18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a>).</li>
+<li><strong>B4 — chord-summed distance, with a standstill speed gate.</strong> Both competitors
+sum chords; neither integrates speed. We compute both in <code>tdb providers</code> already, so
+this promotes one into the pipeline, plus TrackAddict's "add nothing below 1.0 m/s". Still
+<strong>known to be a partial fix</strong> — 16–37 % short at Aruani, nothing gained on S3. Drags
+in the <code>PathLength</code> / <code>DistanceMeasurementTest</code> correction.</li>
+<li><strong>A6 — the <code>RawProcessingReadiness</code> check. New.</strong> Finding 2 above.</li>
+<li><strong>A7 — the version stamp. New ref, existing item.</strong> Finding in <em>Now</em>.</li>
 </ol>
-<p><strong>Still waiting:</strong> sector markers, the progress view, the fixture-completeness CI test, a braking model in <code>tdb synth --track</code>, and <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
+
+<h3 id="the-ride">The ride — C4, Aruani, this weekend or next</h3>
+<p><strong>Parth's design, and it is better than the two-phone ride the review proposed:</strong>
+Note 10 running our app; <strong>Pixel running our app <em>and</em> RaceChrono side by side</strong>.
+The Pixel gives the same-phone, same-receiver comparison the Aruani data was wrongly believed to
+be; the Note 10 against the Pixel gives the two-engine comparison. <strong>One ride answers
+both.</strong> Two apps on one receiver is sound — one <code>LocationManagerService</code> fans a
+single solution out to all listeners, and the 2026-11-06 ride showed it directly with two
+simultaneous <code>LocationRequest</code>s (0–3 dropouts, the union denser than either stream at
+1526 against 1444 / 1463 epochs).</p>
+<p>It carries <strong>B6</strong> (both request forms; readout is fix rate and median satellites
+used, not distance), <strong>C2</strong> (the trip meter written down or photographed at the start
+and end of <em>each</em> session — the 2026-11-06 map estimate at ±4.2–8.8 % does not count),
+<strong>C3</strong> (RaceChrono's lap table, by screenshot — see <em>Blocked</em>), and
+<strong>C1</strong> if there is time.</p>
+
+<h3 id="after-the-ride">After the ride</h3>
+<ol>
+<li><strong>B8 — the raw-processing experiment. New, and it is the test ADR 0018 rests on.</strong>
+ADR validity and continuity <em>per epoch</em>, cycle slips, clock discontinuities; then a
+least-squares velocity from raw Doppler, compared against the odometer. <strong>Intact is not the
+same as invertible.</strong></li>
+<li><strong>B1 — TDCP velocity. No longer merely demoted: <em>blocked on a capture
+change</em></strong>, which is a different and more actionable state. It cannot start until B7
+has shipped and B8 has shown the raw stream is invertible. Its demotion reasoning is rewritten
+accordingly in <a href="18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a>, which
+also records the uncomfortable part: it was made critical path on a hypothesis the teardown
+disproved, and re-justified by ADR 0017 <em>after</em> the original reason died.</li>
+<li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing, not tidy: in the track
+frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap comparison,
+which is what makes sector deviation and trajectory comparison viable at 8 m absolute accuracy.</li>
+<li><strong>D3 — lap-to-lap trajectory comparison. New, and nothing on the roadmap built
+it.</strong> Four items on Parth's stage-1 list need it. <strong>Not the line against the real
+track edges</strong> — we will never know where the kerb is to a metre — but the deviation of the
+rider's own line between their own laps, which is also the only version
+<a href="00-principles.html">P5</a> permits.</li>
+<li><strong>B5 — a controlled repeat, for the collapse.</strong> Change one thing at a time: the
+same roads with mobile data <em>off</em> (ephemeris), then sustained hard cornering somewhere legal
+with it on (riding dynamics). <strong>The readout is median satellites used</strong> — 23–27
+healthy, 10 collapsed — not distance.</li>
+<li><strong>B2 — lap detection from path shape</strong>, correlating the path against itself so a
+common offset cancels. Still the principled answer; B3 is far cheaper and aimed at the same
+failure.</li>
+<li><strong>C1 — one placement session, measured</strong>, and <strong>D2 — confirm Aruani's day
+layout is the ~812 m OSM loop.</strong> Neither was re-placed by the review. (Two numbers
+circulate for the loop and <strong>both are right</strong>: 812 m is the OSM way; 809.46 m is the
+resampled centreline in <code>tracks/aruani-grid.tdbtrack</code>, which is what
+<code>TrackFrame.lengthM</code> returns. D2 confirms neither — it confirms whether the loop ridden
+on the day is that loop at all.)</li>
+</ol>
+<p><strong>Still waiting:</strong> sector markers, the progress view, the fixture-completeness CI
+test (see 11 §7 for why its specification needs changing), a braking model in
+<code>tdb synth --track</code>, and <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
+
 <h2 id="blocked">Blocked</h2>
-<p>Item by item, the board's <em>Blocked</em> column and its <em>Needs</em> values. What none of them can say in a cell:</p>
+<p>Item by item, the board's <em>Blocked</em> column and its <em>Needs</em> values. What none of
+them can say in a cell:</p>
 <ul>
-<li><strong>Only one accuracy gate of nine is truly blocked</strong> — <em>reference agreement</em>, on a receiver we do not own. The other eight need no trackday (<a href="11-engineering.html">11 §5</a>); STATUS used to list all nine as blocked and that cost build time.</li>
-<li><strong>No usable RaceChrono session export exists.</strong> The three from 2026-11-01 are in <code>tests/fixtures/reference/</code> and each stops at 121 s, so phase 10's comparison gate has nothing to run against and nothing can be wired in from the screenshots that replaced them.</li>
+<li><strong>B1 is blocked on a capture change</strong>, not on a trackday. Log v4 (B7), then B8.
+Until B7 ships, <strong>no session can ever support on-device raw processing — including any ride
+on the current build</strong>.</li>
+<li><strong>No RaceChrono export will ever exist. Changed 2026-11-06.</strong> This entry used to
+read "no <em>usable</em> export exists", which implied a better one was coming. It is not:
+<strong>Parth cannot export from RaceChrono at all</strong> — data capture is manual, by
+screenshot — and <strong>RaceChrono will not record a road ride</strong>, because selecting a
+track is the first step before recording can begin. So phase 10's comparison gate can never be
+fed a file. The screenshot route can carry session distance, lap count and per-lap times at the
+10 ms the σ&nbsp;&lt;&nbsp;50 ms gate needs (their best lap reads 0:59.83), but <strong>only once
+lap detection produces matchable laps</strong> — 3 / 4 / 1 cannot align to 6 / 13 / 9 — and with
+two phones a "consistent offset" test measures two receivers as much as two algorithms, so
+<strong>the gate is weaker than designed and must say so</strong>. If used, a screenshot becomes a
+<strong>hand-transcribed JSON with the image committed beside it</strong>, labelled
+hand-transcribed with the date and reader: a reference the gate compares <em>against</em>, never
+data we compute <em>over</em>
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>,
+<a href="18-what-the-competitors-do.html#86-two-constraints-that-change-c3-and-the-competitive-gate">18 §8.6</a>).</li>
+<li><strong>Only one accuracy gate of nine is blocked on hardware</strong> — <em>reference
+agreement</em>, on a receiver we do not own. The other eight need no trackday
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>); STATUS used to list all nine as
+blocked and that cost build time. <em>Competitive baseline</em> now needs a trackday, per the
+entry above.</li>
 </ul>
+
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li><strong>Note 10 vs Pixel 10 as primary <em>for development</em>, and it now leans Pixel.</strong> The spare-that-can-be-risked argument died with the mount (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>). Every number in <a href="16-what-we-measured.html">16</a> is a Note 10 number, so switching means re-running the probe and re-deriving the targets. <strong>Narrowed 2026-11-06:</strong> this is a question about which phone we develop and measure on, and nothing more. It is <em>not</em> a way to answer the distance gap — see ADR 0017 below. Nothing has ever been logged on a Pixel, so there is no evidence it behaves differently; the Aruani comparison cannot provide any, because the two apps differed as well as the two phones.</li>
-<li><strong>How to adopt the device-independence requirement — a seventh principle in <a href="00-principles.html">00</a>, or <a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a> standing alone.</strong> Parth's requirement, stated 2026-11-06: the app must work the same across any device with comparable hardware and report the same information consistently. 0017 sets out both routes and recommends the principle; <strong>it decides nothing and 00 is untouched.</strong> His call.</li>
-<li>Reference receiver for the <a href="11-engineering.html">11 §5</a> gates: buy one, or validate against RaceChrono plus the internal consistency gates only?</li>
-<li>compileSdk/targetSdk 36 while 37 exists. Deliberate — a targetSdk bump changes runtime behaviour and deserves its own tested step.</li>
+<li><strong>Does the raw stream carry <em>recoverable</em> motion? Untested, and it is the bet the
+whole raw-processing plan rests on.</strong> Intact is not the same as invertible. <strong>If it
+does not, this phone cannot measure this track</strong>, no maths fixes it, and the product answer
+is a declared-capability list with honest suppression. Parth has seen this and accepted it as a
+possible ending. B8 is the test.</li>
+<li><strong>How is the trace registered against the satellite backdrop?</strong> New 2026-11-06,
+and it needs deciding before the map ships. At 5–10 m absolute accuracy the trace
+<strong>will</strong> draw visibly off the track, and a rider will read a correct app as broken.
+<strong>Nothing about how to register it is decided</strong> —
+<a href="decisions/0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.html">ADR 0012</a>
+frames the image and says nothing about aligning the trace to it.</li>
+<li><strong>Can the existing Aruani fixtures be post-processed offline?</strong> Depends on
+whether <code>HAS_FULL_BIAS</code> is set in them. <strong>Not checked.</strong> Do not assert
+either way.</li>
+<li><strong>How to adopt the device-independence requirement</strong> — a seventh principle in
+<a href="00-principles.html">00</a>, or
+<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a> standing alone.
+0017 sets out both routes and recommends the principle; <strong>it decides nothing and 00 is
+untouched.</strong> His call — and <a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR
+0018</a> depends on the answer.</li>
+<li><strong>Note 10 vs Pixel 10 as primary <em>for development</em>.</strong> A question about
+which phone we develop and measure on, and nothing more. It is <em>not</em> a way to answer the
+distance gap. Every number in <a href="16-what-we-measured.html">16</a> is a Note 10 number, so
+switching means re-running the probe. C4's ride will produce the first Pixel data this project has
+ever had.</li>
+<li>Reference receiver for the <a href="11-engineering.html#5-accuracy-gates">11 §5</a> gates: buy
+one, or validate against RaceChrono plus the internal consistency gates only?</li>
+<li>compileSdk/targetSdk 36 while 37 exists. Deliberate — a targetSdk bump changes runtime
+behaviour and deserves its own tested step.</li>
 </ul>
 <h2 id="known-and-deliberately-not-fixed">Known and deliberately not fixed</h2>
 <ul>

@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0018 — The vendor position fix is a coarse anchor, not the primary observable</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0018--the-vendor-position-fix-is-a-coarse-anchor-not-the-primary-observable">0018 — The vendor position fix is a coarse anchor, not the primary observable</h1>
+<ul>
+<li><strong>Status:</strong> <strong>proposed — Parth's to accept, and not taken</strong></li>
+<li><strong>Date raised:</strong> 2026-11-06</li>
+<li><strong>Raised by:</strong> a first-principles architecture review of the pipeline against Parth's stage-1 metric list</li>
+<li><strong>Depends on:</strong> <a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, which is <strong>itself still proposed</strong>. If 0017 is not accepted, this ADR's central argument loses its premise.</li>
+<li><strong>Would change:</strong> <a href="../11-engineering.html#4-processing-core">11 §4</a>'s pipeline, where stage 3 treats the chipset's own solution as first-class and raw/TDCP as an optional upgrade</li>
+<li><strong>Does not touch:</strong> <a href="../00-principles.html">00-principles.html</a>. Nothing here needs a principle changed.</li>
+</ul>
+
+<div class="status-card">
+<p><strong>This is an architecture decision, not a work item.</strong> It says what the layers
+are and which of them a metric may read from. It does not schedule anything, and two of its
+four layers are blocked on a capture change that has not shipped — see
+<a href="#consequences">Consequences</a> and
+<a href="../16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16, "Phase 2's second capture blocker"</a>.</p>
+</div>
+
+<h2 id="context">Context</h2>
+
+<p>Parth's stage-1 scope, in his words: <strong>session</strong> — total time, total distance,
+lap count, lap time, top speed; <strong>lap</strong> — lap time, top speed, sector times, the
+trajectory over a map backdrop with speed along it, braking markers, corner lines, corner
+entry/apex/exit speed; <strong>analytics</strong> — best lap, best lap against the rest,
+sector-wise deviation from best, trajectory comparison across laps. His stated priority:
+<em>accuracy, reliability and repeatability</em>. Nothing else in stage 1.</p>
+
+<p>Two things are worth noting about that list against the documents it has to live with. It is
+<strong>narrower</strong> than <a href="../10-product-spec.html">10</a> and
+<a href="../13-metrics-feasibility.html">13</a>: it does not ask for the three-findings coaching
+ranking, nor for the asymmetry and consistency metrics. And it is <strong>wider</strong> in one
+place: <strong>nothing on the roadmap builds lap-to-lap trajectory comparison</strong>, and four
+items on his list need it.</p>
+
+<p>Every metric on that list reduces to one of four measurement primitives, and the accuracy
+each one needs differs by two orders of magnitude.</p>
+
+<table>
+<thead>
+<tr><th>Primitive</th><th>Accuracy needed</th><th>Metrics that need it</th></tr>
+</thead>
+<tbody>
+<tr><td>Time at a place</td><td>~10 ms</td><td>lap count, lap time, sector time</td></tr>
+<tr><td>Speed against time</td><td>~1–2 %</td><td>top speed, total distance, entry/apex/exit speed, braking onset</td></tr>
+<tr><td>Relative path shape, lap against lap</td><td>~1 m</td><td>corner lines, trajectory comparison, <em>where</em> braking happened</td></tr>
+<tr><td>Absolute position</td><td>5–10 m</td><td>the map backdrop, and nothing else</td></tr>
+</tbody>
+</table>
+
+<p><strong>Three of the four need no absolute position at all.</strong> Our pipeline is
+nevertheless built around the vendor's fix as the atom: <code>core/session/PathLength.kt</code>
+is <code>between(a, b)</code> over a pair of fixes, and
+<a href="../11-engineering.html#4-processing-core">11 §4</a>'s stage 3 selects the chipset's
+solution with raw measurements as a "when available" upgrade.</p>
+
+<p>That inverts the dependency. The vendor position engine is simultaneously the
+<strong>least device-independent component in the system</strong>
+(<a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a>) and the
+<strong>only component measured to fail</strong>. At Aruani on 2026-11-01 it returned a
+trajectory shorter than the motorcycle travelled and an attenuated speed at the same moment,
+while the raw measurement stream beneath it stayed intact
+(<a href="../16-what-we-measured.html">16</a>,
+<a href="../18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a>).</p>
+
+<h3 id="the-competitors-method-was-never-the-variable">The competitor's method was never the variable</h3>
+
+<p>This is the arithmetic that makes the inversion a decision rather than a preference, and it
+is arithmetic over committed fixtures rather than inference. The <em>chord</em> column in
+<code>tdb providers</code> <strong>is</strong> RaceChrono's distance method: 18 §8.1 decoded
+their session files and matched their own odometer to a median per-step difference of
+0.000&nbsp;m — a running sum of spherical chords between consecutive recorded fixes, with no
+interpolation, no resampling, no dead-band and no gap rule.</p>
+
+<table>
+<thead>
+<tr><th></th><th>S1</th><th>S2</th><th>S3</th></tr>
+</thead>
+<tbody>
+<tr><td>Odometer (truth)</td><td>8.9 km</td><td>12.3 km</td><td>10.6 km</td></tr>
+<tr><td>RaceChrono, on the Pixel</td><td>9.222</td><td>12.444</td><td>10.714</td></tr>
+<tr><td>→ % of truth</td><td><strong>104 %</strong></td><td><strong>101 %</strong></td><td><strong>101 %</strong></td></tr>
+<tr><td>Their formula, over our Note&nbsp;10 fixes</td><td>7.439</td><td>8.702</td><td>6.675</td></tr>
+<tr><td>→ % of truth</td><td><strong>84 %</strong></td><td><strong>71 %</strong></td><td><strong>63 %</strong></td></tr>
+<tr><td>Our Doppler integration</td><td>6.600</td><td>7.657</td><td>6.671</td></tr>
+<tr><td>→ % of truth</td><td>74 %</td><td>62 %</td><td>63 %</td></tr>
+</tbody>
+</table>
+
+<p>Their method on their stream reaches 101–104 %. <strong>Their method on our stream reaches
+63–84 %.</strong> The method is not the variable; the fix stream is. Six candidate causes are
+eliminated, each by a measurement, and all six are already recorded: the formula (decimating a
+clean log to 1&nbsp;Hz costs under 1&nbsp;%), our quality filter (6.541&nbsp;km over all fixes
+against 6.600 over usable ones alone, S1), the dropouts, the fused provider, the mount, body and
+heat, and sky view (43–45 satellites visible).</p>
+
+<p>What survives is one thing, and stating it precisely matters: <strong>the Note&nbsp;10's
+position engine returned a trajectory shorter than the motorcycle travelled and an attenuated
+speed at the same moment, while the raw measurement stream stayed intact</strong> — 1.00&nbsp;Hz,
+no gaps, 38.7–43.2 measurements per epoch, against the engine's 0.76–0.97&nbsp;Hz from a median
+of 10 satellites used. Differencing our own reported positions gives 31–40&nbsp;km/h where the
+truth was about 52.</p>
+
+<p><strong>The product consequence, and it is the direct answer to ADR 0017:</strong>
+RaceChrono's accuracy is <strong>not transferable</strong>, because their method was never what
+produced it. Copying them onto the Note&nbsp;10 reproduces our own number.</p>
+
+<p><strong>Why the engine collapses is unknown.</strong> No mechanism is established. The review
+that produced this ADR declined to name one, and this document declines too.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p>Four layers. A metric reads from layers 2 and 3 and from nowhere else.</p>
+
+<table>
+<thead>
+<tr><th>Layer</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>0 — raw</strong></td>
+  <td>Unchanged. The log holds what the receiver reported and nothing derived
+  (<a href="0002-raw-log-format.html">ADR 0002</a>).</td>
+</tr>
+<tr>
+  <td><strong>1 — our own observables</strong></td>
+  <td>Velocity by least squares from <code>pseudorangeRateMps</code>; displacement from TDCP
+  delta-range. The vendor fix is retained as the <strong>absolute anchor</strong> and as a
+  cross-check, not as the source of motion.</td>
+</tr>
+<tr>
+  <td><strong>2 — one continuous state</strong></td>
+  <td>A forward filter plus the RTS smoother, carrying covariance, resampled at a chosen rate.
+  The IMU contributes only the <em>shape</em> between epochs — high-passed specific force — and
+  never attitude (<a href="0004-no-live-ui-body-carried-phone.html">ADR 0004</a>).</td>
+</tr>
+<tr>
+  <td><strong>3 — the track frame</strong></td>
+  <td>(s, n) against a centreline learned from the rider's own laps.</td>
+</tr>
+<tr>
+  <td><strong>4 — metrics</strong></td>
+  <td>Each with its uncertainty, reading only from layers 2 and 3.</td>
+</tr>
+</tbody>
+</table>
+
+<h3 id="why-layer-3-is-load-bearing">Why layer 3 is load-bearing, and not tidiness</h3>
+
+<p>In the (s, n) frame a slowly varying absolute bias becomes <strong>common-mode and cancels in
+every lap-to-lap comparison</strong>. <a href="../13-metrics-feasibility.html">13</a> already
+relies on exactly this for timing — "errors are strongly correlated lap to lap … so lap
+comparison is far better than absolute position accuracy suggests". This decision generalises
+that from the clock to the line, and it is what makes sector-wise deviation and trajectory
+comparison viable at 8&nbsp;m absolute accuracy.</p>
+
+<h3 id="device-independence-is-a-capability-tier">Device independence is a capability tier, not a single channel</h3>
+
+<p>Carrier phase is not available on every chipset, and navigation messages are not either. So
+the architecture declares tiers rather than one path:</p>
+
+<ul>
+<li><strong>Full tier</strong> — TDCP plus raw Doppler.</li>
+<li><strong>Reduced tier</strong> — raw Doppler only.</li>
+<li><strong>Fallback</strong> — the vendor fix, with the affected metrics suppressed.</li>
+</ul>
+
+<p>The phase-0 capability probe decides the tier. The honest formulation of Parth's requirement
+is therefore <strong>"the same declared result, or an honest suppression, on every
+phone"</strong> — which is achievable — rather than "identical numbers on every phone", which
+is not.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li><strong>This does not raise the sample rate, and three of Parth's metrics are limited by
+that rather than by the maths.</strong> At Aruani's mean of 13.5&nbsp;m/s (809.46&nbsp;m
+centreline, 59.83&nbsp;s fastest lap) and the ~1&nbsp;Hz we actually get, fixes are
+13.5&nbsp;m apart, and perhaps 8–10&nbsp;m apart in a slow corner. A corner on an 800&nbsp;m
+kart circuit is tens of metres of arc, so <strong>entry, apex and exit are not three
+independent samples</strong>, and those metrics must ship with a covariance that says so.
+<strong>Read that arithmetic honestly:</strong> the 13.5&nbsp;m/s and the 809.46&nbsp;m are
+measured; the corner arc length is an <em>assumption nobody has measured</em>.</li>
+
+<li><strong>"Corner lines" against the real track edges is not achievable, and should stop
+being carried as aspiration.</strong> We will never know where the kerb is to a metre. The
+deliverable is <strong>lap-against-lap deviation of the rider's own line</strong>, which is
+also the only version <a href="../00-principles.html">P5</a> permits — no prescribed racing
+line — and is the more coachable of the two: "1.4&nbsp;m wider into T3 on your fast lap than
+on your average" is a finding.</li>
+
+<li><strong>The satellite backdrop will show the trace visibly off the track.</strong> At
+5–10&nbsp;m absolute accuracy it cannot do otherwise, and a rider reading a correct app will
+read it as broken. That needs a registration decision before it ships. <strong>Recorded here
+as an open question, not as a solution</strong> — nothing about how to register the trace is
+decided (<a href="0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.html">ADR 0012</a>
+frames the image; it says nothing about aligning the trace to it).</li>
+
+<li><strong>Layers 1 and 2 are blocked on a capture change.</strong> Satellite velocity is in no
+log we hold, so neither TDCP nor a raw-Doppler velocity solution is computable from any session
+recorded to date. On-device processing needs <strong>log format v4</strong>. Full statement of
+the blocker, its evidence and the two routes out in
+<a href="../16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a>.</li>
+
+<li><strong>The unwelcome outcome, on the record.</strong> If the raw stream turns out not to
+carry recoverable motion either, then <strong>this phone cannot measure this track</strong>, no
+mathematics fixes it, and the product answer is a declared-capability list with honest
+suppression. Parth has seen this and accepted it as a possible ending.</li>
+</ul>
+
+<h2 id="alternatives-considered">Alternatives considered</h2>
+
+<table>
+<thead>
+<tr><th>Alternative</th><th>Why not</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>Adopt RaceChrono's method wholesale</strong></td>
+  <td>Rejected on the arithmetic above: their formula reaches <strong>63–84 % of truth on our
+  stream</strong> where it reaches 101–104 % on theirs. Chord-summing is still worth promoting
+  (B4) because it beats Doppler against an external reference — but as a better formula, never
+  as the fix.</td>
+</tr>
+<tr>
+  <td><strong>Calibrate the Note 10's position engine</strong></td>
+  <td>Rejected. A per-device scale factor is device-specific by construction and
+  <a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a> forbids it. Worth being
+  precise about the difference: <strong>layer 1 is the opposite of calibration.</strong> It
+  removes the device-specific component rather than fitting it.</td>
+</tr>
+<tr>
+  <td><strong>Ship on the Pixel</strong></td>
+  <td>Rejected by ADR 0017. A device difference is a legitimate <em>diagnosis</em> and never a
+  legitimate <em>resolution</em>.</td>
+</tr>
+</tbody>
+</table>
+
+<h2 id="honest-self-assessment">Honest self-assessment</h2>
+
+<div class="status-card">
+<p><strong>Two things about how this project reasoned its way here, recorded because they are
+the kind of thing that is only ever noticed on the way past.</strong></p>
+
+<p><strong>1. TDCP was made critical path on a hypothesis the teardown disproved, and has now
+been re-justified after the original reason died.</strong> It was first largely because
+RaceChrono looked as though it must be reading raw measurements; the teardown found zero
+references to <code>GnssMeasurement</code>, carrier phase or <code>GnssClock</code> in its DEX
+(<a href="../18-what-the-competitors-do.html#11-racechrono-is-not-doing-anything-clever-with-the-gnss">18 §1.1</a>).
+It was then re-justified by ADR 0017 — and <em>that justification arrived after the original
+reason was dead</em>. The review flagged this as the signature of motivated reasoning. The guard
+is that <strong>nothing further gets built on it until it is tested against data</strong>, which
+is why this ADR schedules nothing.</p>
+
+<p><strong>2. Doppler-first distance is a confirmed loser that was defended with a number we
+generated rather than measured.</strong> <code>PathLength</code>'s KDoc argues from a simulation
+that draws an independent Gaussian offset per fix. That is not how this receiver's error
+behaves, and the +31&nbsp;% inflation it predicts did not appear on the road at all
+(<a href="../16-what-we-measured.html#distance-must-come-from-speed-never-from-summing-positions">16</a>).</p>
+</div>
+
+<h2 id="confidence">What is known, and how well</h2>
+
+<table>
+<thead>
+<tr><th>Claim</th><th>Confidence</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td>The fault is in the Note 10's position engine — not our formula, filter, fix rate,
+  provider, mount or sky view</td>
+  <td><strong>High</strong> — six measured eliminations, plus the arithmetic above</td>
+</tr>
+<tr>
+  <td>The raw measurement stream stayed intact while the engine collapsed</td>
+  <td><strong>High</strong> — measured</td>
+</tr>
+<tr>
+  <td><strong>Why</strong> the engine collapses</td>
+  <td><strong>None</strong> — no mechanism established</td>
+</tr>
+<tr>
+  <td>The raw stream carries <em>recoverable</em> motion</td>
+  <td><strong>Untested</strong> — intact is not the same as invertible. <strong>This is the
+  bet this ADR takes.</strong></td>
+</tr>
+<tr>
+  <td>The existing Aruani fixtures can be post-processed offline</td>
+  <td><strong>Unknown</strong> — depends on whether <code>HAS_FULL_BIAS</code> is set in them,
+  which has not been checked</td>
+</tr>
+<tr>
+  <td>TDCP can run on the phone</td>
+  <td><strong>Blocked on log v4</strong></td>
+</tr>
+</tbody>
+</table>
+
+<h2 id="what-this-explicitly-does-not-decide">What this explicitly does not decide</h2>
+
+<ul>
+<li><strong>Anything about the order of work.</strong> The board decides that. B1 remains where
+it is; what changes is that its state is now <em>blocked on a capture change</em> rather than
+merely demoted.</li>
+<li><strong>How the trace is registered against the backdrop.</strong> Open, above.</li>
+<li><strong>Whether the raw stream is invertible.</strong> Untested, and the whole decision
+rests on it.</li>
+<li><strong>Anything in <a href="../00-principles.html">00-principles.html</a>.</strong>
+Untouched, and nothing here asks for it to change.</li>
+</ul>
+</main>
+</body>
+</html>
