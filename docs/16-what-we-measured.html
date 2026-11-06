@@ -257,8 +257,14 @@ range-rate error — far too coarse for a velocity solution that needs about 0.1
   <code>leapSecond</code>, and <code>constellation</code> / <code>svid</code> are logged per
   measurement. So public broadcast or precise orbit products for the session date can be matched
   to the epochs. Standard GNSS post-processing, no new capture.</td>
-  <td>Makes the existing Aruani fixtures analysable — <strong>if <code>HAS_FULL_BIAS</code> is
-  set in them. That has not been checked.</strong> Do not assert either way until it has.</td>
+  <td><strong>Open, and measured 2026-11-06: <code>HAS_FULL_BIAS</code> is set on every clock
+  record of all three Aruani fixtures</strong> — 1042&nbsp;/&nbsp;1074&nbsp;/&nbsp;929, no
+  exceptions. (<code>presentFields</code> is 7 throughout bar the first 23&nbsp;/&nbsp;38&nbsp;/&nbsp;25
+  records, where drift is not yet reported while the receiver warms.) So GPS time is recoverable
+  and the three sessions <em>can</em> be matched to orbit products offline.
+  <code>HAS_LEAP_SECOND</code> is never set and <code>leapSecond</code> reads 0, which does not
+  matter: GPS time does not need it. <em>[This row said "has not been checked" when written
+  hours earlier.]</em></td>
 </tr>
 <tr>
   <td><strong>2 — on-device, for shipping</strong></td>
@@ -352,7 +358,7 @@ is one satellite on one band, so it is not a satellite count. The real contrast 
 better evidenced.]</em> <code>tdb inspect</code> over the three Aruani fixtures:</p>
 <table>
 <thead>
-<tr><th></th><th>satellites visible</th><th>satellites <strong>used</strong>, median</th><th>median h-acc</th><th>position fixes</th><th>fix rate</th><th>raw measurement epochs</th><th>raw rate</th><th>measurements / epoch</th></tr>
+<tr><th></th><th>satellites visible</th><th>satellites <strong>used</strong>, median</th><th>median h-acc<br><em>(all fixes)</em></th><th>position fixes</th><th>fix rate</th><th>raw measurement epochs</th><th>raw rate</th><th>measurements / epoch</th></tr>
 </thead>
 <tbody>
 <tr><td>S1</td><td>up to 45</td><td><strong>16</strong></td><td>8 m</td><td>1012</td><td>0.97 Hz</td><td>1042 in 1040.8 s</td><td><strong>1.00 Hz, no gaps</strong></td><td>43.2</td></tr>
@@ -386,9 +392,48 @@ verdict is satisfied by <em>one valid measurement anywhere in a 17-minute sessio
 establishes nothing about phase <em>continuity</em>, which is the actual requirement for
 integrating carrier phase. <code>replay/.../SummaryReport.kt:129</code> prints "available (ADR
 valid) - TDCP velocity is on the table" on that basis.</p>
-<p>The check is being fixed as <strong>A6</strong>. Until it is, read <code>READY</code> as
-"the v2 channels arrived", which is what it genuinely tests, and nothing more.</p>
+<p><strong>A6 landed later the same day, and the corrected check reports what the old one hid.
+The measurement is below.</strong></p>
 </div>
+
+<h3 id="carrier-phase-at-aruani-was-never-usable">Carrier phase at Aruani was never usable, and nothing said so</h3>
+
+<p>Measured 2026-11-06 over the three committed fixtures, once the readiness check was fixed to
+count per epoch instead of once per session.</p>
+
+<table>
+<thead>
+<tr><th></th><th>measurements</th><th>valid ADR</th><th>%</th><th>valid per epoch</th><th>cycle slips</th><th>clock resets</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>45,041</td><td>6,948</td><td>15.4 %</td><td>6.67</td><td>773</td><td>0</td></tr>
+<tr><td>S2</td><td>44,692</td><td>2,905</td><td><strong>6.5 %</strong></td><td><strong>2.70</strong></td><td>758</td><td>1</td></tr>
+<tr><td>S3</td><td>35,964</td><td>2,235</td><td><strong>6.2 %</strong></td><td><strong>2.41</strong></td><td>597</td><td>2</td></tr>
+</tbody>
+</table>
+
+<p><strong>Three valid measurements per epoch is the geometric floor</strong> for a velocity
+solution with a known receiver clock. <strong>S2 and S3 are below it on average.</strong> So
+carrier phase here was not merely discontinuous — for most of two sessions there was not enough
+of it to solve anything, and there were 597–773 cycle slips in each. <code>tdb inspect</code> on
+the S2 fixture now ends <code>NOT READY</code> where it used to say TDCP was on the table.</p>
+
+<p><strong>Three things follow.</strong></p>
+
+<ul>
+<li><strong>TDCP is not merely blocked on ephemeris; on the only track data we hold it is
+measured unusable.</strong> The raw channel that survives is <strong>raw-Doppler velocity from
+<code>pseudorangeRateMps</code></strong>, which needs ephemeris but not phase continuity.
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a> was
+amended the same day to put Doppler first and TDCP as an upgrade owing its own evidence.</li>
+<li><strong>"The raw stream ran at a clean 1 Hz with no gaps" needs a distinction it did not
+have.</strong> The <em>measurement</em> stream did — that is the table further down this page, and
+it still stands. The <em>carrier phase inside it</em> did not. Anywhere that sentence argues for
+B1, it is arguing from the wrong one of the two.</li>
+<li><strong>It is not known whether this is the track or the receiver.</strong> Nothing has
+measured phase validity on a clean road log, so whether 6 % is what this chipset always does or
+what track riding does to it is open — the same question B5 asks about the position engine.</li>
+</ul>
 <p>That is a measurement, and only a measurement. What to do about it is <strong>not</strong>
 settled by it: TDCP gives a velocity, not a position fix, it needs its own validation, and the
 same raw stream went missing for 74&nbsp;s of one road trip
@@ -492,12 +537,12 @@ cannot be read from a file that stops before the riding starts.</p>
 </thead>
 <tbody>
 <tr><td>odometer</td><td>8.9 km</td><td>12.3 km</td><td>10.6 km</td></tr>
-<tr><td>chord</td><td>7.439 (−16 %)</td><td>8.702 (−29 %)</td><td>6.675 (−37 %)</td></tr>
-<tr><td>Doppler</td><td>6.600 (−26 %)</td><td>7.657 (−38 %)</td><td>6.671 (−37 %)</td></tr>
-<tr><td>chord ÷ Doppler</td><td>1.127</td><td>1.137</td><td><strong>1.001</strong></td></tr>
+<tr><td>chord</td><td>7.268 (−18 %)</td><td>8.567 (−30 %)</td><td>6.589 (−38 %)</td></tr>
+<tr><td>Doppler</td><td>6.465 (−27 %)</td><td>7.575 (−38 %)</td><td>6.604 (−38 %)</td></tr>
+<tr><td>chord ÷ Doppler</td><td>1.124</td><td>1.131</td><td><strong>0.998</strong></td></tr>
 </tbody>
 </table>
-<p>So the same code is accurate to about 6 % on the road and 16–37 % short at the track, and on S3 chord bought <strong>nothing at all</strong>. <strong>Chord-summed distance is worth shipping and is not the fix for the track.</strong></p>
+<p>So the same code is accurate to about 6 % on the road and 18–38 % short at the track, and on S3 chord bought <strong>nothing at all</strong>. <strong>Chord-summed distance is worth shipping and is not the fix for the track.</strong></p>
 <p>The <code>ours</code> row in 17 §4 — 6.60 / 7.66 / 6.67 km — is the <strong>Doppler</strong> figure. It matches exactly, and 17 does not currently say which method it is.</p>
 <h3 id="the-gap-is-the-fix-stream-and-it-is-not-sky-view">The gap is the fix stream, and it is not sky view</h3>
 <p><a href="18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a> reached this conclusion from the competitor teardowns. This is our own controlled measurement of it: same phone, same mount, the only deliberate changes being the venue and the riding.</p>
@@ -509,7 +554,7 @@ cannot be read from a file that stops before the riding starts.</p>
 <tr><td>satellites visible</td><td>45 / 45 / 43</td><td>47 / 46 / 46</td></tr>
 <tr><td>satellites used, peak</td><td>34 / 31 / 37</td><td>36 / 36 / 37</td></tr>
 <tr><td><strong>satellites used, median</strong></td><td><strong>16 / 10 / 10</strong></td><td><strong>23 / 27 / 25</strong></td></tr>
-<tr><td>median h-accuracy (<code>inspect</code>)</td><td>8 / 24 / 24 m</td><td>8 / 8 / 8 m</td></tr>
+<tr><td>median h-accuracy (<code>inspect</code>, <strong>over all fixes</strong>)</td><td>8 / 24 / 24 m</td><td>8 / 8 / 8 m</td></tr>
 <tr><td><strong>fix rate</strong></td><td><strong>0.97 / 0.87 / 0.76 Hz</strong></td><td><strong>1.00 / 0.99 / 0.96 Hz</strong></td></tr>
 <tr><td>dropouts</td><td>11 / 61 / 54</td><td>0 / 0 / 3</td></tr>
 </tbody>
@@ -527,17 +572,18 @@ cannot be read from a file that stops before the riding starts.</p>
 <ul>
 <li><strong>All three logs report <code>INTEGRITY NOT CLEAN</code></strong> — 5, 1 and 63 out-of-order timestamps. Small against 0.8–1.8 million records each, but it is the first time this has appeared and nothing above accounts for it.</li>
 <li><strong>Trip 2 lost raw GNSS 74 s before the end.</strong> <code>gnss_clock</code> and <code>gnss_meas</code> span 500.2 s of a 574.8 s session, and <code>gnss_fix</code> carries a <strong>22.8 s</strong> gap. Trip 3 has a 10.5 s fix gap and an 11.0 s raw-measurement gap. Anything computed from raw measurements on these logs covers less of the ride than it looks.</li>
-<li><strong><code>providers</code> and <code>inspect</code> disagree on median h-accuracy</strong> for Aruani S2 and S3: 16.0 m against 24.00 m. Probably different populations — <code>providers</code> reports per stream and <code>inspect</code> over the whole log — but <strong>neither code path has been read, so this is an open discrepancy and not a verdict on either number.</strong> The table above quotes <code>inspect</code>.</li>
-<li><strong>The version stamp in all three manifests is wrong</strong> — see the next section.</li>
+<li><strong><code>providers</code> and <code>inspect</code> disagreed on median h-accuracy</strong> for Aruani S2 and S3: 16.0 m against 24.00 m. <strong>Resolved 2026-11-06, and neither was wrong.</strong> <code>inspect</code> medians <em>every</em> fix in the log; <code>providers</code> medians the <em>usable</em> ones, and the fixes ingest rejects are the worst — S2 is 24.0 m over 930 fixes and 16.0 m over the 802 usable, S3 24.0 m over 706 and 16.0 m over 614, while S1 is 8.0 m either way. Both printed the same label, "median h-acc"; <strong>each now states its population</strong>. The 24 m figure quoted on this page is correct and is <strong>over all fixes</strong>.</li>
+<li><strong>The version stamp in all three manifests names a commit plus an unidentified dirty tree</strong> — see the next section. <em>[This bullet read "is wrong". It was not wrong, it was uninformative.]</em></li>
 </ul>
-<h3 id="the-version-stamp-lies-when-the-tree-is-dirty">The version stamp can name a commit the build does not contain</h3>
-<p>All three logs carry <code>0.1.0-phase0+206beab-dirty</code>. The APK that wrote them cannot have been built from <code>206beab</code>:</p>
-<ul>
-<li>the logs are <strong>log format v3</strong>, and <code>LogFormat.FORMAT_VERSION</code> is <code>2</code> at <code>206beab</code>;</li>
-<li>they carry a provider byte per fix, which arrives with <code>1958005 Record both location providers</code> — a commit <code>206beab</code> is an ancestor of.</li>
-</ul>
-<p>So the build was newer than the string it stamped, and <a href="15-android-build-and-install.html#did-the-new-build-actually-install">15's "did the new build actually install?"</a> is misleading as it stands: a match proves less than it looks.</p>
-<p><strong>The mechanism, as far as it is established.</strong> <code>app/build.gradle.kts</code> reads the stamp with <code>providers.exec { git describe … }</code>, which is a configuration-time value, and <code>gradle.properties</code> sets <code>org.gradle.configuration-cache=true</code>. Nothing under <code>.git</code> is a declared input to it, so a cached configuration keeps serving the commit it was first populated at. The KDoc beside it names cache-stability as the goal — "the same source always builds the same string and Gradle's cache is not invalidated on every build" — which is exactly the property that lets it go stale. <strong>This is inference from the configuration, not a reproduction</strong>: confirm it before relying on any fix.</p>
+<h3 id="the-version-stamp-lies-when-the-tree-is-dirty">The version stamp said nothing about the uncommitted half of the build</h3>
+<p>All three logs carry <code>0.1.0-phase0+206beab-dirty</code>, while the logs are <strong>log format v3</strong> and <code>LogFormat.FORMAT_VERSION</code> is <code>2</code> at <code>206beab</code>. They also carry a per-fix provider byte, which arrives with <code>1958005 Record both location providers</code>.</p>
+<div class="status-card">
+<p><strong>Heading and diagnosis both corrected 2026-11-06, later the same day. This section said the stamp "can name a commit the build does not contain", and that was wrong.</strong></p>
+<p><code>206beab</code> (00:33) <strong>predates <code>1958005</code> (01:01) by 28 minutes</strong>. So the build really was <code>206beab</code> plus uncommitted work, and that uncommitted work was the v3 change before it was committed. <strong>The stamp was telling the truth. The truth was useless</strong>, because <code>-dirty</code> names no content and every different dirty tree on one commit shares one string.</p>
+<p><strong>The mechanism this section asserted is also disproved.</strong> It blamed <code>providers.exec { git describe … }</code> read at configuration time under <code>org.gradle.configuration-cache=true</code>, with nothing under <code>.git</code> declared as an input. It was labelled "inference, not a reproduction" — and the reproduction killed it: on Gradle 9.8.2 both a new commit and a newly dirtied tree invalidate the entry, and Gradle says why ("output of the external process 'git' has changed"). <code>providers.exec</code> <em>is</em> tracked as a build input.</p>
+<p><strong>Fixed by hashing the uncommitted content</strong> — <code>git status --porcelain</code> plus <code>git diff HEAD</code> — into the stamp: <code>0.1.0-phase0+e861946-dirty.c73df93e</code>. A one-line edit changes the hash; reverting restores it; a clean build is unchanged.</p>
+<p><strong>Worth keeping in view:</strong> the label on the original claim is what saved it. It said "inference, not a reproduction", so somebody reproduced it and found it false in an afternoon. The conclusion was wrong and the epistemic marker was right.</p>
+</div>
 </main>
 </body>
 </html>

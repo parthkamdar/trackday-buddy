@@ -62,24 +62,37 @@
 <pre><code class="language-bash">git describe --always --dirty --abbrev=7</code></pre>
 <p>If they match, the phone has this source. <code>-dirty</code> means there were uncommitted changes when it was built, which is normal while developing.</p>
 <div class="status-card">
-<p><strong>A match proves less than it looks — found 2026-11-06.</strong> Three sessions
-recorded that day stamped <code>0.1.0-phase0+206beab-dirty</code> in their manifests, and the
-APK that wrote them <em>cannot</em> have been built from <code>206beab</code>: the logs are
-<strong>log format v3</strong>, while <code>LogFormat.FORMAT_VERSION</code> is <code>2</code> at
-that commit, and they carry a per-fix provider byte that arrives two commits later in
-<code>1958005</code>. The build was newer than the string it stamped.</p>
-<p><strong>So a mismatch still means something, but a match does not mean the phone has this
-source.</strong> The stamp comes from <code>providers.exec { git describe … }</code> in
-<code>app/build.gradle.kts</code>, which is read at configuration time, and
-<code>gradle.properties</code> has <code>org.gradle.configuration-cache=true</code> with
-nothing under <code>.git</code> declared as an input — so a cached configuration keeps serving
-the commit it was first populated at. <strong>That is inference from the configuration, not a
-reproduction.</strong></p>
-<p><strong>What to do until it is fixed.</strong> Trust what the artefact itself says over what
-the stamp says: <code>./tdb inspect &lt;log&gt;</code> prints the log format version and the
-manifest fields, and those come from the code that ran. To force a fresh stamp, build once with
-<code>--no-configuration-cache</code>:</p>
-<pre><code class="language-bash">./gradlew --no-configuration-cache :app:assembleDebug</code></pre>
+<p><strong>What <code>-dirty</code> used to hide — found 2026-11-06, diagnosed wrongly the
+same day, and fixed later that day. The corrected account is here; the wrong one is kept
+below it, because the way it was wrong is the useful part.</strong></p>
+<p>Three sessions recorded that day stamped <code>0.1.0-phase0+206beab-dirty</code>, and the
+logs are <strong>log format v3</strong> while <code>LogFormat.FORMAT_VERSION</code> is
+<code>2</code> at <code>206beab</code>. That looked like proof the stamp named a commit the
+build did not contain.</p>
+<p><strong>It was not. <code>-dirty</code> simply names no content.</strong>
+<code>206beab</code> (2026-11-02 00:33) predates <code>1958005</code> (01:01), the commit that
+bumped the format to v3 — by 28 minutes. So the build really <em>was</em> <code>206beab</code>
+plus uncommitted work, and that uncommitted work was the v3 change before it was committed.
+<strong>The stamp was telling the truth, and the truth was useless</strong>, because every
+different dirty tree on one commit shares one string.</p>
+<p><strong>Fixed:</strong> a dirty build now hashes <code>git status --porcelain</code> plus
+<code>git diff HEAD</code> into the stamp — <code>0.1.0-phase0+e861946-dirty.c73df93e</code>.
+A one-line edit changes the hash and reverting restores it; a clean build is unchanged. So a
+match on a <em>clean</em> stamp means what it always meant, and a match on a dirty one now
+also pins the uncommitted content.</p>
+<p><em>[<strong>The cause this card gave first, and why it was wrong.</strong> It blamed
+<code>providers.exec { git describe … }</code> read at configuration time with
+<code>org.gradle.configuration-cache=true</code> and nothing under <code>.git</code> declared as
+an input, so a cached configuration would keep serving a stale commit. It was labelled
+inference rather than reproduction, and <strong>the reproduction disproved it</strong>: on
+Gradle 9.8.2 both a new commit and a newly dirtied tree invalidate the entry, and Gradle names
+the reason — "configuration cache cannot be reused because output of the external process 'git'
+has changed". <code>providers.exec</code> is tracked as a build input. The
+<code>--no-configuration-cache</code> workaround this card used to recommend was never needed
+and has been removed.]</em></p>
+<p>Standing advice, unchanged and still worth it: <strong>trust what the artefact says over
+what the stamp says.</strong> <code>./tdb inspect &lt;log&gt;</code> prints the log format
+version and the manifest fields, and those come from the code that actually ran.</p>
 </div>
 <h3 id="uninstalling">Uninstalling</h3>
 <pre><code class="language-bash">adb uninstall com.trackdaybuddy.app</code></pre>

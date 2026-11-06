@@ -170,6 +170,21 @@ image committed beside it</strong>, labelled hand-transcribed with the date and 
 is acceptable as a reference the gate compares <em>against</em>, and <strong>never as data we
 compute <em>over</em></strong>.</p>
 </div>
+<div class="status-card">
+<p><strong>The gate can pass having run three modules of four — found 2026-11-06, and it is an
+"enforce, don't trust" gap of exactly the kind this project is organised to prevent.</strong></p>
+<p>In a worktree with no <code>local.properties</code> and no <code>ANDROID_HOME</code> or
+<code>ANDROID_SDK_ROOT</code>, <code>settings.gradle.kts</code> <strong>excludes
+<code>:app</code> entirely</strong>. So <code>./gradlew :app:testDebugUnitTest</code>
+<strong>succeeds silently while testing nothing</strong>, and the documented gate —
+<code>:core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code> —
+reports green over three projects of four. Nothing says so at the time.</p>
+<p>Anyone re-running the gate in a fresh worktree needs a gitignored
+<code>local.properties</code> with <code>sdk.dir</code>; see
+<a href="15-android-build-and-install.html">15</a>. <strong>The real fix is a check that fails
+loudly</strong> when a project the gate names is not in the build, and that is an open item on
+the board, not something a caveat here closes.</p>
+</div>
 <p>The reference receiver is a development test instrument only (P2).</p>
 <h3 id="fixtures">Fixtures</h3>
 <p>Real recorded rides, committed via Git LFS under <code>tests/fixtures/</code>. Target set, with where each one comes from:</p>

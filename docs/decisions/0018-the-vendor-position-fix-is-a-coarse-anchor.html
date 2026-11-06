@@ -90,15 +90,22 @@ interpolation, no resampling, no dead-band and no gap rule.</p>
 <tr><td>Odometer (truth)</td><td>8.9 km</td><td>12.3 km</td><td>10.6 km</td></tr>
 <tr><td>RaceChrono, on the Pixel</td><td>9.222</td><td>12.444</td><td>10.714</td></tr>
 <tr><td>→ % of truth</td><td><strong>104 %</strong></td><td><strong>101 %</strong></td><td><strong>101 %</strong></td></tr>
-<tr><td>Their formula, over our Note&nbsp;10 fixes</td><td>7.439</td><td>8.702</td><td>6.675</td></tr>
-<tr><td>→ % of truth</td><td><strong>84 %</strong></td><td><strong>71 %</strong></td><td><strong>63 %</strong></td></tr>
-<tr><td>Our Doppler integration</td><td>6.600</td><td>7.657</td><td>6.671</td></tr>
-<tr><td>→ % of truth</td><td>74 %</td><td>62 %</td><td>63 %</td></tr>
+<tr><td>Their formula, over our Note&nbsp;10 fixes</td><td>7.268</td><td>8.567</td><td>6.589</td></tr>
+<tr><td>→ % of truth</td><td><strong>81.7 %</strong></td><td><strong>69.6 %</strong></td><td><strong>62.2 %</strong></td></tr>
+<tr><td>Our Doppler integration</td><td>6.465</td><td>7.575</td><td>6.604</td></tr>
+<tr><td>→ % of truth</td><td>73 %</td><td>62 %</td><td>62 %</td></tr>
 </tbody>
 </table>
 
+<p><em>[Chord figures updated 2026-11-06, when B4 landed the <strong>standstill speed gate</strong>.
+They were 7.439&nbsp;/&nbsp;8.702&nbsp;/&nbsp;6.675&nbsp;km, i.e. 84&nbsp;/&nbsp;71&nbsp;/&nbsp;63&nbsp;%.
+<strong>The new numbers are smaller and more honest, not worse:</strong> the gate removes
+170&nbsp;/&nbsp;135&nbsp;/&nbsp;85&nbsp;m of position noise accumulated while the bike was
+stationary — 2.3&nbsp;/&nbsp;1.6&nbsp;/&nbsp;1.3&nbsp;% — and that distance was never ridden.
+The argument below is unaffected, and marginally strengthened.]</em></p>
+
 <p>Their method on their stream reaches 101–104 %. <strong>Their method on our stream reaches
-63–84 %.</strong> The method is not the variable; the fix stream is. Six candidate causes are
+62–82 %.</strong> The method is not the variable; the fix stream is. Six candidate causes are
 eliminated, each by a measurement, and all six are already recorded: the formula (decimating a
 clean log to 1&nbsp;Hz costs under 1&nbsp;%), our quality filter (6.541&nbsp;km over all fixes
 against 6.600 over usable ones alone, S1), the dropouts, the fused provider, the mount, body and
@@ -120,6 +127,37 @@ that produced this ADR declined to name one, and this document declines too.</p>
 
 <h2 id="decision">Decision</h2>
 
+<div class="status-card">
+<p><strong>Amended 2026-11-06, hours after this ADR was written, by measurement. The first
+draft made TDCP a co-equal channel in layer 1. It cannot be: <em>carrier phase at Aruani was
+never usable</em>, and nothing in the pipeline said so.</strong></p>
+<table>
+<thead>
+<tr><th>session</th><th>measurements</th><th>valid ADR</th><th>%</th><th>valid per epoch</th><th>cycle slips</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>45,041</td><td>6,948</td><td>15.4 %</td><td>6.67</td><td>773</td></tr>
+<tr><td>S2</td><td>44,692</td><td>2,905</td><td><strong>6.5 %</strong></td><td><strong>2.70</strong></td><td>758</td></tr>
+<tr><td>S3</td><td>35,964</td><td>2,235</td><td><strong>6.2 %</strong></td><td><strong>2.41</strong></td><td>597</td></tr>
+</tbody>
+</table>
+<p><strong>Three valid measurements per epoch is the geometric floor</strong> for a velocity
+solution with a known receiver clock. <strong>S2 and S3 sit below it on average.</strong> So
+carrier phase at Aruani was not merely discontinuous — it was below the minimum most of the
+time, across 597–773 cycle slips per session. <code>tdb inspect</code> on the S2 fixture now
+reports <code>NOT READY</code> where it used to report that TDCP was on the table.</p>
+<p><strong>What this changes here.</strong> TDCP is <em>not</em> blocked only on ephemeris; on
+the only track data we hold it is <strong>measured unusable</strong>. The surviving raw channel
+is <strong>raw-Doppler velocity from <code>pseudorangeRateMps</code></strong>, which needs
+ephemeris but <em>not</em> phase continuity. Layer 1 and the tier table below are written around
+that. TDCP stays in the architecture as a <strong>possibility that owes its own evidence from a
+future session</strong>, not as a channel we plan on.</p>
+<p><strong>What it does not change.</strong> The four-primitive argument, and the decision that
+the vendor fix is a coarse anchor rather than the primary observable. Both stand untouched — if
+anything the vendor engine's position is weaker now, since the fallback behind it is thinner
+than this ADR first assumed.</p>
+</div>
+
 <p>Four layers. A metric reads from layers 2 and 3 and from nowhere else.</p>
 
 <table>
@@ -134,9 +172,12 @@ that produced this ADR declined to name one, and this document declines too.</p>
 </tr>
 <tr>
   <td><strong>1 — our own observables</strong></td>
-  <td>Velocity by least squares from <code>pseudorangeRateMps</code>; displacement from TDCP
-  delta-range. The vendor fix is retained as the <strong>absolute anchor</strong> and as a
-  cross-check, not as the source of motion.</td>
+  <td><strong>Velocity by least squares from <code>pseudorangeRateMps</code></strong> — the
+  primary channel, and the only raw one with measured support. It needs ephemeris (log v4) but
+  <em>not</em> phase continuity. <strong>Displacement from TDCP delta-range is an upgrade, not a
+  co-equal channel</strong>: unusable on every session we hold (card above), and it owes its own
+  evidence from a future session before anything is built on it. The vendor fix is retained as
+  the <strong>absolute anchor</strong> and as a cross-check, never as the source of motion.</td>
 </tr>
 <tr>
   <td><strong>2 — one continuous state</strong></td>
@@ -166,17 +207,42 @@ comparison viable at 8&nbsp;m absolute accuracy.</p>
 
 <h3 id="device-independence-is-a-capability-tier">Device independence is a capability tier, not a single channel</h3>
 
-<p>Carrier phase is not available on every chipset, and navigation messages are not either. So
-the architecture declares tiers rather than one path:</p>
+<p>Navigation messages are not delivered by every chipset, and usable carrier phase is rarer
+still. So the architecture declares tiers rather than one path. <em>[Rewritten 2026-11-06 with
+the measurement above. The first draft had a "full tier — TDCP plus raw Doppler" at the top and
+raw Doppler as the <em>reduced</em> tier. That inverted what the data supports: raw Doppler is
+the tier we are actually aiming at, and TDCP is the speculative one.]</em></p>
 
-<ul>
-<li><strong>Full tier</strong> — TDCP plus raw Doppler.</li>
-<li><strong>Reduced tier</strong> — raw Doppler only.</li>
-<li><strong>Fallback</strong> — the vendor fix, with the affected metrics suppressed.</li>
-</ul>
+<table>
+<thead>
+<tr><th>Tier</th><th>Needs</th><th>Status</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>Primary — raw-Doppler velocity</strong></td>
+  <td>Navigation messages (log v4), so satellite velocity is known. No phase continuity
+  required.</td>
+  <td><strong>The target.</strong> Blocked on B7, then tested by B8.</td>
+</tr>
+<tr>
+  <td><strong>Upgrade — TDCP displacement</strong></td>
+  <td>All of the above, <em>plus</em> continuous carrier phase with at least three valid
+  measurements per epoch.</td>
+  <td><strong>Measured unusable at Aruani</strong> — 6.2–15.4 % valid ADR, S2/S3 averaging 2.4
+  and 2.7 per epoch. Owes its own evidence before it is planned on.</td>
+</tr>
+<tr>
+  <td><strong>Fallback — the vendor fix</strong></td>
+  <td>Nothing beyond what we log today.</td>
+  <td>What ships now, with the affected metrics <strong>suppressed</strong>.</td>
+</tr>
+</tbody>
+</table>
 
-<p>The phase-0 capability probe decides the tier. The honest formulation of Parth's requirement
-is therefore <strong>"the same declared result, or an honest suppression, on every
+<p>The phase-0 capability probe decides the tier, and <strong>must report per-epoch phase
+validity rather than a single boolean</strong> — the defect that let "TDCP velocity is on the
+table" be printed over three sessions where it was not. The honest formulation of Parth's
+requirement is <strong>"the same declared result, or an honest suppression, on every
 phone"</strong> — which is achievable — rather than "identical numbers on every phone", which
 is not.</p>
 
@@ -185,12 +251,16 @@ is not.</p>
 <ul>
 <li><strong>This does not raise the sample rate, and three of Parth's metrics are limited by
 that rather than by the maths.</strong> At Aruani's mean of 13.5&nbsp;m/s (809.46&nbsp;m
-centreline, 59.83&nbsp;s fastest lap) and the ~1&nbsp;Hz we actually get, fixes are
-13.5&nbsp;m apart, and perhaps 8–10&nbsp;m apart in a slow corner. A corner on an 800&nbsp;m
-kart circuit is tens of metres of arc, so <strong>entry, apex and exit are not three
-independent samples</strong>, and those metrics must ship with a covariance that says so.
-<strong>Read that arithmetic honestly:</strong> the 13.5&nbsp;m/s and the 809.46&nbsp;m are
-measured; the corner arc length is an <em>assumption nobody has measured</em>.</li>
+centreline, 59.83&nbsp;s fastest lap) and the ~1&nbsp;Hz we actually get, the
+<strong>measured median spacing between moving fixes is 10.6–11.5&nbsp;m</strong> across the
+three Aruani sessions. A corner on an 800&nbsp;m kart circuit is tens of metres of arc, so
+<strong>entry, apex and exit are not three independent samples</strong>, and those metrics must
+ship with a covariance that says so.
+<strong>Read that arithmetic honestly:</strong> the spacing and the 809.46&nbsp;m are now both
+measured; the corner arc length is still an <em>assumption nobody has measured</em>.
+<em>[The first draft of this ADR estimated the spacing at 13.5&nbsp;m from mean lap speed, and
+guessed 8–10&nbsp;m in a slow corner. The measured median is the right number and it is
+slightly tighter than the estimate.]</em></li>
 
 <li><strong>"Corner lines" against the real track edges is not achievable, and should stop
 being carried as aspiration.</strong> We will never know where the kerb is to a metre. The
@@ -210,7 +280,11 @@ frames the image; it says nothing about aligning the trace to it).</li>
 log we hold, so neither TDCP nor a raw-Doppler velocity solution is computable from any session
 recorded to date. On-device processing needs <strong>log format v4</strong>. Full statement of
 the blocker, its evidence and the two routes out in
-<a href="../16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a>.</li>
+<a href="../16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a>.
+<em>[The <strong>offline</strong> route is now open: <code>HAS_FULL_BIAS</code> is set on every
+clock record of all three Aruani fixtures, 1042&nbsp;/&nbsp;1074&nbsp;/&nbsp;929 with no
+exceptions, so GPS time is recoverable and they can be matched to public orbit products. Measured
+2026-11-06, and it was an open question when this ADR was written.]</em></li>
 
 <li><strong>The unwelcome outcome, on the record.</strong> If the raw stream turns out not to
 carry recoverable motion either, then <strong>this phone cannot measure this track</strong>, no
@@ -227,10 +301,10 @@ suppression. Parth has seen this and accepted it as a possible ending.</li>
 <tbody>
 <tr>
   <td><strong>Adopt RaceChrono's method wholesale</strong></td>
-  <td>Rejected on the arithmetic above: their formula reaches <strong>63–84 % of truth on our
-  stream</strong> where it reaches 101–104 % on theirs. Chord-summing is still worth promoting
-  (B4) because it beats Doppler against an external reference — but as a better formula, never
-  as the fix.</td>
+  <td>Rejected on the arithmetic above: their formula reaches <strong>62–82 % of truth on our
+  stream</strong> where it reaches 101–104 % on theirs. Chord-summing was still worth promoting,
+  and landed as B4 on 2026-11-06, because it beats Doppler against an external reference — but
+  as a better formula, never as the fix.</td>
 </tr>
 <tr>
   <td><strong>Calibrate the Note 10's position engine</strong></td>
@@ -262,6 +336,12 @@ It was then re-justified by ADR 0017 — and <em>that justification arrived afte
 reason was dead</em>. The review flagged this as the signature of motivated reasoning. The guard
 is that <strong>nothing further gets built on it until it is tested against data</strong>, which
 is why this ADR schedules nothing.</p>
+<p><strong>The guard fired within hours, which is the point of having one.</strong> Carrier
+phase was measured on the three Aruani fixtures the same day and came back below the geometric
+minimum on two of three sessions (card under <a href="#decision">Decision</a>). Had the first
+draft of this ADR been taken as settled, TDCP would have been built on three sessions that
+cannot support it — and the verdict the pipeline printed, <code>READY … TDCP velocity is on the
+table</code>, would have been the evidence cited for doing so.</p>
 
 <p><strong>2. Doppler-first distance is a confirmed loser that was defended with a number we
 generated rather than measured.</strong> <code>PathLength</code>'s KDoc argues from a simulation
@@ -293,16 +373,24 @@ behaves, and the +31&nbsp;% inflation it predicts did not appear on the road at 
 <tr>
   <td>The raw stream carries <em>recoverable</em> motion</td>
   <td><strong>Untested</strong> — intact is not the same as invertible. <strong>This is the
-  bet this ADR takes.</strong></td>
+  bet this ADR takes</strong>, and it now rests on the Doppler channel alone.</td>
+</tr>
+<tr>
+  <td><strong>Carrier phase is usable at Aruani</strong></td>
+  <td><strong>No — measured, 2026-11-06.</strong> 6.2–15.4 % of measurements carry valid ADR,
+  597–773 cycle slips per session, and S2/S3 average 2.4 and 2.7 valid per epoch against the 3 a
+  velocity solution needs. This is why TDCP is an upgrade here and not a channel.</td>
 </tr>
 <tr>
   <td>The existing Aruani fixtures can be post-processed offline</td>
-  <td><strong>Unknown</strong> — depends on whether <code>HAS_FULL_BIAS</code> is set in them,
-  which has not been checked</td>
+  <td><strong>Yes — measured, 2026-11-06.</strong> <code>HAS_FULL_BIAS</code> is set on every
+  clock record in all three, so GPS time is recoverable. (<code>HAS_LEAP_SECOND</code> is never
+  set, which does not matter: GPS time does not need it.)</td>
 </tr>
 <tr>
   <td>TDCP can run on the phone</td>
-  <td><strong>Blocked on log v4</strong></td>
+  <td><strong>Blocked on log v4, and then on evidence it is usable at all</strong> — which the
+  only track data we hold says it is not</td>
 </tr>
 </tbody>
 </table>

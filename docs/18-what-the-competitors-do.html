@@ -78,15 +78,27 @@ does not.</p>
 
 <table>
 <tr><th>Session</th><th>Doppler</th><th>Chord</th><th>chord ÷ Doppler</th><th>Odometer</th><th>chord ÷ odometer</th></tr>
-<tr><td>S1</td><td>6.600 km</td><td>7.439 km</td><td>1.127</td><td>8.9 km</td><td>84 %</td></tr>
-<tr><td>S2</td><td>7.657 km</td><td>8.702 km</td><td>1.137</td><td>12.3 km</td><td>71 %</td></tr>
-<tr><td>S3</td><td>6.671 km</td><td>6.675 km</td><td>1.001</td><td>10.6 km</td><td>63 %</td></tr>
+<tr><td>S1</td><td>6.465 km</td><td>7.268 km</td><td>1.124</td><td>8.9 km</td><td>81.7 %</td></tr>
+<tr><td>S2</td><td>7.575 km</td><td>8.567 km</td><td>1.131</td><td>12.3 km</td><td>69.6 %</td></tr>
+<tr><td>S3</td><td>6.604 km</td><td>6.589 km</td><td>0.998</td><td>10.6 km</td><td>62.2 %</td></tr>
 </table>
 
-<p>Chord-summing is <strong>12–14 % better on two of three sessions</strong> and identical
+<p>Chord-summing is <strong>12–13 % better on two of three sessions</strong> and identical
 on the third. That is a real, measured gain for a change we can make in an afternoon —
-and it is <strong>not the whole answer</strong>, because the odometer is still 16–37 %
+and it is <strong>not the whole answer</strong>, because the odometer is still 18–38 %
 further away.</p>
+
+<div class="status-card">
+<p><strong>Figures updated 2026-11-06 when B4 landed the standstill speed gate, and the new
+numbers are smaller. That is a correct regression, not a loss.</strong></p>
+<p>The table read 7.439&nbsp;/&nbsp;8.702&nbsp;/&nbsp;6.675&nbsp;km of chord, i.e.
+84&nbsp;/&nbsp;71&nbsp;/&nbsp;63&nbsp;% of the odometer. TrackAddict's gate — add nothing while
+both fixes are under 1.0&nbsp;m/s — removes <strong>170&nbsp;/&nbsp;135&nbsp;/&nbsp;85&nbsp;m</strong>
+of position noise accumulated while the bike was <em>stationary</em>
+(2.3&nbsp;/&nbsp;1.6&nbsp;/&nbsp;1.3&nbsp;%). <strong>That distance was never ridden, so losing
+it makes the number more honest and the shortfall against the odometer larger.</strong> Read
+the gate as a correctness fix, never as progress on the gap.</p>
+</div>
 
 <p>The likely reason it does not close: at the roughly 1 Hz this phone gives us, on an
 809 m circuit at about 45 km/h, consecutive fixes are ~12 m apart and the chord between
@@ -114,7 +126,7 @@ retired; the gate width is not our bug.</p>
 <tr>
   <td><strong>Chord-summed distance as the primary figure</strong>, Doppler kept as the cross-check</td>
   <td>RaceChrono</td>
-  <td>Measured 12–14 % better on two of three Aruani sessions. We already compute both in <code>tdb providers</code>; this is promoting one into the pipeline, not writing anything new.</td>
+  <td>Measured 12–13 % better on two of three Aruani sessions. We already compute both in <code>tdb providers</code>; this is promoting one into the pipeline, not writing anything new.</td>
 </tr>
 <tr>
   <td><strong>Interpolate positions to a fixed rate before summing</strong></td>
@@ -221,7 +233,7 @@ became of it.</p>
 <tr>
   <td><strong>Chord-summed distance</strong></td>
   <td>did not exist</td>
-  <td><strong>New.</strong> <strong>Revised — see <a href="#8-what-the-follow-ups-answered">§8.4</a>:</strong> no longer first, and a partial fix rather than the fix. Measured, cheap, 12–14 % on two of three sessions.</td>
+  <td><strong>New.</strong> <strong>Revised — see <a href="#8-what-the-follow-ups-answered">§8.4</a>:</strong> no longer first, and a partial fix rather than the fix. Measured, cheap, 12–13 % on two of three sessions.</td>
 </tr>
 <tr>
   <td><strong>Fix rate and fix loss</strong></td>
@@ -344,7 +356,7 @@ throttling, give the controlled comparison:</p>
 </table>
 
 <p>With the fix stream intact, chord-summing landed within about <strong>6 %</strong> of a
-map-estimated route on all three trips. With it collapsed, the same code is 16–37 % short. The
+map-estimated route on all three trips. With it collapsed, the same code is 18–38 % short. The
 mount, body shadowing and heat are excluded because they were held constant; <strong>why a
 receiver with up to 45 satellites visible uses a median of 10 is still unexplained</strong>, and
 that ride cannot separate the venue from the riding because both changed at once.
@@ -364,7 +376,7 @@ overturning it.</strong></p>
 <strong>Note&nbsp;10</strong> (his own account; <a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>).</p>
 <p><strong>Unaffected:</strong> §1.1 and this section's conclusion. The teardown read
 RaceChrono's own code, so "it reads no raw measurements and sums chords" is true whatever phone
-it ran on, and the decimation table is arithmetic on its own logs. Our 16–37&nbsp;% shortfall is
+it ran on, and the decimation table is arithmetic on its own logs. Our 18–38&nbsp;% shortfall is
 measured against a <em>mechanical odometer on the same bike</em>, not against RaceChrono.</p>
 <p><strong>What it adds:</strong> one more way the two fix streams could differ. It was "one
 receiver, so the difference is in the request or the processing"; it is now <strong>the phone,
@@ -413,16 +425,43 @@ produced.</p>
 <p><strong>Why this bears on F2.</strong> Aruani's fastest lap was 0:59.83 over a
 <strong>809&nbsp;m</strong> centreline (<code>tracks/aruani-grid.tdbtrack</code>, whose last
 <code>sM</code> is 809.46&nbsp;m — the same number ADR 0015 halves to get its 404&nbsp;m
-floor), so about 49&nbsp;km/h average — 13.5&nbsp;m/s. At our measured 0.85&nbsp;Hz that
-puts consecutive fixes roughly <strong>16&nbsp;m apart</strong>. A 35&nbsp;m radius is a zone
-<strong>70&nbsp;m deep along the track</strong>, which holds about four fixes; our line has no
-depth at all and must catch two fixes on opposite sides of it. That is a plausible mechanism
-for
-<a href="17-first-trackday-rca.html">17&nbsp;§F2</a> — 5, 7 and 3 candidate crossings across
-28 ridden laps — and it costs nothing to try, because the geometry is already in
-<code>TrackFrame</code>. <em>(The 16&nbsp;m and the four fixes are arithmetic from two
-measured numbers and one assumption, that the average lap speed is representative near the
-line. It is not measured at the line.)</em></p>
+floor), so about 49&nbsp;km/h average — 13.5&nbsp;m/s. The <strong>measured median spacing
+between moving fixes is 11.45&nbsp;/&nbsp;11.39&nbsp;/&nbsp;10.60&nbsp;m</strong>. A 35&nbsp;m
+radius is a zone <strong>70&nbsp;m deep along the track</strong>, holding about six fixes; our
+line has no depth at all and must catch two fixes on opposite sides of it. That is a plausible
+mechanism for <a href="17-first-trackday-rca.html">17&nbsp;§F2</a> — 5, 7 and 3 candidate
+crossings across 28 ridden laps — and it cost nothing to try, because the geometry is already
+in <code>TrackFrame</code>.</p>
+
+<p><em>[<strong>Spacing corrected 2026-11-06.</strong> This paragraph said "roughly
+16&nbsp;m apart", derived from average lap speed, and flagged that assumption honestly.
+Measured directly it is <strong>10.6–11.5&nbsp;m</strong> — the average-speed figure overstated
+it by about half, because it averaged over a lap that includes slow corners. The argument
+survives and gets slightly stronger: a 70&nbsp;m zone holds six fixes rather than four.]</em></p>
+
+<div class="status-card">
+<p><strong>The radius gate was then built and measured, 2026-11-06. It did not fix lap
+detection.</strong></p>
+<table>
+<thead><tr><th>gate</th><th>S1</th><th>S2</th><th>S3</th><th>total</th></tr></thead>
+<tbody>
+<tr><td>line (still the default)</td><td>3</td><td>4</td><td>1</td><td>8</td></tr>
+<tr><td>radius, as shipped (22.9&nbsp;/&nbsp;22.8&nbsp;/&nbsp;21.2&nbsp;m, derived)</td><td>3</td><td>7</td><td>2</td><td><strong>12</strong></td></tr>
+<tr><td><strong>ridden</strong></td><td>6</td><td>13</td><td>9</td><td><strong>28</strong></td></tr>
+</tbody>
+</table>
+<p>12 of 28, against 8 of 28. Candidate crossings went 5&nbsp;/&nbsp;7&nbsp;/&nbsp;3 to
+6&nbsp;/&nbsp;10&nbsp;/&nbsp;3. <strong>And the lap count rises monotonically with the
+radius</strong> — 5, 12, 17, 21, 22 at zone depths of 2, 4, 6, 8 and 10 fixes — so a wider zone
+always finds more, and <strong>nothing establishes that the extra candidates are real
+crossings</strong>. That needs per-lap ground truth we do not have. So
+<code>GateMode.LINE</code> remains the default, <code>AruaniRadiusGateTest</code> pins the whole
+table, and <strong>whether to switch, and at what depth, is Parth's call</strong>. Note depth 6
+(~34&nbsp;m) is where TrackAddict's own 35&nbsp;m default sits.</p>
+<p><strong>What it means for the order: B3 is not the fix for F2, and B2 — lap detection from
+path shape — rises accordingly.</strong> Correlating the ridden path against itself needs no
+gate to be crossed at all.</p>
+</div>
 
 <p>Two details worth taking with it: the crossing-time extrapolation makes a single fix
 useful rather than merely suggestive, and it needs only speed and bearing, which the fix
@@ -489,8 +528,9 @@ had. Nothing measured them against the new items.</p>
 
 <h4 id="841-pre-ride-all-ride-free-in-flight-now">Pre-ride — all ride-free, in flight now</h4>
 
-<p><strong>Decided and being implemented in a parallel session as this was written. None of them
-is done, and nothing here describes their implementation.</strong></p>
+<p><em>[<strong>All five landed on 2026-11-06</strong>, in one branch, with the gate green over
+525 tests across all four projects. This list is kept as the brief; what each one
+<em>measured</em> is below, and two of the five changed what the roadmap says.]</em></p>
 
 <ol>
 <li><strong>B7 — log format v4: satellite navigation messages. New.</strong> The blocker that
@@ -502,13 +542,20 @@ via <code>registerGnssNavigationMessageCallback</code>, no network needed — an
 probe must report whether the device delivers them, because some never do, and the manifest must
 record whether they actually arrived. v4 also carries whatever the ride needs to answer
 <strong>B6</strong>'s two request forms.</li>
-<li><strong>B3 — the radius gate with an extrapolated crossing time.</strong> Unchanged and still
-the first lap-timing fix; see <a href="#82-a-gate-is-a-circle">§8.2</a>. It still owes the other
-half of the original item: <strong>a missed gate must be reported loudly</strong>, not silently
-absorbed.</li>
-<li><strong>B4 — chord-summed distance, with TrackAddict's standstill speed gate.</strong>
-Promoted into the pipeline, with the <code>PathLength</code> / <code>DistanceMeasurementTest</code>
-correction it drags in. Unchanged below.</li>
+<li><strong>B3 — the radius gate with an extrapolated crossing time. Built, and it did
+<em>not</em> fix lap detection.</strong> 12 laps of 28 against the line gate's 8, and the count
+rises monotonically with the radius, so nothing establishes that the extra candidates are real
+crossings. <code>GateMode.LINE</code> stays the default and the switch is Parth's call. The
+table and what it means are in the card at the end of
+<a href="#82-a-gate-is-a-circle">§8.2</a>. <strong>So B3 is not the fix for F2, and B2 rises.</strong></li>
+<li><strong>B4 — chord-summed distance, with TrackAddict's standstill speed gate. Landed.</strong>
+<code>PathLength.between</code> now sums chords instead of integrating Doppler, and its KDoc and
+<code>DistanceMeasurementTest</code> are corrected. <strong>The distance figures moved
+down</strong> — the gate removes 170&nbsp;/&nbsp;135&nbsp;/&nbsp;85&nbsp;m of noise accumulated
+while stationary, so chord ÷ odometer goes 84&nbsp;/&nbsp;71&nbsp;/&nbsp;63&nbsp;% to
+81.7&nbsp;/&nbsp;69.6&nbsp;/&nbsp;62.2&nbsp;%. <strong>A correct regression:</strong> that
+distance was never ridden. See the card in
+<a href="#12-distance-is-summed-from-positions-not-integrated-from-speed">§1.2</a>.</li>
 <li><strong>A6 — <code>RawProcessingReadiness</code> declares a capability it does not check.
 New.</strong> <code>isReady = satelliteGeometry &amp;&amp; receiverClock &amp;&amp;
 carrierPhase</code> omits ephemeris, so it reports "READY — this session can support TDCP" while
@@ -516,10 +563,20 @@ the one input that makes TDCP solvable was never logged. And <code>carrierPhase<
 boolean OR'd over the whole session, set by the first valid measurement and never reconsidered,
 so it establishes nothing about phase <em>continuity</em>. Both citations of that verdict — in
 <a href="16-what-we-measured.html">16</a> and <a href="STATUS.html">STATUS</a> — are now
-corrected.</li>
-<li><strong>A7 — the version stamp can name a commit the build does not contain. New ref for an
-existing item.</strong> All three 2026-11-06 logs stamp <code>206beab</code>, which has
-<code>FORMAT_VERSION = 2</code>, while the logs are v3
+corrected. <strong>Fixed, and the corrected check found something the old one hid:</strong>
+carrier phase at Aruani carried a valid ADR on only 6.2–15.4&nbsp;% of measurements, below the
+geometric minimum on two of three sessions, so <strong>TDCP is measured unusable on the only
+track data we hold</strong> (<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a>).
+That amended ADR 0018's layer 1.</li>
+<li><strong>A7 — the version stamp. New ref for an existing item, and <em>both</em> the
+statement of the problem and its diagnosed cause turned out wrong.</strong> It was written up
+as "can name a commit the build does not contain". It cannot: <code>206beab</code> predates the
+v3 commit by 28 minutes, so the build really was that commit plus uncommitted v3 work.
+<strong><code>-dirty</code> simply names no content.</strong> The blamed mechanism — Gradle's
+configuration cache serving a stale <code>git describe</code> — was labelled inference and then
+<strong>disproved by reproduction</strong>: on Gradle 9.8.2 <code>providers.exec</code> is a
+tracked build input and both a new commit and a newly dirtied tree invalidate the entry. Fixed
+by hashing the uncommitted diff into the stamp
 (<a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a>).</li>
 </ol>
 
@@ -548,12 +605,28 @@ session), <strong>C3</strong> (RaceChrono's lap table, by screenshot — see
 
 <h4 id="843-after-the-ride">After the ride</h4>
 
+<p><em>[<strong>Reordered 2026-11-06 by what the pre-ride work measured.</strong> B2 moves to the
+front, because B3 was built and did not fix lap detection. And B8's first half — the per-epoch
+phase diagnostics — <strong>already ran</strong>, on the existing fixtures, and came back
+negative for TDCP; what is left of B8 is the Doppler velocity solution, which still needs
+v4 and a ride.]</em></p>
+
 <ol>
-<li><strong>B8 — the raw-processing experiment. New, and it is the test ADR 0018 rests
-on.</strong> First the diagnostics: ADR validity and continuity <em>per epoch</em>, cycle slips,
-clock discontinuities. Then a least-squares velocity from raw Doppler, compared against the
-odometer. <strong>Intact is not the same as invertible</strong>, and that is the whole bet.</li>
-<li><strong>B1 — TDCP velocity. Blocked on B7 and B8</strong> — see below.</li>
+<li><strong>B2 — lap detection from path shape. Now the live lap-timing item.</strong> B3's
+radius gate reached 12 laps of 28 against the line gate's 8, with the count rising monotonically
+with the radius and nothing establishing that the extra candidates are real (card at the end of
+<a href="#82-a-gate-is-a-circle">§8.2</a>). Correlating the ridden path against itself needs no
+gate to be crossed at all, so a 24&nbsp;m offset common to both passes cancels. Nothing in either
+teardown touches this; it is still genuinely ours to invent.</li>
+<li><strong>B8 — the raw-processing experiment. Half of it has run.</strong> The diagnostics —
+ADR validity and continuity <em>per epoch</em>, cycle slips, clock discontinuities — ran on the
+three Aruani fixtures and <strong>came back negative</strong>: 6.2–15.4&nbsp;% valid ADR, below
+the three-per-epoch floor on two sessions. <strong>What remains is the least-squares velocity
+from raw Doppler, compared against the odometer</strong>, and that needs B7 plus a ride.
+<strong>Intact is not the same as invertible</strong>, and that is still the whole bet — now
+resting on Doppler alone.</li>
+<li><strong>B1 — TDCP velocity. Blocked on B7, and now also on evidence it is usable at
+all</strong> — see below.</li>
 <li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing rather than tidy: in
 the track frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap
 comparison, which is what makes sector deviation and trajectory comparison viable at 8&nbsp;m
@@ -579,7 +652,7 @@ loudly</strong>, reported rather than silently absorbed.</li>
 <li><strong>B5 — a controlled repeat of the road ride, for the collapse. Was B0.</strong>
 B0 was ridden on 2026-11-06 and is <strong>done</strong>: it excluded the fused provider, the
 mount, body shadowing and heat, and it confirmed that a healthy fix stream is worth about
-6&nbsp;% where a collapsed one costs 16–37&nbsp;%. It did <em>not</em> explain the collapse,
+6&nbsp;% where a collapsed one costs 18–38&nbsp;%. It did <em>not</em> explain the collapse,
 because it changed the venue, the mobile data and the riding all at once. B5 is the same ride
 with one variable moved at a time, and <strong>median satellites used</strong> — 23–27 healthy
 against 10 collapsed — is the readout, not distance. 0.76&nbsp;Hz on a phone asked for
@@ -632,7 +705,19 @@ a clean 1&nbsp;Hz with no gaps at Aruani where the fix stream lost 3–24&nbsp;%
 (<a href="16-what-we-measured.html">16</a>), and it went missing entirely for 74&nbsp;s of one
 road trip. <strong>The order does not change here.</strong> The experiment that would justify a
 reorder has not been run and Parth has not approved one; this item records that its demotion
-needs a better reason than the one it has.</li>
+needs a better reason than the one it has.
+<br><br>
+<em>[<strong>The "clean 1 Hz" argument needs a distinction it did not have — 2026-11-06.</strong>
+The <em>measurement</em> stream ran at a clean 1&nbsp;Hz with no gaps; that is measured and it
+stands. The <strong>carrier phase inside it did not</strong>: only 6.2–15.4&nbsp;% of
+measurements carry a valid ADR, with 597–773 cycle slips per session, and S2/S3 average 2.4 and
+2.7 valid per epoch against the <strong>3 a velocity solution needs</strong>
+(<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16, "Carrier phase
+at Aruani was never usable"</a>). So this paragraph was arguing for TDCP from the wrong one of
+the two streams. What survives as a raw channel is <strong>raw-Doppler velocity</strong>, which
+needs ephemeris but not phase continuity, and that is what
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a> was amended
+to put first.]</em></li>
 <li><strong>C2 — a road ride with the odometer read, per session. Rewritten 2026-11-06.</strong>
 The 2026-11-06 ride was referenced against Parth's own Google Maps route estimates, with his
 stated ±200–300&nbsp;m. That was enough to kill the fused-provider hypothesis and to show chord
