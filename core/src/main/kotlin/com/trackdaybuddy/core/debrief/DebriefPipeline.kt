@@ -150,6 +150,18 @@ public object DebriefPipeline {
             }
         }
 
+        // A gate crossing we did not see is reported, never absorbed. Without this the
+        // only trace of it is a lap whose time is the sum of two laps and a LONG
+        // validity that reads like a rider going off — and the note that says so is
+        // only surfaced above when *no* laps were found at all, which is the case where
+        // it matters least. P4 requires that a number we cannot stand behind says so.
+        val missed = laps.missedGates.sumOf { it.gatesMissed }
+        if (missed > 0) {
+            limitations += "$missed start/finish crossing(s) were missed, so " +
+                "${laps.missedGates.size} of the laps below cover more than one lap " +
+                "each and their times are the sum of several."
+        }
+
         val debrief = DebriefBuilder.build(laps, table, sectors)
         if (debrief.note.isNotBlank()) limitations += "${debrief.note}."
 

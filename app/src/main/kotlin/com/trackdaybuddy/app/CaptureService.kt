@@ -228,7 +228,10 @@ public class CaptureService : Service(), SensorEventListener {
     private fun registerGnss(worker: HandlerThread, handler: Handler) {
         try {
             locationManager.registerGnssStatusCallback(statusCallback, handler)
-            requestFixes(LocationManager.GPS_PROVIDER, gnssListener, worker, handler, GNSS_INTERVAL_MS)
+            requestFixes(
+                LocationManager.GPS_PROVIDER, gnssListener, worker, handler,
+                GNSS_INTERVAL_MS, RequestForm.MODERN,
+            )
         } catch (e: SecurityException) {
             recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "location permission: ${e.message}")
         }
@@ -238,13 +241,39 @@ public class CaptureService : Service(), SensorEventListener {
         // stream above is still the one the whole pipeline reads.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                requestFixes(LocationManager.FUSED_PROVIDER, fusedListener, worker, handler, FUSED_INTERVAL_MS)
+                requestFixes(
+                    LocationManager.FUSED_PROVIDER, fusedListener, worker, handler,
+                    FUSED_INTERVAL_MS, RequestForm.MODERN,
+                )
             } catch (e: SecurityException) {
                 recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "fused permission: ${e.message}")
             } catch (e: IllegalArgumentException) {
                 recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "no fused provider: ${e.message}")
             }
         }
+
+        // The third stream, and the one B6 exists for: the same GPS_PROVIDER asked for
+        // the way RaceChrono asks for it. Registered only where the first request used
+        // the modern form, because below API 31 the two forms are the same call and
+        // registering it twice would compare a stream with itself.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                requestFixes(
+                    LocationManager.GPS_PROVIDER, legacyRequestListener, worker, handler,
+                    GNSS_INTERVAL_MS, RequestForm.LEGACY,
+                )
+            } catch (e: SecurityException) {
+                recordError(
+                    CaptureErrorKind.GNSS_UNAVAILABLE, "legacy-request permission: ${e.message}",
+                )
+            } catch (e: IllegalArgumentException) {
+                recordError(
+                    CaptureErrorKind.GNSS_UNAVAILABLE, "legacy request refused: ${e.message}",
+                )
+            }
+        }
+
+        registerNavigationMessages(handler)
 
         // See CapabilityProbe.registerMeasurements for why these three branches
         // exist: API 31 added setFullTracking, API 33 added setIntervalMillis, and the
@@ -280,15 +309,26 @@ public class CaptureService : Service(), SensorEventListener {
         }
     }
 
+    /** Which of the two ways of asking for fixes a request uses. */
+    private enum class RequestForm { MODERN, LEGACY }
+
     /**
-     * Ask a provider for fixes as fast as it will give them.
+     * Ask a provider for fixes, in one of the two forms the framework offers.
      *
-     * API 31 added a `LocationRequest` overload, and it is worth using rather than the
-     * old `minTime = 0`: it states the quality we want explicitly, and it asks for
-     * 100 ms. The Note 10's GNSS engine answers at 1 Hz regardless — but *whether* a
-     * higher request keeps the engine out of duty cycling is one of the three
-     * candidates in docs/17-first-trackday-rca.html §4, and this is what lets the next
-     * ride answer it. The pre-31 path is the old call unchanged.
+     * [RequestForm.MODERN] is the API 31 `LocationRequest` overload: it states the
+     * quality explicitly and asks for 100 ms, and it passes a direct executor, so the
+     * listener runs on the delivering thread. [RequestForm.LEGACY] is the four-argument
+     * call on the capture worker's looper — the one RaceChrono uses at all three of its
+     * sites, with no `LocationRequest` anywhere in its DEX.
+     *
+     * Both are registered for `GPS_PROVIDER` at once on API 31+, which is the whole
+     * point: 17 §3 ruled our own request form out on the strength of "two apps on one
+     * phone saw positions a median 2.5-8.2 m apart", and there were **two phones**, so
+     * that elimination was withdrawn on 2026-11-06 and the request form is live again
+     * (docs/18-what-the-competitors-do.html §8.4, B6). The question is **fix rate and
+     * median satellites used**, not distance, and nothing short of both streams over
+     * one ride can answer it. Below API 31 there is only one form, so only one is asked
+     * for.
      */
     @SuppressLint("MissingPermission")
     private fun requestFixes(
@@ -297,8 +337,9 @@ public class CaptureService : Service(), SensorEventListener {
         worker: HandlerThread,
         handler: Handler,
         intervalMs: Long,
+        form: RequestForm,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (form == RequestForm.MODERN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             locationManager.requestLocationUpdates(
                 provider,
                 LocationRequest.Builder(intervalMs)
@@ -311,13 +352,32 @@ public class CaptureService : Service(), SensorEventListener {
         } else {
             locationManager.requestLocationUpdates(provider, 0L, 0f, listener, worker.looper)
         }
-        Log.i(TAG, "requested $provider at ${intervalMs}ms")
+        // The legacy call has no interval to state — it asks for 0 ms and 0 m and takes
+        // whatever arrives — so saying one would misreport what was requested, which is
+        // the thing this whole comparison is about.
+        val asked = if (form == RequestForm.MODERN) "${intervalMs}ms" else "0ms/0m"
+        Log.i(TAG, "requested $provider as $form, asked for $asked")
     }
 
-    private val gnssListener = LocationListener { location -> recordFix(location, FixProvider.GNSS) }
+    /**
+     * A listener bound to the stream it reports, so the tag cannot be forgotten.
+     *
+     * [LogWriter.writeGnssFix] has no default for `provider` because a default there
+     * means "whatever the caller forgot", and for about an hour it had one: a fused fix
+     * reached the queue, was written back as GNSS by a dispatch that did not pass the
+     * field, and `tdb providers` reported one stream — the feature measuring nothing,
+     * silently (ADR 0014). This is the same rule one level up. A listener is never
+     * constructed without naming its stream, so there is no way to add a fourth and
+     * forget to tag it.
+     */
+    private fun fixListener(source: FixProvider) =
+        LocationListener { location -> recordFix(location, source) }
 
-    private val fusedListener =
-        LocationListener { location -> recordFix(location, FixProvider.FUSED) }
+    private val gnssListener = fixListener(FixProvider.GNSS)
+
+    private val fusedListener = fixListener(FixProvider.FUSED)
+
+    private val legacyRequestListener = fixListener(FixProvider.GNSS_LEGACY_REQUEST)
 
     private val fixCounts = java.util.concurrent.ConcurrentHashMap<FixProvider, java.util.concurrent.atomic.AtomicInteger>()
 
@@ -376,6 +436,88 @@ public class CaptureService : Service(), SensorEventListener {
                 )
             }
             queue.offer(LogRecord.GnssStatus(SystemClock.elapsedRealtimeNanos(), satellites))
+        }
+    }
+
+    /**
+     * How many navigation messages this session received, and whether we got to ask.
+     *
+     * Both are written into the closing manifest. They are separate because a device
+     * that refuses the registration and a device that accepts it and then delivers
+     * nothing are different devices, and this is the only place that difference is
+     * recorded. Availability is device-dependent — some phones never deliver these at
+     * all — so neither value is assumed anywhere.
+     */
+    private val navMessagesSeen = java.util.concurrent.atomic.AtomicInteger()
+    private val navMessagesRegistered = AtomicBoolean(false)
+
+    /**
+     * The ephemeris, as the receiver hands it over, undecoded.
+     *
+     * This is the record that makes our own velocity computable at all: Doppler and
+     * carrier phase both measure range rate against a satellite moving at about
+     * 3.87 km/s, and separating the motorcycle's motion from the satellite's needs the
+     * satellite's velocity. See [com.trackdaybuddy.format.LogFormat.FORMAT_VERSION].
+     * Logging azimuth and elevation gives direction, never velocity, which is why
+     * `hasEphemeris` — a boolean saying the receiver holds one — was never a substitute.
+     */
+    private val navMessageCallback =
+        object : android.location.GnssNavigationMessage.Callback() {
+            override fun onGnssNavigationMessageReceived(
+                event: android.location.GnssNavigationMessage,
+            ) {
+                val n = navMessagesSeen.incrementAndGet()
+                if (n == 1) Log.i(TAG, "first navigation message, type=${event.type}")
+                queue.offer(
+                    LogRecord.GnssNavigationMessage(
+                        // The platform gives a navigation message no timestamp of its
+                        // own, so this is arrival time on the only clock this project
+                        // uses. Good enough: the message's own validity interval is
+                        // inside its data, which is why the data is logged raw.
+                        tNanos = SystemClock.elapsedRealtimeNanos(),
+                        type = event.type,
+                        svid = event.svid,
+                        messageId = event.messageId,
+                        submessageId = event.submessageId,
+                        status = event.status,
+                        data = event.data,
+                    ),
+                )
+            }
+        }
+
+    /**
+     * Ask for navigation messages, and survive a device that will not give them.
+     *
+     * **Never fatal.** Some phones never deliver these, and a session without them is
+     * still a session — it simply cannot support on-device raw processing, which is
+     * exactly what the closing manifest's count records. A refusal is logged and
+     * carried in [navMessagesRegistered] rather than written as a capture error,
+     * because a capture error means samples were lost and marks the whole session
+     * unclean; an optional channel the platform declines is neither.
+     */
+    @SuppressLint("MissingPermission")
+    private fun registerNavigationMessages(handler: Handler) {
+        val ok = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                locationManager.registerGnssNavigationMessageCallback(
+                    { it.run() }, navMessageCallback,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                locationManager.registerGnssNavigationMessageCallback(navMessageCallback, handler)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "navigation messages unavailable: ${e.message}")
+            false
+        }
+        navMessagesRegistered.set(ok)
+        if (!ok) {
+            Log.w(
+                TAG,
+                "no navigation messages on this device - this session cannot support " +
+                    "raw-GNSS velocity",
+            )
         }
     }
 
@@ -492,6 +634,20 @@ public class CaptureService : Service(), SensorEventListener {
                     }
                 }
 
+                // A second manifest, now that the session can answer what it could not
+                // at the start: whether this device actually handed over any navigation
+                // messages. Written as a record rather than by seeking back over the
+                // first one, because the writer appends and only appends — a log that
+                // can be rewritten in place is a log a crash can corrupt in the middle.
+                // Readers take the last manifest they see, so a session cut short keeps
+                // the opening one and these fields stay null, which is "unknown" and
+                // not "none".
+                writer.writeManifest(
+                    manifest.copy(
+                        navigationMessagesRegistered = navMessagesRegistered.get(),
+                        navigationMessagesSeen = navMessagesSeen.get(),
+                    ).toJson(),
+                )
                 writer.writeMarker(SystemClock.elapsedRealtimeNanos(), MarkerKind.SESSION_END, "")
             }
         } catch (e: Exception) {
@@ -580,6 +736,10 @@ public class CaptureService : Service(), SensorEventListener {
                 record.driftNanosPerSecond, record.hardwareClockDiscontinuityCount,
                 record.leapSecond, record.presentFields,
             )
+            is LogRecord.GnssNavigationMessage -> writer.writeGnssNavigationMessage(
+                record.tNanos, record.type, record.svid, record.messageId,
+                record.submessageId, record.status, record.data,
+            )
             is LogRecord.Marker -> writer.writeMarker(record.tNanos, record.kind, record.note)
             is LogRecord.CaptureError ->
                 writer.writeCaptureError(record.tNanos, record.kind, record.detail)
@@ -593,6 +753,8 @@ public class CaptureService : Service(), SensorEventListener {
         sensorManager.unregisterListener(this)
         runCatching { locationManager.removeUpdates(gnssListener) }
         runCatching { locationManager.removeUpdates(fusedListener) }
+        runCatching { locationManager.removeUpdates(legacyRequestListener) }
+        runCatching { locationManager.unregisterGnssNavigationMessageCallback(navMessageCallback) }
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
         runCatching { locationManager.unregisterGnssStatusCallback(statusCallback) }
         writerThread?.join(WRITER_JOIN_MS)

@@ -32,14 +32,31 @@ public object LogFormat {
      * 2 — adds GNSS_STATUS and GNSS_CLOCK, and a headroom field on THERMAL.
      * 3 — adds a provider byte to GNSS_FIX, so more than one location provider can be
      *     recorded in one session and compared afterwards.
+     * 4 — adds GNSS_NAV_MESSAGE: the broadcast navigation message as the receiver
+     *     handed it to us, undecoded.
      *
-     * v2 was bumped because carrier phase is useless without satellite geometry and a
-     * receiver clock. v3 is bumped for the same class of reason: a session that does
-     * not say which provider a fix came from cannot answer the question in
-     * docs/17-first-trackday-rca.html §4, and the information is not recoverable later.
+     * Each bump is the same class of reason — something the session needs in order to
+     * answer a question later, which cannot be reconstructed from what was recorded.
+     * v2 was carrier phase being useless without satellite geometry and a receiver
+     * clock. v3 was a fix that does not say which provider produced it
+     * (docs/17-first-trackday-rca.html §4).
+     *
+     * **v4 is satellite velocity, and it is the one that blocks the whole raw-GNSS
+     * path.** The Doppler observation equation is
+     * `rangeRate = lineOfSight . (vReceiver - vSatellite) + c * (driftReceiver -
+     * driftSatellite)`. We already log the line of sight (GNSS_STATUS azimuth and
+     * elevation) and the receiver's own drift (GNSS_CLOCK), but not `vSatellite`.
+     * A GPS satellite travels at about 3.87 km/s and its line-of-sight range rate
+     * reaches +/-800 m/s, roughly sixty times a motorcycle's 13.5 m/s, so the
+     * satellite's own motion dominates the observation and the equation cannot be
+     * inverted without it. TDCP has the same dependency. Satellite velocity comes from
+     * the ephemeris, and the only ephemeris the platform will give us is the raw
+     * navigation message. The `hasEphemeris` flag on GNSS_STATUS says the receiver
+     * holds one; it does not say what it is.
+     *
      * Older logs read back unchanged; see LogReader.
      */
-    public const val FORMAT_VERSION: Int = 3
+    public const val FORMAT_VERSION: Int = 4
     public const val HEADER_SIZE: Int = 32
     public const val RESERVED_SIZE: Int = 20
 
@@ -69,6 +86,18 @@ public object RecordType {
 
     /** v2. The receiver's own clock, without which phase measurements cannot be aligned. */
     public const val GNSS_CLOCK: Int = 0x23
+
+    /**
+     * v4. One broadcast navigation message subframe, exactly as the receiver reported
+     * it, undecoded.
+     *
+     * This is the ephemeris, and the ephemeris is satellite position and velocity.
+     * Without it neither Doppler nor carrier phase can be inverted for the receiver's
+     * own velocity — see [LogFormat.FORMAT_VERSION]. Stored raw rather than decoded
+     * because the logger writes raw only (ADR 0002): the decode is a derived value and
+     * belongs downstream, where it can be fixed without re-riding.
+     */
+    public const val GNSS_NAV_MESSAGE: Int = 0x24
 
     public const val THERMAL: Int = 0x30
     public const val MARKER: Int = 0x31

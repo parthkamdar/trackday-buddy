@@ -35,8 +35,24 @@ public class SessionSummarizer {
 
     private val constellations = linkedSetOf<Int>()
     private val carrierFrequencies = linkedSetOf<Long>()
-    private var adrSeen = false
     private var maxSatellitesUsed = 0
+
+    // Carrier phase, counted rather than flagged. Until 2026-11-06 this was a single
+    // `adrSeen` boolean set on the first valid measurement and never reconsidered, so
+    // one good measurement anywhere in seventeen minutes satisfied the readiness
+    // verdict. The requirement is continuity, which a boolean cannot express.
+    private var adrMeasurements = 0L
+    private var adrEpochs = 0L
+    private var adrValid = 0L
+    private var adrResets = 0L
+    private var adrCycleSlips = 0L
+    private var lastMeasurementTNanos = Long.MIN_VALUE
+
+    // The ephemeris. Without it there is no satellite velocity, and without satellite
+    // velocity neither Doppler nor carrier phase can be inverted for the motorcycle's
+    // own velocity — see LogFormat.FORMAT_VERSION. No log before v4 holds any.
+    private var navMessageCount = 0L
+    private val navMessageSatellites = linkedSetOf<Int>()
     private val horizontalAccuracies = BoundedSamples()
     private val speedAccuracies = BoundedSamples()
 
@@ -67,11 +83,29 @@ public class SessionSummarizer {
                 if (record.carrierFrequencyHz > 0f) {
                     carrierFrequencies += record.carrierFrequencyHz.toLong()
                 }
-                // ADR state bit 0 is "valid"; anything else means the carrier phase
-                // cannot be used, however non-zero the range looks.
-                if (record.adrState and 0x1 != 0 && record.accumulatedDeltaRangeM != 0.0) {
-                    adrSeen = true
+                adrMeasurements++
+                // Per-satellite measurements of one epoch share a timestamp, so a
+                // change of timestamp is a new epoch. The same rule ChannelAccumulator
+                // uses, for the same reason.
+                if (record.tNanos != lastMeasurementTNanos) {
+                    adrEpochs++
+                    lastMeasurementTNanos = record.tNanos
                 }
+                // ADR state bit 0 is "valid"; anything else means the carrier phase
+                // cannot be used, however non-zero the range looks. Bits 1 and 2 are a
+                // reset and a cycle slip: the accumulated range restarted, so phase
+                // either side of one cannot be differenced.
+                if (record.adrState and ADR_VALID != 0 && record.accumulatedDeltaRangeM != 0.0) {
+                    adrValid++
+                }
+                if (record.adrState and ADR_RESET != 0) adrResets++
+                if (record.adrState and ADR_CYCLE_SLIP != 0) adrCycleSlips++
+            }
+
+            is LogRecord.GnssNavigationMessage -> {
+                channel(CH_GNSS_NAV).add(record.tNanos)
+                navMessageCount++
+                navMessageSatellites += record.svid
             }
 
             is LogRecord.GnssStatus -> {
@@ -138,7 +172,7 @@ public class SessionSummarizer {
                 constellationsSeen = constellations,
                 carrierFrequenciesHz = carrierFrequencies,
                 dualFrequency = distinctBands(carrierFrequencies) >= 2,
-                accumulatedDeltaRangeSeen = adrSeen,
+                accumulatedDeltaRangeSeen = adrValid > 0,
                 maxSatellitesUsed = maxSatellitesUsed,
                 medianHorizontalAccuracyM = horizontalAccuracies.median(),
                 medianSpeedAccuracyMps = speedAccuracies.median(),
@@ -155,7 +189,18 @@ public class SessionSummarizer {
             rawProcessing = RawProcessingReadiness(
                 satelliteGeometry = satelliteGeometrySeen,
                 receiverClock = channels.containsKey(CH_GNSS_CLOCK),
-                carrierPhase = adrSeen,
+                ephemeris = EphemerisObservations(
+                    messageCount = navMessageCount,
+                    satellitesWithMessages = navMessageSatellites.size,
+                    registered = manifest?.navigationMessagesRegistered,
+                ),
+                carrierPhase = CarrierPhaseContinuity(
+                    measurements = adrMeasurements,
+                    epochs = adrEpochs,
+                    validMeasurements = adrValid,
+                    resets = adrResets,
+                    cycleSlips = adrCycleSlips,
+                ),
                 maxSatellitesVisible = maxSatellitesVisible,
                 clockDiscontinuities = clockDiscontinuities,
             ),
@@ -201,7 +246,19 @@ public class SessionSummarizer {
         public const val CH_GNSS_MEAS: String = "gnss_meas"
         public const val CH_GNSS_STATUS: String = "gnss_status"
         public const val CH_GNSS_CLOCK: String = "gnss_clock"
+
+        /** Log v4 and later: the broadcast navigation messages, i.e. the ephemeris. */
+        public const val CH_GNSS_NAV: String = "gnss_nav"
         public const val CH_THERMAL: String = "thermal"
+
+        /** `GnssMeasurement.ADR_STATE_VALID`. */
+        private const val ADR_VALID = 1 shl 0
+
+        /** `GnssMeasurement.ADR_STATE_RESET` — the accumulation restarted here. */
+        private const val ADR_RESET = 1 shl 1
+
+        /** `GnssMeasurement.ADR_STATE_CYCLE_SLIP` — phase lock was lost and regained. */
+        private const val ADR_CYCLE_SLIP = 1 shl 2
 
         private const val BAND_SEPARATION_HZ = 50_000_000L
 

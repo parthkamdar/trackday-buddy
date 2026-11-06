@@ -123,16 +123,29 @@ internal object SummaryReport {
                 (g.carrierFrequenciesHz.sorted().joinToString { "${fmt(it / 1e6, 2)} MHz" }.ifEmpty { "-" }) +
                 if (g.dualFrequency) "   DUAL-FREQUENCY" else "",
         )
+        // Deliberately not a verdict any more. Until 2026-11-06 this line read
+        // "available (ADR valid) - TDCP velocity is on the table" over every session we
+        // hold, and it was false twice: ADR was one boolean OR'd over seventeen
+        // minutes, and no session has ever carried the ephemeris that velocity needs.
+        // The verdict lives in RAW GNSS PROCESSING below, where it can state what it
+        // checked.
         appendLine(
             "  carrier phase    " +
                 if (g.accumulatedDeltaRangeSeen) {
-                    "available (ADR valid) - TDCP velocity is on the table"
+                    "ADR reported - see RAW GNSS PROCESSING for whether it is usable"
                 } else {
-                    "not available - Doppler velocity only"
+                    "no valid ADR - Doppler velocity only"
                 },
         )
         appendLine("  max sats used    ${g.maxSatellitesUsed}")
-        g.medianHorizontalAccuracyM?.let { appendLine("  median h-acc     ${fmt(it, 2)} m") }
+        // Over every fix in the log, including ones ingest rejects. `tdb providers`
+        // medians the *usable* fixes and gets a different number for the same session —
+        // 16.0 m against 24.00 m on Aruani S2 and S3, measured 2026-11-06 — because the
+        // rejected fixes are the worst ones. Neither figure was wrong; they were both
+        // labelled "median h-acc", which was. Each now says which population it means.
+        g.medianHorizontalAccuracyM?.let {
+            appendLine("  median h-acc     ${fmt(it, 2)} m   (all fixes)")
+        }
         // Speed accuracy, not vertical: this is the receiver's own estimate of how good its
         // Doppler velocity is, and it is the number the filter will actually lean on.
         g.medianSpeedAccuracyMps?.let { appendLine("  median spd-acc   ${fmt(it, 3)} m/s") }
@@ -146,17 +159,65 @@ internal object SummaryReport {
      */
     private fun StringBuilder.renderRawReadiness(summary: SessionSummary) {
         val r = summary.rawProcessing
+        val phase = r.carrierPhase
+        val eph = r.ephemeris
         appendLine()
         appendLine("RAW GNSS PROCESSING")
-        appendLine("  carrier phase (ADR)      ${yesNo(r.carrierPhase)}")
+
+        appendLine(
+            "  satellite ephemeris      ${yesNo(eph.isPresent)}" +
+                when {
+                    eph.isPresent ->
+                        "   (${eph.messageCount} nav messages, " +
+                            "${eph.satellitesWithMessages} satellites)"
+                    eph.registered == false -> "   (this device refused the registration)"
+                    eph.registered == true -> "   (registered, none arrived)"
+                    else -> "   (log predates v4 — no navigation messages were recorded)"
+                },
+        )
         appendLine("  satellite geometry       ${yesNo(r.satelliteGeometry)}" +
             if (r.maxSatellitesVisible > 0) "   (up to ${r.maxSatellitesVisible} visible)" else "")
         appendLine("  receiver clock           ${yesNo(r.receiverClock)}")
-        if (r.clockDiscontinuities > 0) {
-            appendLine("  clock jumps              ${r.clockDiscontinuities} — phase is not continuous across these")
+
+        // Numbers, not a boolean. A single valid measurement used to satisfy this.
+        appendLine("  carrier phase (ADR)      ${yesNo(phase.anyValid)}")
+        phase.validFraction?.let {
+            appendLine(
+                "    valid ADR              ${phase.validMeasurements}/${phase.measurements} " +
+                    "measurements (${fmt(it * 100, 1)} %)",
+            )
         }
+        phase.validPerEpoch?.let {
+            appendLine(
+                "    per epoch              ${fmt(it, 1)} valid of " +
+                    "${fmt(phase.measurements.toDouble() / phase.epochs, 1)} over " +
+                    "${phase.epochs} epochs",
+            )
+        }
+        if (phase.resets > 0 || phase.cycleSlips > 0) {
+            appendLine(
+                "    continuity broken      ${phase.resets} reset(s), " +
+                    "${phase.cycleSlips} cycle slip(s)",
+            )
+        }
+        if (r.clockDiscontinuities > 0) {
+            appendLine(
+                "  clock jumps              ${r.clockDiscontinuities} — phase is not " +
+                    "continuous across these",
+            )
+        }
+
+        appendLine(
+            "  Doppler velocity path    ${yesNo(r.dopplerVelocityPossible)}" +
+                "   (needs the ephemeris and the receiver clock, not the phase)",
+        )
+
         if (r.isReady) {
             appendLine("  READY — this session can support TDCP.")
+            // Present is not the same as usable, and the verdict above claims only
+            // presence. Anything that will fight a solver is said here rather than
+            // folded into a yes.
+            for (limit in r.limits) appendLine("  CAVEAT — $limit")
         } else {
             appendLine("  NOT READY — missing ${r.missing.joinToString(", ")}.")
             appendLine("  This cannot be fixed later; the data is not in the file.")

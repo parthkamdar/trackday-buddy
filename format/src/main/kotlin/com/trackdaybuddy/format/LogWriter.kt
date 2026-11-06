@@ -187,6 +187,44 @@ public class LogWriter private constructor(
         endFrame()
     }
 
+    /**
+     * One navigation message subframe, bytes unchanged.
+     *
+     * The payload is small — a GPS L1 C/A subframe is 40 bytes — and arrives a few
+     * times a second at most, so this costs little. What it buys is in
+     * [LogFormat.FORMAT_VERSION]: without it there is no satellite velocity, and
+     * without satellite velocity neither Doppler nor carrier phase can be inverted for
+     * the motorcycle's own velocity.
+     *
+     * A message longer than [MAX_NAV_MESSAGE_BYTES] is truncated rather than dropped,
+     * and the length written is the length stored, so a reader never has to guess. No
+     * constellation we have seen comes close; the bound exists so one malformed message
+     * cannot overrun a frame.
+     */
+    public fun writeGnssNavigationMessage(
+        tNanos: Long,
+        type: Int,
+        svid: Int,
+        messageId: Int,
+        submessageId: Int,
+        status: Int,
+        data: ByteArray,
+    ) {
+        val length = data.size.coerceAtMost(MAX_NAV_MESSAGE_BYTES)
+        beginVariable(RecordType.GNSS_NAV_MESSAGE, 8 + 4 + 2 + 2 + 2 + 2 + 2 + length)
+        buf.putLong(tNanos)
+            .putInt(type)
+            .putShort(svid.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+            .putShort(messageId.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+            .putShort(
+                submessageId.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort(),
+            )
+            .putShort(status.coerceIn(0, Short.MAX_VALUE.toInt()).toShort())
+            .putShort(length.toShort())
+            .put(data, 0, length)
+        endFrame()
+    }
+
     public fun writeMarker(tNanos: Long, kind: MarkerKind, note: String = "") {
         val bytes = note.toByteArray(Charsets.UTF_8)
         beginVariable(RecordType.MARKER, 8 + 1 + bytes.size)
@@ -256,6 +294,13 @@ public class LogWriter private constructor(
 
         /** Comfortably above any real sky; bounds the frame so one epoch cannot overrun. */
         private const val MAX_SATELLITES = 128
+
+        /**
+         * A GPS L1 C/A subframe is 40 bytes and GLONASS a string of 11; 1 KiB is far
+         * above anything the platform reports. Here so a malformed length cannot grow
+         * one frame without bound, not as a judgement about any constellation.
+         */
+        private const val MAX_NAV_MESSAGE_BYTES = 1024
 
         /**
          * Enough for every record that repeats, so steady-state capture never grows it.

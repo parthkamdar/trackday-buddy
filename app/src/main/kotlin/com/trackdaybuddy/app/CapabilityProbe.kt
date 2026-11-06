@@ -58,6 +58,18 @@ public class CapabilityProbe(private val context: Context) {
     private var fullTrackingRequested = false
     private var rawSupported = false
 
+    /**
+     * Whether this device will hand over navigation messages, and how many it did.
+     *
+     * The probe asks because the answer decides whether raw-GNSS velocity is possible
+     * on a given phone at all, and it is device-dependent: some phones never deliver
+     * these. Two values rather than one, because "the platform refused the
+     * registration" and "the platform accepted it and delivered nothing" are different
+     * devices and a single boolean would make the second look like the first.
+     */
+    private var navMessagesRegistered = false
+    private var navMessagesSeen = 0
+
     // Acquisition is tracked separately from measurement. Rates measured across a cold
     // start would be averaged over a period when the chipset was producing nothing.
     //
@@ -148,9 +160,21 @@ public class CapabilityProbe(private val context: Context) {
             }
         }
 
+        val navMessageCallback =
+            object : android.location.GnssNavigationMessage.Callback() {
+                override fun onGnssNavigationMessageReceived(
+                    event: android.location.GnssNavigationMessage,
+                ) {
+                    navMessagesSeen++
+                }
+            }
+
         val finish = Runnable {
             runCatching { locationManager.removeUpdates(locationListener) }
             runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
+            runCatching {
+                locationManager.unregisterGnssNavigationMessageCallback(navMessageCallback)
+            }
 
             val fixWindow = span(fixFirstNanos, fixLastNanos)
             val epochWindow = span(epochFirstNanos, epochLastNanos)
@@ -177,6 +201,8 @@ public class CapabilityProbe(private val context: Context) {
                         satellitesSeen = satellitesSeen,
                         observationWindowSeconds = epochWindow,
                         timeToFirstFixSeconds = ttff,
+                        navigationMessagesRegistered = navMessagesRegistered,
+                        navigationMessagesSeen = navMessagesSeen,
                     ),
                     thermal = ThermalSnapshot(
                         statusAtStart = thermalAtStart,
@@ -203,6 +229,14 @@ public class CapabilityProbe(private val context: Context) {
         rawSupported = registerMeasurements(measurementCallback, handler)
         if (!rawSupported) {
             listener.onProgress("Raw GNSS measurements unavailable on this device.")
+        }
+
+        navMessagesRegistered = registerNavigationMessages(navMessageCallback, handler)
+        if (!navMessagesRegistered) {
+            listener.onProgress(
+                "Navigation messages unavailable on this device - no satellite ephemeris, " +
+                    "so no raw-GNSS velocity here.",
+            )
         }
 
         // Give up if the sky never shows up.
@@ -289,6 +323,35 @@ public class CapabilityProbe(private val context: Context) {
                 @Suppress("DEPRECATION")
                 locationManager.registerGnssMeasurementsCallback(callback, handler)
             }
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Ask whether this device will give us the broadcast navigation messages.
+     *
+     * Returns false rather than throwing, for the same reason as
+     * [registerMeasurements]: the probe's job is to report what the device can do, and
+     * a probe that dies on a device that cannot do something reports nothing at all.
+     * The executor overload arrived at API 30 and minSdk is 29, so both are here.
+     *
+     * Why the probe asks at all: without ephemeris there is no satellite velocity, and
+     * without satellite velocity neither Doppler nor carrier phase can be inverted for
+     * the motorcycle's own velocity. A phone that will not hand these over cannot
+     * support that work, and finding out before a session is recorded is the whole
+     * purpose of this tool.
+     */
+    @SuppressLint("MissingPermission")
+    private fun registerNavigationMessages(
+        callback: android.location.GnssNavigationMessage.Callback,
+        handler: Handler,
+    ): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            locationManager.registerGnssNavigationMessageCallback({ it.run() }, callback)
+        } else {
+            @Suppress("DEPRECATION")
+            locationManager.registerGnssNavigationMessageCallback(callback, handler)
         }
     } catch (_: Exception) {
         false

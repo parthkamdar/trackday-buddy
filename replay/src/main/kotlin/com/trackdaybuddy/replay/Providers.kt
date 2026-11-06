@@ -72,8 +72,14 @@ internal object Providers {
         row("usable", streams.map { "${it.second.usableFixes.size}" })
         row("rate Hz", streams.map { "%.2f".format(Locale.ROOT, rate(it.second)) })
         row("dropouts", streams.map { "${it.second.ingest.gaps.size}" })
+        // Over the *usable* fixes, which is what every figure below this line is
+        // computed from. `tdb inspect` medians every fix in the log and gets a
+        // different number for the same session — 16.0 m here against 24.00 m there on
+        // Aruani S2 and S3, measured 2026-11-06 — because the fixes ingest rejects are
+        // the worst ones. Neither was wrong; both were labelled "median h-acc", and
+        // that was. The label now says which population it means.
         row(
-            "median h-acc m",
+            "median h-acc m*",
             streams.map { median(it.second.usableFixes.map { f -> f.horizontalAccuracyM }) },
         )
         row(
@@ -101,8 +107,9 @@ internal object Providers {
 
         println()
         if (streams.size >= 2) {
-            val a = doppler(streams[0].second)
-            val b = doppler(streams[1].second)
+            // The primary figure, so the comparison is the one the pipeline would make.
+            val a = chord(streams[0].second)
+            val b = chord(streams[1].second)
             if (a > 0) {
                 println(
                     "  %s measures %.0f %% of what %s does.".format(
@@ -116,12 +123,22 @@ internal object Providers {
             )
         }
         println()
+        println(
+            "  * medians are over usable fixes only. `tdb inspect` medians every fix " +
+                "in the log,",
+        )
+        println(
+            "    so its h-acc reads higher on a session with rejected fixes. Same " +
+                "data, two populations.",
+        )
+        println()
         return 0
     }
 
     private fun label(provider: FixProvider) = when (provider) {
-        FixProvider.GNSS -> "GPS_PROVIDER"
+        FixProvider.GNSS -> "gps/LocReq"
         FixProvider.FUSED -> "FUSED_PROVIDER"
+        FixProvider.GNSS_LEGACY_REQUEST -> "gps/legacy"
         FixProvider.UNKNOWN -> "unknown"
     }
 
@@ -141,13 +158,22 @@ internal object Providers {
     private fun doppler(session: Session): Double {
         val f = session.usableFixes
         return (0 until (f.size - 1).coerceAtLeast(0))
-            .sumOf { PathLength.between(f[it], f[it + 1]) }
+            .sumOf { PathLength.dopplerBetween(f[it], f[it + 1]) }
     }
 
+    /**
+     * The pipeline's own figure, through the same code every other stage uses.
+     *
+     * Not an inline chord sum any more. It was one until 2026-11-06, when the chord
+     * became the primary distance and [PathLength.between] started returning it — at
+     * which point a local reimplementation here would have been a second definition of
+     * the headline number, differing from the pipeline's by the standstill gate alone
+     * and saying nothing about why.
+     */
     private fun chord(session: Session): Double {
         val f = session.usableFixes
         return (0 until (f.size - 1).coerceAtLeast(0))
-            .sumOf { (f[it + 1].enu - f[it].enu).horizontalNorm }
+            .sumOf { PathLength.between(f[it], f[it + 1]) }
     }
 
     private fun median(values: List<Double>): String {

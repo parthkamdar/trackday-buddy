@@ -58,9 +58,22 @@ class RealProfileManifestTest {
         // so that nobody reading the fix mistakes it for a large overrun: the writer's
         // limit sat one byte above a real manifest, and the only variable-length thing
         // in it was free text a rider types on the day.
+        //
+        // The number was 8191 — one byte under the old 8 KiB writer cap — until log v4
+        // added the two navigation-message fields to GnssCapability and to the manifest
+        // itself. The margin is a fact about 2026-10-29 and cannot be re-measured now
+        // that the shape has changed, so what is pinned is the shape's size today and
+        // the statement that it is still within a few hundred bytes of the cap that
+        // killed that session. The cap itself is gone: the writer grows on demand and
+        // the only limit is LogFormat.MAX_FRAME_BYTES.
         val short = manifest(mountNote = "breast pocket, left").toJson()
             .toByteArray(Charsets.UTF_8).size
-        assertEquals(8191, short, "the margin was one byte")
+        assertEquals(8363, short, "the manifest size today")
+        assertTrue(
+            short > 8 * 1024 - 512,
+            "a real manifest still sits around the 8 KiB that the old writer cap " +
+                "sat one byte above; it was 8191 bytes on 2026-10-29",
+        )
     }
 
     @Test
