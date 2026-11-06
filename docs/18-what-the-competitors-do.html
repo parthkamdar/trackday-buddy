@@ -15,7 +15,10 @@
 <a href="racechrono-how-it-works/index.html">RaceChrono 10.2.4</a> and
 <a href="trackaddict-how-it-works/index.html">TrackAddict 4.8.2</a>. This page is what
 they mean for our engineering plan — what to borrow, where we are already ahead, and
-what nobody has built so we will have to. It changes three things we believed.</p>
+what nobody has built so we will have to. It changes three things we believed. Then
+<a href="#8-what-the-follow-ups-answered">§8</a>, written the same day after both teardowns
+answered six follow-up questions, overturned two of this page's own conclusions.
+<strong>§8.4 is the current order; §5 is what we thought before the answers came back.</strong></p>
 
 <div class="status-card">
 <p><strong>Read the two teardowns for evidence; read this for consequences.</strong>
@@ -195,22 +198,30 @@ stand on its own engineering merits, against cheaper candidates that now sit ahe
 
 <h2 id="5-what-this-does-to-the-roadmap">5. What this does to the roadmap</h2>
 
+<div class="status-card">
+<p><strong>Superseded on 2026-11-06, hours later, by <a href="#84-the-revised-order">§8.4</a>
+— do not take the order below as current.</strong> It is kept rather than rewritten because
+two of its calls were wrong, and which ones is the useful part: it put chord-summed distance
+first, and it left the radius gate as a trial inside a fallback item. Each row says below what
+became of it.</p>
+</div>
+
 <table>
 <tr><th>Item</th><th>Was</th><th>Now</th></tr>
 <tr>
   <td><strong>B0</strong> — ride a known distance, compare providers</td>
   <td>"Which provider did RaceChrono use?"</td>
-  <td>Still worth riding, but reframed. RaceChrono uses neither the fused provider nor raw measurements, so B0 cannot reveal its trick. It now answers a question about <em>our own</em> stack: what each provider delivers on this phone over a known distance.</td>
+  <td>Still worth riding, but reframed. RaceChrono uses neither the fused provider nor raw measurements, so B0 cannot reveal its trick. It now answers a question about <em>our own</em> stack: what each provider delivers on this phone over a known distance. <strong>Revised — <a href="#84-the-revised-order">§8.4</a> folds the separate "fix rate" row below into this one</strong>, because fix rate is the question the ride has to answer.</td>
 </tr>
 <tr>
   <td><strong>Chord-summed distance</strong></td>
   <td>did not exist</td>
-  <td><strong>New, and it should go first.</strong> Measured, cheap, 12–14 % on two of three sessions.</td>
+  <td><strong>New.</strong> <strong>Revised — see <a href="#8-what-the-follow-ups-answered">§8.4</a>:</strong> no longer first, and a partial fix rather than the fix. Measured, cheap, 12–14 % on two of three sessions.</td>
 </tr>
 <tr>
   <td><strong>Fix rate and fix loss</strong></td>
   <td>did not exist as an item</td>
-  <td><strong>New.</strong> Our measured rates at Aruani were 0.97, 0.87 and 0.76 Hz — <em>below</em> 1 Hz, so fixes are being lost or rejected. Two differences from RaceChrono are worth checking: it uses the legacy <code>requestLocationUpdates(provider, 0, 0, listener)</code> where we use the API 31 <code>LocationRequest.Builder(100 ms)</code>; and we pass a direct executor, so our listener runs on the calling thread rather than on the capture worker as the pre-31 path did.</td>
+  <td><strong>New, and now first (<a href="#8-what-the-follow-ups-answered">§8.4</a>).</strong> Our measured rates at Aruani were 0.97, 0.87 and 0.76 Hz — <em>below</em> 1 Hz, so fixes are being lost or rejected. Two differences from RaceChrono are worth checking: it uses the legacy <code>requestLocationUpdates(provider, 0, 0, listener)</code> where we use the API 31 <code>LocationRequest.Builder(100 ms)</code>; and we pass a direct executor, so our listener runs on the calling thread rather than on the capture worker as the pre-31 path did.</td>
 </tr>
 <tr>
   <td><strong>B1</strong> — TDCP velocity</td>
@@ -220,7 +231,9 @@ stand on its own engineering merits, against cheaper candidates that now sit ahe
 <tr>
   <td><strong>B3</strong> — noise-aware gate, and a point-radius gate trial</td>
   <td>fallback</td>
-  <td>Moves up relative to B1. Cheap, and F2 says the gate is where the laps are being lost.</td>
+  <td>Said here only to move up relative to B1. <strong>Revised — it is now first</strong>, and
+  the trial buried in it is the headline borrow of the whole page: see
+  <a href="#82-a-gate-is-a-circle">§8.2</a> and <a href="#84-the-revised-order">§8.4</a>.</td>
 </tr>
 <tr>
   <td><strong>Trap width doubt</strong> (17, open question)</td>
@@ -232,7 +245,7 @@ stand on its own engineering merits, against cheaper candidates that now sit ahe
 <h2 id="6-what-we-asked-the-teardowns-to-go-back-for">6. What we asked the teardowns to go back for</h2>
 
 <p>Sent 2026-11-06. Answers will be added to the teardown pages by the sessions that hold
-the binaries, not here.</p>
+the binaries, not here. <strong>All six were answered on 2026-11-06</strong> — see <a href="#8-what-the-follow-ups-answered">§8</a>.</p>
 
 <ol>
 <li><strong>RaceChrono: how is the distance channel actually computed?</strong> Specifically
@@ -264,6 +277,178 @@ teardown found this by decoding the sample sessions. Our own
 start/finish decodes to 12.8773875°N, 77.743318°E.</li>
 </ul>
 
+<h2 id="8-what-the-follow-ups-answered">8. What the follow-ups answered, and what it changes</h2>
+
+<p><strong>Added 2026-11-06, hours after the rest of this page.</strong> All six questions
+in <a href="#6-what-we-asked-the-teardowns-to-go-back-for">§6</a> came back the same day.
+The evidence is in the teardowns —
+<a href="racechrono-how-it-works/index.html#follow-up">RaceChrono §17</a> and
+<a href="trackaddict-how-it-works/index.html#crossing">TrackAddict §10a</a>, each with its
+own tags for what was read, computed and inferred. This section is only what they change
+here, and they change both of the conclusions this page opened with.</p>
+
+<h3 id="81-the-distance-gap-is-not-a-formula-problem">8.1 Our distance gap is not a formula problem. It is a fix-stream problem.</h3>
+
+<p><a href="#12-distance-is-summed-from-positions-not-integrated-from-speed">§1.2</a> got the
+mechanism right and the consequence wrong. RaceChrono's distance channel is defined in Java,
+not hidden in the engine: <code>sum(positionDistance(latitude, longitude))</code>, a running
+sum of the spherical chord between consecutive <em>recorded</em> fixes at
+R&nbsp;=&nbsp;6,371,000&nbsp;m. The teardown checked that against both shipped example
+sessions step by step — 8,303 and 2,385 steps — and matched the app's own odometer to a
+median per-step difference of 0.000&nbsp;m. There is <strong>no interpolation, no fixed-rate
+resampling, no dead-band and no gap rule</strong>: one example contains a 1,169.9&nbsp;s hole
+between two fixes and the odometer simply adds that step's 21.1&nbsp;m chord.</p>
+
+<p>Then the decisive number. The teardown applied that same formula to RaceChrono's own data
+while keeping every <em>n</em>th fix:</p>
+
+<table>
+<tr><th>Fixes kept</th><th>Example 1 (5&nbsp;Hz source)</th><th>Example 2 (10&nbsp;Hz source)</th></tr>
+<tr><td>every 5th</td><td>99.5&nbsp;% (at 1&nbsp;Hz)</td><td>99.7&nbsp;% (at 2&nbsp;Hz)</td></tr>
+<tr><td>every 10th</td><td>98.6&nbsp;% (at 0.5&nbsp;Hz)</td><td>99.4&nbsp;% (at 1&nbsp;Hz)</td></tr>
+</table>
+
+<p>Decimating a clean log to 1&nbsp;Hz costs <strong>under 1&nbsp;%</strong>. So chord-summing
+at a low fix rate is not a mechanism that can lose 30–40&nbsp;%. Our own chord-versus-Doppler
+measurement in §1.2 stands — 12–14&nbsp;% better on two of three Aruani sessions — but it is
+now clearly a <em>partial</em> fix, and the remainder cannot be recovered by a better formula.
+It has to come from the fix stream itself: how many fixes there are, where they are, and what
+span of time they cover. Our measured Aruani rates were <strong>0.97, 0.87 and 0.76&nbsp;Hz</strong>.</p>
+
+<div class="status-card">
+<p><strong>The caveat the teardown insisted on, and it matters.</strong> Both
+example sessions are cars on large circuits — the first lap is about 3&nbsp;km — logged by
+clean external receivers. Nothing in them speaks to an 800&nbsp;m kart circuit with tight
+corners, and nobody has a RaceChrono log from one. A chord across a tight corner at
+1&nbsp;Hz could well cost far more than 1&nbsp;% at Aruani. What is established is that the
+loss is not inherent to the <em>method</em>; what is not established is its size on our
+track.</p>
+</div>
+
+<h3 id="82-a-gate-is-a-circle">8.2 TrackAddict's gate is a circle, not a line — the largest borrow on this page</h3>
+
+<p>This was question 4, asked because at 1&nbsp;Hz a radius test and a segment test differ
+enormously. The answer is unambiguous, and it is the most useful thing either teardown
+produced.</p>
+
+<table>
+<tr><th>What TrackAddict does</th><th>What we do</th></tr>
+<tr>
+  <td>A <strong>per-fix radius test</strong>. The flat-plane distance from the fix to the gate point must be within the gate's tolerance, which is a radius in metres from a three-level code: <strong>20, 35 or 50&nbsp;m, with 35 the default</strong> and the commonest in its 1,270-track table (786 of them, 61.9&nbsp;%). The teardown <strong>found no segment-against-line intersection</strong> — absence of evidence from a disassembly, not proof there is none, though it read the whole gate test.</td>
+  <td>A line crossing. Zero depth along the track, so it needs two fixes straddling the line.</td>
+</tr>
+<tr>
+  <td>The crossing <em>time</em> is extrapolated, not quantised to a fix: it computes <em>a</em>, the distance from the fix to the gate point along the fix's own bearing, and <strong>dt&nbsp;=&nbsp;a&nbsp;÷&nbsp;speed</strong>, accepting it only within <strong>±2&nbsp;s</strong>. The time stored is fix time + dt.</td>
+  <td>Interpolated between the two straddling fixes.</td>
+</tr>
+<tr>
+  <td><strong>One fix inside the circle plus any later fix is enough</strong> to log a pass. A fix inside with the gate already behind commits at once; a fix inside with the gate still ahead arms it, and the next fix past it or outside the circle commits.</td>
+  <td>Two fixes, on opposite sides.</td>
+</tr>
+<tr>
+  <td>A 30.0° heading tolerance against the gate's stored bearing — the four setters all pass that value, though <em>that the field is a heading tolerance is the teardown's inference</em>. If the gate has no bearing, the first fix inside it above 20&nbsp;mph (8.9408&nbsp;m/s) latches its own, and later fixes must be within 45°.</td>
+  <td>Bearing stored on the start/finish; 271° at Aruani.</td>
+</tr>
+<tr>
+  <td>A flat <strong>5&nbsp;s</strong> minimum since the last lap start, plus 5&nbsp;s since session start and a 2.2352&nbsp;m/s (5&nbsp;mph) speed floor.</td>
+  <td>Derived from the track: half the centreline length, 404&nbsp;m at Aruani (<a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>).</td>
+</tr>
+</table>
+
+<p><strong>Why this bears on F2.</strong> Aruani's fastest lap was 0:59.83 over a
+<strong>809&nbsp;m</strong> centreline (<code>tracks/aruani-grid.tdbtrack</code>, whose last
+<code>sM</code> is 809.46&nbsp;m — the same number ADR 0015 halves to get its 404&nbsp;m
+floor), so about 49&nbsp;km/h average — 13.5&nbsp;m/s. At our measured 0.85&nbsp;Hz that
+puts consecutive fixes roughly <strong>16&nbsp;m apart</strong>. A 35&nbsp;m radius is a zone
+<strong>70&nbsp;m deep along the track</strong>, which holds about four fixes; our line has no
+depth at all and must catch two fixes on opposite sides of it. That is a plausible mechanism
+for
+<a href="17-first-trackday-rca.html">17&nbsp;§F2</a> — 5, 7 and 3 candidate crossings across
+28 ridden laps — and it costs nothing to try, because the geometry is already in
+<code>TrackFrame</code>. <em>(The 16&nbsp;m and the four fixes are arithmetic from two
+measured numbers and one assumption, that the average lap speed is representative near the
+line. It is not measured at the line.)</em></p>
+
+<p>Two details worth taking with it: the crossing-time extrapolation makes a single fix
+useful rather than merely suggestive, and it needs only speed and bearing, which the fix
+already carries. And the <strong>tolerance is stored per gate, not derived</strong> — which
+is their weakness and our strength. We should keep deriving ours from the track; what we
+borrow is the <em>shape</em> of the test, not the number.</p>
+
+<p><strong>Its built-in Indian circuits</strong> (question 5) answer the width doubt a second
+way: Kari Motor Speedway is code 1 → <strong>35&nbsp;m radius</strong>, Buddh is code 3 →
+<strong>50&nbsp;m</strong>, Irungattukottai 35&nbsp;m. None of the three has sector gates
+defined. Read as diameters those are 70 and 100&nbsp;m, so our 42&nbsp;m line is, again, the
+conservative end of normal practice. <strong>One caution on the third:</strong> Irungattukottai
+is the locality MMRT sits in and the entry is <em>not</em> labelled MMRT, so it is not
+established that it is the same start/finish — which matters, because MMRT is on our own
+circuit list.</p>
+
+<h3 id="83-the-other-four-answers">8.3 The other four answers</h3>
+
+<table>
+<tr><th>Question</th><th>Answer</th><th>What it changes</th></tr>
+<tr>
+  <td>2. Does RaceChrono reject or weight a fix on accuracy?</td>
+  <td><strong>No.</strong> Its phone-GPS callback was read in full. Every callback becomes a record. The only tests are a latitude/longitude range check, a stopped flag and an NMEA-mode flag. <code>getAccuracy()</code> is stored as a channel and displayed; no formula and no code path compares it with a number. If speed is missing it is stored as 0.</td>
+  <td>Removes a candidate. It is not keeping fixes we throw away on quality — it has no quality gate to keep them with. It also cannot explain a sub-1&nbsp;Hz rate: it asks for 0&nbsp;ms and 0&nbsp;m and takes whatever arrives.</td>
+</tr>
+<tr>
+  <td>3. RaceChrono's "too short" lap threshold</td>
+  <td><strong>Not settled, and recorded as not settled.</strong> All 2,435 lines of the lap builder hold exactly one floating-point constant, −100.0, used as <code>d0&nbsp;&gt;&nbsp;X&nbsp;−&nbsp;100.0</code> at 42 sites. Neither operand could be typed, so the unit and the referent are unknown. What <em>is</em> established: within that function the margin is an absolute additive constant, not a fraction of anything.</td>
+  <td>Nothing. No competitor evidence for or against <a href="decisions/0015-the-lap-debounce-comes-from-the-track.html">ADR 0015</a>, which stands on its own reasoning. Worth noting as the model answer to a question that could not be read: the session declined to guess a unit rather than produce a number.</td>
+</tr>
+<tr>
+  <td>4. Does the legacy location call behave differently from ours?</td>
+  <td><strong>The APK cannot say.</strong> RaceChrono never references <code>LocationRequest</code> anywhere in its DEX, on any Android version it supports (API 28+). It uses the four-argument legacy call at all three sites. Whether the framework treats that differently from our <code>LocationRequest.Builder(100&nbsp;ms)</code> is a framework question, not an APK question.</td>
+  <td>Keeps the fix-rate item but moves it onto our own phone. This is now a question only B0 and a probe can answer.</td>
+</tr>
+<tr>
+  <td>6. TrackAddict's distance</td>
+  <td><strong>A 3D chord sum</strong>, WGS84 metres-per-degree at the mean latitude of each pair, with the altitude difference added in quadrature — <em>but only when one of the two fixes is at or above 1.0&nbsp;m/s</em>. Standing still adds nothing. Not integrated from speed, not read from OBD.</td>
+  <td>Confirms chord-summing as the industry method: both products do it, neither integrates speed. Adds one small borrow — the speed gate. RaceChrono has none, and its own example shows the steps where both speeds were under 0.5&nbsp;m/s contributing 52&nbsp;m, 0.18&nbsp;% of the total. Note the altitude term is a <em>cost</em>, not a benefit: GPS altitude noise can only add distance.</td>
+</tr>
+</table>
+
+<h3 id="84-the-revised-order">8.4 The revised order</h3>
+
+<p>This supersedes the table in <a href="#5-what-this-does-to-the-roadmap">§5</a>, which was
+written before the answers arrived. These are the refs the
+<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">board</a> and
+<a href="STATUS.html#next">STATUS</a> use, so the three places agree.</p>
+
+<ol>
+<li><strong>B3 — a radius gate with an extrapolated crossing time. Now first.</strong> The
+largest single borrow available, aimed squarely at F2, and the geometry is already in
+<code>TrackFrame</code>. Keep deriving the radius from the track; borrow the <em>shape</em> of
+the test, not the number. This is the same B3 as before — "a noise-aware gate" — now with a
+shape, so it keeps B3's other requirement: <strong>a gate that is missed must be missed
+loudly</strong>, reported rather than silently absorbed.</li>
+<li><strong>B0 — ride it, for the fix rate.</strong> Promoted above chord distance, and this
+is where the old separate "fix rate" item goes. §8.1 moves the distance gap onto the fix
+stream, and 0.76&nbsp;Hz on a phone asked for 10&nbsp;Hz is the clearest unexplained number we
+hold.</li>
+<li><strong>B4 — chord-summed distance, with a standstill speed gate. New.</strong> Still
+worth doing, no longer first: a measured 12–14&nbsp;% on two of three sessions, and now known
+to be a partial fix rather than the fix.</li>
+<li><strong>B2 — lap detection from path shape.</strong> Unchanged by the answers, and still
+the principled fix for the lap counts, but B3 is far cheaper and aimed at the same failure, so
+B3 goes first.</li>
+<li><strong>B1 — TDCP velocity. Stays demoted.</strong> Nothing in the answers revives the
+hypothesis that justified it, and §8.1 points the distance problem elsewhere.</li>
+</ol>
+
+<h3 id="85-one-difference-we-should-keep">8.5 One difference we should keep</h3>
+
+<p>RaceChrono stamps a phone fix with <code>Location.getTime()</code> plus a per-device
+offset, and ties it to <code>System.nanoTime()</code> through a running mean over at most 200
+fixes. It never reads <code>getElapsedRealtimeNanos</code>. Our convention is that
+<code>SystemClock.elapsedRealtimeNanos()</code> is the only clock, and that is the better
+choice for a phone in a pocket for a day: it is monotonic across sleep, where
+<code>nanoTime</code> is not guaranteed to be and GPS time can step. This is a difference to
+keep deliberately, not a divergence to correct. It is also worth recording that TrackAddict
+is <em>worse</em> than both of us here — it stamps a fix when its callback runs and never
+reads <code>getTime()</code> at all.</p>
 </main>
 </body>
 </html>
