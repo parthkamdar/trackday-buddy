@@ -97,11 +97,33 @@ speedAccuracyMps = if (location.hasSpeedAccuracy()) … else -1f,   // guarded</
 <p><strong>This is the finding that matters most after F1</strong>, because unlike lap timing it cannot be fixed by a better algorithm over the same input.</p>
 <h2 id="3-what-is-not-the-cause">3. What is <strong>not</strong> the cause</h2>
 <p>Ruled out with evidence, so the fix does not chase them.</p>
-<p><strong>Not our location request.</strong> Over the 121 s that RaceChrono's export and our log share, the median difference between the two apps' positions is <strong>2.5 / 4.1 / 8.2 m</strong>, and their reported accuracies agree. Both apps saw the same receiver behaving the same way. (RaceChrono's export is only the first 121 s of each session — see §5 — so this comparison covers the paddock, not the riding.)</p>
+<div class="status-card">
+<p><strong>Withdrawn 2026-11-06. "Not our location request" was ruled out on a false
+premise, and it is a live candidate again.</strong></p>
+<p>This section used to rule out our <code>LocationRequest</code>, on the grounds that over the
+121&nbsp;s the two logs overlap the apps' reported positions differ by a median of
+<strong>2.5&nbsp;/&nbsp;4.1&nbsp;/&nbsp;8.2&nbsp;m</strong>, so both must have been reading one
+receiver. <strong>They were not on one phone.</strong> At Aruani on 2026-11-01 RaceChrono was
+running on Parth's <strong>Pixel</strong> and our app on the <strong>Note&nbsp;10</strong> —
+his own account, given on 2026-11-06 in answer to a direct question. Two phones, two receivers,
+two antennas, two chipsets. <strong>The elimination therefore has no basis and comes off this
+list.</strong> It is also the cheapest remaining candidate to test, which is the one consolation.</p>
+<p><strong>The measurement could not have supported the conclusion even on one phone</strong>,
+and that is the reasoning error rather than the data error. Two receivers sitting in the same
+pocket in the paddock would also agree to within a few metres, so a few metres of agreement
+never discriminated between "one receiver" and "two receivers". It is worse than that: the
+export is <strong>20&nbsp;Hz linearly interpolated from a 1&nbsp;Hz source</strong>, so the
+comparison was our 1&nbsp;Hz stream against a resampled one
+(<a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16,
+"The RaceChrono exports are interpolated"</a>). The window covers the paddock, not the riding.</p>
+<p><strong>What survives untouched:</strong> F8 and §4. The odometer was on the same bike as
+the Note&nbsp;10, and the lap-count argument below — thirteen timed laps of an 812&nbsp;m
+circuit against our 7.64&nbsp;km — needs no second phone at all.</p>
+</div>
 <p><strong>Not the quality filter.</strong> Distance computed over <em>all raw fixes</em> and over <em>usable fixes only</em> differs by less than 1 % (6.541 vs 6.600 km in S1). Rejecting bad fixes costs nothing in distance.</p>
 <p><strong>The Doppler <em>method</em> is sound where the fix is sound.</strong> On the ride to the circuit, Doppler integration and chord-summing agree to <strong>3 %</strong> over 22 km (22.19 vs 22.86 km), at 1.36 × the straight-line distance — a normal road circuity. The arithmetic is not the problem.</p>
 <blockquote>
-<p><strong>Correction, 2026-11-02.</strong> An earlier version of this section also claimed "not speed attenuation under poor signal", on the grounds that mean speed was flat across accuracy bands. <strong>That test was wrong and the claim was wrong.</strong> It conditioned on fixes already moving faster than 3 m/s, which is precisely the set that excludes a collapsed speed estimate. Redone over all fixes, §4 shows the speed channel loses about 40 % while riding. The fix request, the quality filter and the dropouts above remain ruled out.</p>
+<p><strong>Correction, 2026-11-02.</strong> An earlier version of this section also claimed "not speed attenuation under poor signal", on the grounds that mean speed was flat across accuracy bands. <strong>That test was wrong and the claim was wrong.</strong> It conditioned on fixes already moving faster than 3 m/s, which is precisely the set that excludes a collapsed speed estimate. Redone over all fixes, §4 shows the speed channel loses about 40 % while riding. The quality filter and the dropouts remain ruled out. <strong>The fix request no longer is</strong> — see the card above.</p>
 </blockquote>
 <hr>
 <h2 id="4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">4. The distance shortfall: resolved — <strong>we are wrong, not the odometer</strong></h2>
@@ -154,7 +176,11 @@ not change §4's conclusion; it means the shortfall is not an artefact of one fo
 <p><strong>Both come from the same place.</strong> Position and Doppler velocity are two outputs of one degraded solution computed from 8 satellites. When the solution collapses, the engine smooths — and a smoothed path is a <em>shorter</em> path, with corners cut and speed sagging.</p>
 <p>Dropouts are <strong>not</strong> the mechanism: across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges. The trapezoid integrates across a gap correctly. The loss is spread through the riding, not concentrated at the holes.</p>
 <h3 id="the-one-thing-still-unexplained">The one thing still unexplained</h3>
-<p><strong>How RaceChrono got it right on the same phone at the same moment.</strong> It read the same receiver — over the window its export covers, the two apps' positions differ by a median of 2.5–8.2 m — and yet its session distances match a mechanical odometer to 1–4 %.</p>
+<p><strong>How RaceChrono got it right, on a different phone, at the same moment.</strong> Its
+session distances match a mechanical odometer to 1–4&nbsp;% while ours are 30–40&nbsp;%
+short. <em>[Corrected 2026-11-06. This paragraph used to say "on the same phone", and cited the
+2.5–8.2&nbsp;m position agreement as proof of a shared receiver. RaceChrono was on Parth's
+Pixel; the agreement proves nothing and is withdrawn — §3.]</em></p>
 <p>Three candidates, none tested:</p>
 <table>
 <thead>
@@ -189,9 +215,16 @@ so it cannot be <em>its</em> trick. It remains our own best lever, for the reaso
 recorded fixes — that is settled, decoded from its own engine and checked against its odometer
 to a median 0.000 m per step. Summing chords between <em>our</em> recorded fixes on the same
 sessions gives 7.439&nbsp;/&nbsp;8.702&nbsp;/&nbsp;6.675&nbsp;km, against its
-9.222&nbsp;/&nbsp;12.444&nbsp;/&nbsp;10.714. Same receiver, same formula, 19–38 % apart.
+9.222&nbsp;/&nbsp;12.444&nbsp;/&nbsp;10.714. Same formula, 19–38 % apart.
 <strong>So the difference is in the fixes themselves, not in what either app does with
 them</strong> — how many there are, where they are, and what span they cover.</p>
+<p><strong>What the two-phone correction changes here — 2026-11-06.</strong> This paragraph
+first read "same receiver, same formula". It was not the same receiver. The conclusion stands,
+because it never depended on the receiver being shared: two sets of fixes and one formula give
+answers 19–38&nbsp;% apart, so the fixes differ. What changes is the <em>list of things that
+could make them differ</em>. It was "one receiver, so it is the request or the processing". It is
+now <strong>the phone, the request, or both</strong> — and that is a wider list, not a
+narrower one.</p>
 <p><strong>What the same ride did not answer, and must stay open: why a receiver seeing 45
 satellites uses 10.</strong> On the road the median satellites used was 23&nbsp;/&nbsp;27&nbsp;/&nbsp;25
 and the fix rate 1.00&nbsp;/&nbsp;0.99&nbsp;/&nbsp;0.96&nbsp;Hz, against 16&nbsp;/&nbsp;10&nbsp;/&nbsp;10
@@ -202,7 +235,21 @@ collapse itself is still unexplained.</strong></p>
 </div>
 <h2 id="5-the-reference-data-and-what-it-took-to-get-it">5. The reference data, and what it took to get it</h2>
 <p>RaceChrono's three <strong>CSV exports</strong> each stop at <strong>elapsed_time 121.0 s</strong> — 2420 rows, all of them before or at the very start of riding. They are not a lap-time reference and not a distance reference.</p>
-<p>They were still worth having, for the one thing they prove: over the window they cover, the two apps' reported positions differ by a median of 2.5 / 4.1 / 8.2 m. Both were reading the same receiver, so our fix request is not the difference between us.</p>
+<blockquote>
+<p><strong>Why 121 seconds — answered 2026-11-06.</strong> All three files hold
+<strong>exactly 2420 rows</strong> and stop at 120.95&nbsp;s. The limit is on <em>rows</em>, and
+the rows are <strong>20&nbsp;Hz</strong>: the file is linearly interpolated from a 1&nbsp;Hz
+source, so 2420 rows buy 121 seconds instead of 40 minutes.
+<a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>
+has the evidence. Why the export stopped at 2420 rows is not established — but an export set
+to 1&nbsp;Hz would have covered the whole session in the same budget, which is what C3 must ask
+for.</p>
+<p><strong>And the one thing they were said to prove, they do not.</strong> The
+2.5&nbsp;/&nbsp;4.1&nbsp;/&nbsp;8.2&nbsp;m position agreement was read as "both apps on one
+receiver, so our fix request is not the difference". RaceChrono was on a different phone, and a
+few metres of agreement between two receivers standing in a paddock is what you would expect
+either way. Withdrawn — §3.</p>
+</blockquote>
 <p><strong>The lap tables are in the RaceChrono app, not in the export</strong>, and they are what resolved §4: lap count, lap times, per-lap distance and session distance for all three sessions. Screenshots on 2026-11-02.</p>
 <p><strong>For the next trackday the CSV export must cover the whole session</strong>, or the comparison gate in <a href="11-engineering.html">11 §5</a> still has nothing to run against — and nothing can be wired into CI from a screenshot.</p>
 <h2 id="6-evidence">6. Evidence</h2>
@@ -229,14 +276,14 @@ collapse itself is still unexplained.</strong></p>
 </table>
 <h3 id="group-b--get-a-usable-velocity-at-all">Group B — get a usable velocity at all</h3>
 <p>Reordered on 2026-11-02, once §4 showed the speed channel is 40 % low while riding. Lap timing is downstream of this: an algorithm cannot recover distance the input never contained.</p>
-<p><strong>B0 comes first because it is cheap and it might be a one-line fix.</strong> RaceChrono, on the same phone at the same moment, measured the distance correctly. Until we know how, we may be building a Kalman filter to solve a problem that a different <code>LocationRequest</code> solves for free.</p>
+<p><strong>B0 comes first because it is cheap and it might be a one-line fix.</strong> RaceChrono, <em>on a different phone</em> at the same moment, measured the distance correctly. <em>[Two corrections, 2026-11-06: "same phone" was wrong (§3), and B0 has since been ridden — the live order is <a href="18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a>.]</em> Until we know how, we may be building a Kalman filter to solve a problem that a different <code>LocationRequest</code> solves for free.</p>
 <table>
 <thead>
 <tr><th>#</th><th>Change</th><th>Why it is the answer</th></tr>
 </thead>
 <tbody>
 <tr><td><strong>B0</strong></td><td><strong>Log <code>GPS_PROVIDER</code> and the fused provider side by side for one ride</strong>, plus a run at 5–10 Hz, and compare distance against a known route. One hour, no trackday.</td><td>§4 names three candidates for how RaceChrono succeeded and this test separates them</td></tr>
-<tr><td>B1</td><td><strong>Phase 2 — TDCP velocity.</strong> Carrier phase is present and valid in all three sessions, and <code>tdb inspect</code> reports the receiver <strong>tracking 43 satellites per epoch while using 8 in its fix</strong>. Computing velocity ourselves from the raw measurements bypasses the chipset's collapsed solution entirely. This is no longer a phase in a list; it is the critical path.</td><td>the signal is in the log, the chipset is throwing it away</td></tr>
+<tr><td>B1</td><td><strong>Phase 2 — TDCP velocity.</strong> Carrier phase is present and valid in all three sessions, and the raw stream held <strong>39–43 measurements per epoch, at a clean 1&nbsp;Hz with no gaps, while the position engine delivered 0.97&nbsp;/&nbsp;0.87&nbsp;/&nbsp;0.76&nbsp;Hz from a median of 16&nbsp;/&nbsp;10&nbsp;/&nbsp;10 satellites</strong>. Computing velocity ourselves from the raw measurements bypasses the chipset's collapsed solution entirely. <em>[Numbers corrected 2026-11-06: this row said "43 satellites per epoch while using 8". 43 is the measurement count per epoch, and a dual-frequency measurement is per satellite <em>per band</em>, so it is not a satellite count; up to 45 satellites were visible and the median used was 16&nbsp;/&nbsp;10&nbsp;/&nbsp;10. The gap is real and larger than "8", but it is not what the row said.]</em> This is no longer a phase in a list; it is the critical path. <em>[Demoted on 2026-11-06 by <a href="18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a>; the demotion's own rationale is now weakened — see there.]</em></td><td>the signal is in the log, the chipset is throwing it away</td></tr>
 <tr><td>B2</td><td><strong>Lap detection from path shape, not from an absolute gate.</strong> With a good relative path from B1, find the lap period by correlating the path against itself and cut laps at the best-matching point. A circuit is the only closed curve the rider repeats; that is a signal that survives a 24 m absolute offset, because the offset is common to both passes.</td><td>removes the dependence on knowing <em>where</em> you are</td></tr>
 <tr><td>B3</td><td><strong>A noise-aware gate, as the fallback.</strong> Widen the crossing test by the receiver's own reported accuracy and require the direction of travel to agree, so a gate is missed loudly rather than silently.</td><td>honest degradation</td></tr>
 <tr><td>B4</td><td><strong>Replay harness for all three sessions as committed fixtures.</strong> Every change above gets judged against real Aruani data instead of synthetic laps that never surprise anyone.</td><td>the sessions are the first real fixtures this project has</td></tr>

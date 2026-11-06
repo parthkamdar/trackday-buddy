@@ -16,7 +16,22 @@
 <li><strong>Answers:</strong> <a href="../17-first-trackday-rca.html">17 §4</a>, the open question</li>
 </ul>
 <h2 id="context">Context</h2>
-<p>At Aruani on 2026-11-01 our distance under-read by 30–40 %. RaceChrono, <strong>on the same phone at the same moment</strong>, agreed with the bike's odometer to within 4 %. Over the window where both logs overlap, the two apps' reported positions differ by a median of 2.5–8.2 m, so they were reading the same receiver and neither was doing anything exotic to the fixes it got.</p>
+<p>At Aruani on 2026-11-01 our distance under-read by 30–40 %. RaceChrono, at the same moment,
+agreed with the bike's odometer to within 4 %. Over the window where both logs overlap, the two
+apps' reported positions differ by a median of 2.5–8.2 m, which was read at the time as proof
+that they were reading one receiver.</p>
+<blockquote>
+<p><strong>This Context was wrong on a fact, corrected 2026-11-06.</strong> RaceChrono was
+running on Parth's <strong>Pixel</strong>, not on the Note&nbsp;10 — his own account, given that
+day. The two apps were on <strong>two phones</strong>, so the 2.5–8.2 m agreement is not
+evidence of a shared receiver and the sentence "neither was doing anything exotic to the fixes
+it got" has been removed; see
+<a href="../16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>
+and <a href="../17-first-trackday-rca.html#3-what-is-not-the-cause">17 §3</a>, which reopens our
+own <code>LocationRequest</code> as a candidate. <strong>The decision this ADR took is
+unaffected</strong> — logging both providers was worth doing on its own terms, it was done, and
+the answer it produced below stands on a road ride with both streams on one phone.</p>
+</blockquote>
 <p>We do not know how RaceChrono succeeded. Three candidates, none tested:</p>
 <ol>
 <li>it reads the <strong>fused provider</strong> — GNSS blended with the phone's inertial sensors — rather than raw <code>GPS_PROVIDER</code>;</li>

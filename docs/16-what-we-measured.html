@@ -250,8 +250,85 @@ sentence: the input is the problem.</p>
 <p>An earlier revision of this file claimed the opposite, from a test that conditioned on fixes already moving faster than 3 m/s. That excluded exactly the fixes where the estimate had collapsed. Corrected 2026-11-02.</p>
 </blockquote>
 <p><strong>Dropouts are not where the distance goes.</strong> Across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges.</p>
-<p><strong>The receiver tracks far more than it uses.</strong> 43 satellites per epoch carry valid carrier phase while the position solution uses 8 — which is the reason to expect TDCP to beat the chipset's own velocity.</p>
-<p><strong>Two apps on one phone see the same receiver.</strong> Over the 121 s that RaceChrono's export overlaps our log, the median difference between the two apps' reported positions is 2.5 / 4.1 / 8.2 m. <strong>How RaceChrono then produced a correct distance from it is unmeasured</strong> — three candidates in 17 §4, and an hour's riding separates them.</p>
+<p><strong>The receiver tracks far more than it uses, and the raw stream did not collapse
+when the position engine did.</strong> <em>[Restated with the right numbers, 2026-11-06. This
+line used to read "43 satellites per epoch carry valid carrier phase while the position solution
+uses 8". 43 is the count of raw <em>measurements</em> per epoch, and a dual-frequency measurement
+is one satellite on one band, so it is not a satellite count. The real contrast is larger and
+better evidenced.]</em> <code>tdb inspect</code> over the three Aruani fixtures:</p>
+<table>
+<thead>
+<tr><th></th><th>satellites visible</th><th>satellites <strong>used</strong>, median</th><th>median h-acc</th><th>position fixes</th><th>fix rate</th><th>raw measurement epochs</th><th>raw rate</th><th>measurements / epoch</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>up to 45</td><td><strong>16</strong></td><td>8 m</td><td>1012</td><td>0.97 Hz</td><td>1042 in 1040.8 s</td><td><strong>1.00 Hz, no gaps</strong></td><td>43.2</td></tr>
+<tr><td>S2</td><td>up to 45</td><td><strong>10</strong></td><td>24 m</td><td>930</td><td>0.87 Hz</td><td>1074 in 1072.7 s</td><td><strong>1.00 Hz, no gaps</strong></td><td>41.6</td></tr>
+<tr><td>S3</td><td>up to 43</td><td><strong>10</strong></td><td>24 m</td><td>706</td><td>0.76 Hz</td><td>929 in 927.5 s</td><td><strong>1.00 Hz, no gaps</strong></td><td>38.7</td></tr>
+</tbody>
+</table>
+<p>All three report carrier phase valid (ADR) and <code>READY — this session can support
+TDCP</code>. So in S3 the position engine returned 706 fixes while the raw stream handed us 929
+consecutive epochs of about 39 measurements each, with no gap at all. <strong>The vendor engine
+reported a solution from a median of 10 satellites while the log held roughly 40 measurements a
+second.</strong></p>
+<p>That is a measurement, and only a measurement. What to do about it is <strong>not</strong>
+settled by it: TDCP gives a velocity, not a position fix, it needs its own validation, and the
+same raw stream went missing for 74&nbsp;s of one road trip
+(<a href="#four-caveats-on-this-rides-data">below</a>). It is recorded here so the size of the
+discarded signal is on file, not as an argument for building B1 next.</p>
+<div class="status-card">
+<p><strong>Withdrawn 2026-11-06. There were two phones, not two apps on one phone.</strong></p>
+<p>This entry used to read "<em>Two apps on one phone see the same receiver</em>", citing a median
+position difference of <strong>2.5&nbsp;/&nbsp;4.1&nbsp;/&nbsp;8.2&nbsp;m</strong> over the
+121&nbsp;s the logs overlap. At Aruani on 2026-11-01 <strong>RaceChrono was running on Parth's
+Pixel and our app on the Note&nbsp;10</strong> — his own account, given on 2026-11-06 in answer
+to a direct question, and the only source for it; nothing in either file records the device on
+RaceChrono's side. Two phones means two receivers, two antennas and two chipsets.</p>
+<p><strong>It was the load-bearing fact under one elimination</strong>, which is now reopened:
+<a href="17-first-trackday-rca.html#3-what-is-not-the-cause">17 §3</a> ruled out our own
+<code>LocationRequest</code> <em>because</em> both apps supposedly read one receiver. That
+elimination is withdrawn and the fix request is a live candidate again.</p>
+<p><strong>What is unaffected.</strong> Every "same phone, same trouser pocket" statement about
+<em>our own</em> six sessions — three at Aruani, three on the road — is still true: all six are
+<code>samsung SM-N970F</code> in their manifests. Only the cross-app comparison is affected. And
+the distance shortfall itself does not rest on RaceChrono at all: the trip meter was on the same
+bike, and thirteen timed laps of an 812&nbsp;m circuit against our 7.64&nbsp;km needs no second
+phone.</p>
+</div>
+<h3 id="the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">The RaceChrono exports are interpolated, and the comparison they supported was not a test</h3>
+<p>Found 2026-11-06 by reading the three committed reference files
+(<code>tests/fixtures/reference/racechrono-aruani-*-20261101.csv</code>). <strong>They are
+20&nbsp;Hz, linearly interpolated from a 1&nbsp;Hz source.</strong> The evidence is in their own
+columns, and it is not subtle — consecutive rows at 0.05&nbsp;s spacing:</p>
+<table>
+<thead>
+<tr><th>column</th><th>consecutive values</th><th>what it means</th></tr>
+</thead>
+<tbody>
+<tr><td><code>satellites</code></td><td>38.2, 38.4, 38.6, 38.8, 39.0, 39.2</td><td><strong>fractional satellite counts</strong>, exactly +0.2 a row. 1797 of 2420 rows are non-integer.</td></tr>
+<tr><td><code>accuracy</code></td><td>12.39785, 12.0407, 11.68355, 11.3264</td><td>exactly −0.35715 a row — and the real channel is the coarse 2/4/6/8… ladder, not a continuum</td></tr>
+<tr><td><code>altitude</code></td><td>817.75, 817.5, 817.25, 817.0</td><td>exactly −0.25 a row</td></tr>
+<tr><td><code>latitude</code></td><td>+7e−7 a row for 19 rows, then a new constant slope</td><td>the knots are <strong>one second apart</strong>, which is the source rate</td></tr>
+<tr><td><code>device_update_rate</code></td><td><strong>1.0</strong> on the <code>100: gps</code> channels, <strong>20.0</strong> on the <code>calc</code> ones</td><td>the file says so itself, in 2401 of 2420 rows</td></tr>
+</tbody>
+</table>
+<p><strong>So the 2.5&nbsp;/&nbsp;4.1&nbsp;/&nbsp;8.2&nbsp;m agreement was our 1&nbsp;Hz stream
+compared against a resampled 20&nbsp;Hz one</strong>, and it was never a test of anything. Two
+receivers a hand apart in a paddock agree to within a few metres whether they are the same
+chipset or not; the number could not have distinguished "one receiver" from "two" even if the
+phones had been the same. <strong>That is a reasoning error, not only a data error</strong>, and
+it is the more useful half of this finding: the measurement was fine, the inference drawn from it
+had no power to begin with.</p>
+<p><strong>It also closes the 121-second loop.</strong> All three exports hold
+<strong>exactly 2420 rows</strong> and stop at 120.95&nbsp;s. The cap is on rows; at 20&nbsp;Hz
+2420 rows buy 121 seconds instead of 40 minutes. An export at the source's own 1&nbsp;Hz would
+have covered the whole session in the same budget. Why it stopped at 2420 rows is not
+established — but C3 should ask for 1&nbsp;Hz and full coverage, not merely "a longer export".</p>
+<p>One figure from these files is worth keeping, because it comes from RaceChrono's own
+export: its GPS channel's <code>device_update_rate</code> is <strong>1.0&nbsp;Hz</strong>, and
+the interpolation knots are a clean one second apart across the whole 121&nbsp;s. On that phone,
+in the paddock, it was getting 1&nbsp;Hz and losing nothing. Whether that holds while riding
+cannot be read from a file that stops before the riding starts.</p>
 <h2 id="bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">Bangalore city roads, 2026-11-06 — a distance reference, and the fused provider excluded</h2>
 <p>Three sessions on the Note 10, 11:11–13:06, city roads, <strong>46.5 minutes recorded and 27 minutes of it moving</strong> — the rest is traffic. Phone in a trouser pocket, mobile data on, log format v3, so this is the first ride that can compare the two location providers. Reproduce any figure below with <code>./tdb providers &lt;log&gt;</code> and <code>./tdb inspect &lt;log&gt;</code>.</p>
 <div class="status-card">

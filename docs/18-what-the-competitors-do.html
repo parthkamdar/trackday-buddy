@@ -37,7 +37,10 @@ native algorithms — which is exactly where the lap and distance logic lives.</
 
 <p><a href="17-first-trackday-rca.html">17 §4</a> recorded that at Aruani on 2026-11-01,
 RaceChrono agreed with the bike's odometer to within 4 % while we under-read by 30–40 %
-— <strong>on the same phone, at the same moment</strong>. We could not explain it.
+— at the same moment, and <strong>on a different phone</strong>. We could not explain it.
+<em>[Corrected 2026-11-06: this said "on the same phone". RaceChrono was on Parth's Pixel, ours
+on the Note&nbsp;10 — his own account. See the card in <a href="#81-the-distance-gap-is-not-a-formula-problem">§8.1</a>
+for what that does and does not change.]</em>
 <a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a> named three
 candidates: the fused provider, a higher update rate, or velocity computed from raw
 carrier-phase measurements. Phase 2 (TDCP) became the critical path largely because the
@@ -341,8 +344,8 @@ throttling, give the controlled comparison:</p>
 <p>With the fix stream intact, chord-summing landed within about <strong>6 %</strong> of a
 map-estimated route on all three trips. With it collapsed, the same code is 16–37 % short. The
 mount, body shadowing and heat are excluded because they were held constant; <strong>why a
-receiver seeing 45 satellites uses 10 is still unexplained</strong>, and that ride cannot
-separate the venue from the riding because both changed at once.
+receiver with up to 45 satellites visible uses a median of 10 is still unexplained</strong>, and
+that ride cannot separate the venue from the riding because both changed at once.
 <a href="16-what-we-measured.html#the-gap-is-the-fix-stream-and-it-is-not-sky-view">16, "The gap is the fix stream"</a>
 has the figures and the caveats; the raw logs are not in the repository.</p>
 
@@ -351,6 +354,29 @@ reasoning while we are here. It explained the chord shortfall as corner-cutting 
 and that cannot be the whole story: the <em>road</em> ride is also about 1&nbsp;Hz and
 chord-summing was accurate to 6&nbsp;% there. Corner-cutting needs corners taken faster than
 the fix rate resolves — it is a track effect, not a 1&nbsp;Hz effect.</p>
+
+<div class="status-card">
+<p><strong>Two phones, not one — 2026-11-06, and it widens this section rather than
+overturning it.</strong></p>
+<p>At Aruani RaceChrono was running on Parth's <strong>Pixel</strong> and our app on the
+<strong>Note&nbsp;10</strong> (his own account; <a href="16-what-we-measured.html#the-racechrono-exports-are-interpolated-and-the-comparison-they-supported-was-not-a-test">16</a>).</p>
+<p><strong>Unaffected:</strong> §1.1 and this section's conclusion. The teardown read
+RaceChrono's own code, so "it reads no raw measurements and sums chords" is true whatever phone
+it ran on, and the decimation table is arithmetic on its own logs. Our 16–37&nbsp;% shortfall is
+measured against a <em>mechanical odometer on the same bike</em>, not against RaceChrono.</p>
+<p><strong>What it adds:</strong> one more way the two fix streams could differ. It was "one
+receiver, so the difference is in the request or the processing"; it is now <strong>the phone,
+the request, or both</strong>. A Pixel's receiver, antenna and position engine are not a Note
+10's, and nothing here separates them.</p>
+<p><strong>What it must not be read as:</strong> a reason to move to the Pixel. Parth's stated
+requirement is that the app must work the same on any phone with comparable hardware — Pixel,
+Samsung, Apple, Vivo — and report the same thing. <strong>A device difference is a legitimate
+diagnosis and never a legitimate resolution</strong>; if the Note 10's engine collapses where a
+Pixel's does not, the product problem is unchanged and the fix still has to live in our pipeline.
+Proposed as <a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, which
+is Parth's to accept or to fold into
+<a href="00-principles.html">00-principles</a>.</p>
+</div>
 
 <h3 id="82-a-gate-is-a-circle">8.2 TrackAddict's gate is a circle, not a line — the largest borrow on this page</h3>
 
@@ -468,8 +494,20 @@ reference rather than against our other channel.</li>
 <li><strong>B2 — lap detection from path shape.</strong> Unchanged by the answers, and still
 the principled fix for the lap counts, but B3 is far cheaper and aimed at the same failure, so
 B3 goes first.</li>
-<li><strong>B1 — TDCP velocity. Stays demoted.</strong> Nothing in the answers revives the
-hypothesis that justified it, and §8.1 points the distance problem elsewhere.</li>
+<li><strong>B1 — TDCP velocity. Stays demoted, but the reason it was demoted is now
+weaker.</strong> Nothing in the answers revives the hypothesis that justified it, and §8.1
+points the distance problem elsewhere. <strong>Weakened 2026-11-06, and recorded rather than
+acted on.</strong> The demotion rested on "RaceChrono reads no raw measurements, so we need not
+either". Under Parth's device-independence requirement
+(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, proposed) that
+is no longer sufficient on its own: RaceChrono carries no such requirement and we now do, and a
+velocity computed from raw measurements is the one channel that does not pass through a
+particular vendor's position engine. Two measurements pull the other way — the raw stream ran at
+a clean 1&nbsp;Hz with no gaps at Aruani where the fix stream lost 3–24&nbsp;%
+(<a href="16-what-we-measured.html">16</a>), and it went missing entirely for 74&nbsp;s of one
+road trip. <strong>The order does not change here.</strong> The experiment that would justify a
+reorder has not been run and Parth has not approved one; this item records that its demotion
+needs a better reason than the one it has.</li>
 <li><strong>C2 — a road ride with the odometer read, per session. Rewritten 2026-11-06.</strong>
 The 2026-11-06 ride was referenced against Parth's own Google Maps route estimates, with his
 stated ±200–300&nbsp;m. That was enough to kill the fused-provider hypothesis and to show chord
