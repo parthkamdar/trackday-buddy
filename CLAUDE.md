@@ -236,11 +236,21 @@ and the loop is the part that gets forgotten.
    `./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll`.
    Sessions cannot see each other, so the defects live at the seams — a parameter one
    session added that another was supposed to pass, a doc two sessions both corrected.
-4. **Then documentation, once, on the merged result.** Move the Notion board items,
-   update `docs/STATUS.html`, and fix whatever the work proved wrong in the docs. Never
-   per-branch: the documentation should see one coherent change, not three partial ones.
+4. **Then brief the documentation session, once, on the merged result.** It moves the
+   Notion board items, updates `docs/STATUS.html`, and fixes whatever the work proved
+   wrong in the docs. Never per-branch: the documentation should see one coherent change,
+   not three partial ones.
+   **The architect briefs; it never writes the documentation itself.** `docs/` and Notion
+   belong to the documentation session, and that holds even when the architect already
+   knows exactly what the change should say — especially then, because knowing the answer
+   is what makes writing it yourself feel efficient. It is not: it puts the one agent who
+   cannot see the other sessions' diffs in charge of describing them, and it silently
+   skips Notion, which no code change ever forces you to notice. A brief that carries the
+   findings and their evidence is the deliverable. If a draft gets written anyway, hand it
+   over uncommitted and say it is unreviewed — do not commit it.
 5. **Then close the sessions.** A session kept alive "in case" is holding context nobody
-   is reading.
+   is reading. Verify the work is on `main` first — the artefacts present, the commits
+   there, the branch merged and deleted — then archive.
 
 Two things that are easy to get wrong:
 
