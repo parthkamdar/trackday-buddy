@@ -491,6 +491,13 @@ to be a partial fix rather than the fix. <strong>Strengthened 2026-11-06:</stron
 ride chord beat Doppler on all three trips and landed within about 6&nbsp;% of a map-estimated
 route, while Doppler was short every time — the first evidence for chord against an external
 reference rather than against our other channel.</li>
+<li><strong>B6 — test our own <code>LocationRequest</code>. New, and it is a reopening rather than a
+discovery.</strong> §3's elimination of our fix request rested on "two apps on one phone"; there
+were two phones (see the card in §8.1), so it is a live candidate again. RaceChrono uses the
+legacy <code>requestLocationUpdates(provider, 0, 0, listener)</code>; we use the API 31
+<code>LocationRequest.Builder(100&nbsp;ms)</code> with a direct executor. Compare both on one
+ride, reading <strong>fix rate and median satellites used</strong>. <strong>Its position in this
+list is judgement, not evidence</strong> — it is here because it is cheap.</li>
 <li><strong>B2 — lap detection from path shape.</strong> Unchanged by the answers, and still
 the principled fix for the lap counts, but B3 is far cheaper and aimed at the same failure, so
 B3 goes first.</li>
