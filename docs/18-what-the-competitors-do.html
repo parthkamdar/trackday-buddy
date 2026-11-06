@@ -455,9 +455,17 @@ detection.</strong></p>
 radius</strong> — 5, 12, 17, 21, 22 at zone depths of 2, 4, 6, 8 and 10 fixes — so a wider zone
 always finds more, and <strong>nothing establishes that the extra candidates are real
 crossings</strong>. That needs per-lap ground truth we do not have. So
-<code>GateMode.LINE</code> remains the default, <code>AruaniRadiusGateTest</code> pins the whole
-table, and <strong>whether to switch, and at what depth, is Parth's call</strong>. Note depth 6
-(~34&nbsp;m) is where TrackAddict's own 35&nbsp;m default sits.</p>
+<code>GateMode.LINE</code> remains the default and <code>AruaniRadiusGateTest</code> pins the
+whole table. A depth of <var>n</var> fixes is a <em>radius</em> of
+<code>medianSpacing × n / 2</code>, so the zone is twice it: depth 6 is a 34&nbsp;m radius, which
+is where TrackAddict's own 35&nbsp;m default sits, and the widest tested depth of 10 keeps the
+rider inside the zone for about 114&nbsp;m — 14&nbsp;% of the circuit.</p>
+<p><strong>Settled 2026-11-06: the line gate stays the default.</strong> Parth's call, recorded
+as <a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a> — keeping the worse
+lap count on purpose, because without per-lap ground truth "22 of 28" and "22 crossings of which
+some are a bike near the line" are the same measurement to us, and a false crossing splits a real
+lap and corrupts two lap times. The radius option stays in the code behind the mode, measured and
+not enabled; switching it on owes the ground truth, not a re-run.</p>
 <p><strong>What it means for the order: B3 is not the fix for F2, and B2 — lap detection from
 path shape — rises accordingly.</strong> Correlating the ridden path against itself needs no
 gate to be crossed at all.</p>
@@ -545,7 +553,8 @@ record whether they actually arrived. v4 also carries whatever the ride needs to
 <li><strong>B3 — the radius gate with an extrapolated crossing time. Built, and it did
 <em>not</em> fix lap detection.</strong> 12 laps of 28 against the line gate's 8, and the count
 rises monotonically with the radius, so nothing establishes that the extra candidates are real
-crossings. <code>GateMode.LINE</code> stays the default and the switch is Parth's call. The
+crossings. <strong><code>GateMode.LINE</code> stays the default — Parth's call, 2026-11-06,
+<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a></strong>. The
 table and what it means are in the card at the end of
 <a href="#82-a-gate-is-a-circle">§8.2</a>. <strong>So B3 is not the fix for F2, and B2 rises.</strong></li>
 <li><strong>B4 — chord-summed distance, with TrackAddict's standstill speed gate. Landed.</strong>
@@ -615,7 +624,9 @@ v4 and a ride.]</em></p>
 <li><strong>B2 — lap detection from path shape. Now the live lap-timing item.</strong> B3's
 radius gate reached 12 laps of 28 against the line gate's 8, with the count rising monotonically
 with the radius and nothing establishing that the extra candidates are real (card at the end of
-<a href="#82-a-gate-is-a-circle">§8.2</a>). Correlating the ridden path against itself needs no
+<a href="#82-a-gate-is-a-circle">§8.2</a>; the default stayed on the line gate,
+<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>).
+Correlating the ridden path against itself needs no
 gate to be crossed at all, so a 24&nbsp;m offset common to both passes cancels. Nothing in either
 teardown touches this; it is still genuinely ours to invent.</li>
 <li><strong>B8 — the raw-processing experiment. Half of it has run.</strong> The diagnostics —
@@ -648,7 +659,14 @@ largest single borrow available, aimed squarely at F2, and the geometry is alrea
 <code>TrackFrame</code>. Keep deriving the radius from the track; borrow the <em>shape</em> of
 the test, not the number. This is the same B3 as before — "a noise-aware gate" — now with a
 shape, so it keeps B3's other requirement: <strong>a gate that is missed must be missed
-loudly</strong>, reported rather than silently absorbed.</li>
+loudly</strong>, reported rather than silently absorbed.
+<br><br>
+<em>[<strong>Built and measured 2026-11-06, and it was not the fix</strong> — 12 laps of 28
+against the line gate's 8, with the count rising monotonically with the radius. The default
+stayed on the line gate by Parth's decision the same day
+(<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>); the table is in the
+card at the end of <a href="#82-a-gate-is-a-circle">§8.2</a>. B3's position at the front of this
+list was wrong, and B2 has it.]</em></li>
 <li><strong>B5 — a controlled repeat of the road ride, for the collapse. Was B0.</strong>
 B0 was ridden on 2026-11-06 and is <strong>done</strong>: it excluded the fused provider, the
 mount, body shadowing and heat, and it confirmed that a healthy fix stream is worth about
@@ -734,7 +752,14 @@ retired as moot. A screenshot can carry session distance, lap count and per-lap 
 phones the gate measures two receivers as much as two algorithms. Full statement, including the
 form a screenshot has to take before it may be committed, in
 <a href="#86-two-constraints-that-change-c3-and-the-competitive-gate">§8.6</a>. Still a trackday
-item, and now necessarily so: RaceChrono will not record without a track selected.</li>
+item, and now necessarily so: RaceChrono will not record without a track selected.
+<br><br>
+<strong>It also became the thing that unblocks the gate default.</strong>
+<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a> keeps the line gate
+because nothing can say whether a wider zone's extra crossings are real laps; <em>per-lap</em>
+times are what can, and C3's screenshot carries them. So C3 is now worth more than the
+competitive gate alone — but the laps must be <strong>matched by time, not counted</strong>, or
+it measures two receivers again.</li>
 </ol>
 
 <h3 id="85-one-difference-we-should-keep">8.5 One difference we should keep</h3>

@@ -59,7 +59,9 @@ S2/S3 averaging 2.4 and 2.7 valid per epoch against the 3 a velocity solution ne
 (<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a>).</li>
 <li><strong>The Aruani fixtures <em>can</em> be post-processed offline after all</strong> —
 <code>HAS_FULL_BIAS</code> is set throughout all three. That open question is answered yes.</li>
-<li><strong>The radius gate did not fix lap detection</strong> — 12 laps of 28 against 8.
+<li><strong>The radius gate did not fix lap detection</strong> — 12 laps of 28 against 8, rising
+monotonically with the radius, so <strong>the line gate stays the default</strong>
+(<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>, accepted).
 <strong>B3 is not the fix for F2, and B2 rises.</strong></li>
 <li><strong>A7's problem and its cause were both wrong</strong>, and the <code>providers</code> /
 <code>inspect</code> disagreement was neither tool's fault.</li>
@@ -166,7 +168,7 @@ Notion <a href="https://app.notion.com/p/40b8c80ae4538151a494d02525a4b683">Decis
 The one that changes how you read the code: <strong>0016</strong> — <code>SessionDigest</code>
 never called <code>MetricValidation.gate</code>, so 0010 and 0013 were decorative until it did.
 <strong>0017 and 0018 are both <em>proposed</em> and both Parth's to accept</strong>, and 0018
-depends on 0017.</p>
+depends on 0017. <strong>0019 is accepted</strong> — the line gate stays the default.</p>
 <p>The three sessions and RaceChrono's exports are <strong>committed as LFS fixtures</strong>, so
 every lap-detection change is judged against the real failure case.</p>
 <h3 id="what-the-app-does-today">What the app does today</h3>
@@ -189,7 +191,7 @@ clean road fixture is unaffected. Nothing printed can exceed 1.5 g.</p>
 <tr><td>D1</td><td>Backdrop zoom capped at 17, where Mapbox's Aruani imagery actually ends</td><td><code>core/map/MercatorView.kt</code></td></tr>
 <tr><td>B0</td><td><strong>Ridden 2026-11-06</strong> — three road sessions, both providers logged at once. The fused provider is excluded, chord beats Doppler against an external reference, and the distance gap is confirmed to be the fix stream. Did <strong>not</strong> explain the collapse; see <em>Now</em></td><td><a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16</a>, ADR 0014</td></tr>
 <tr><td>B7</td><td><strong>Log format v4 — <code>GnssNavigationMessage</code></strong>, so satellite velocity is finally recorded. Every session before it is permanently limited to the chipset's own position solution</td><td><code>format/LogRecord.kt</code>, <code>CaptureService</code>, <a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a>, ADR 0018</td></tr>
-<tr><td>B3</td><td>Radius gate with an extrapolated crossing time. <strong>Built, and it did <em>not</em> fix lap detection</strong> — 12 laps of 28; <code>GateMode.LINE</code> is still the default and switching is Parth's call</td><td><code>core/lap/LapDetector.kt</code>, <code>AruaniRadiusGateTest</code>, <a href="18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a></td></tr>
+<tr><td>B3</td><td>Radius gate with an extrapolated crossing time. <strong>Built, and it did <em>not</em> fix lap detection</strong> — 12 laps of 28. <strong><code>GateMode.LINE</code> stays the default</strong> (<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>, accepted): without per-lap ground truth a higher count is not a better one</td><td><code>core/lap/LapDetector.kt</code>, <code>AruaniRadiusGateTest</code>, <a href="18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a></td></tr>
 <tr><td>B4</td><td>Chord-summed distance with a standstill speed gate, and the <code>PathLength</code> / <code>DistanceMeasurementTest</code> correction. <strong>Figures moved down and that is correct</strong> — see <em>Now</em></td><td><code>core/session/PathLength.kt</code>, <a href="18-what-the-competitors-do.html#12-distance-is-summed-from-positions-not-integrated-from-speed">18 §1.2</a></td></tr>
 <tr><td>A6</td><td><code>RawProcessingReadiness</code> counts per epoch instead of once per session, and reports ephemeris. <strong>The fix is what found carrier phase unusable at Aruani</strong></td><td><code>core/session/SessionSummar*.kt</code>, <a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a></td></tr>
 <tr><td>A7</td><td>A dirty build stamps a hash of its uncommitted diff. <strong>Both the original problem and its diagnosed cause were wrong</strong> — see <em>Now</em></td><td><code>app/build.gradle.kts</code>, <a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a></td></tr>
@@ -238,8 +240,10 @@ simultaneous <code>LocationRequest</code>s (0–3 dropouts, the union denser tha
 <p>It carries <strong>B6</strong> (both request forms; readout is fix rate and median satellites
 used, not distance), <strong>C2</strong> (the trip meter written down or photographed at the start
 and end of <em>each</em> session — the 2026-11-06 map estimate at ±4.2–8.8 % does not count),
-<strong>C3</strong> (RaceChrono's lap table, by screenshot — see <em>Blocked</em>), and
-<strong>C1</strong> if there is time.</p>
+<strong>C3</strong> (RaceChrono's lap table, by screenshot — see <em>Blocked</em>; its
+<em>per-lap</em> times are also the only thing that can reopen the gate default,
+<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>, so match laps by
+time, never count them), and <strong>C1</strong> if there is time.</p>
 
 <h3 id="after-the-ride">After the ride</h3>
 <p><strong>Reordered 2026-11-06 by what the pre-ride work measured:</strong> B2 to the front
@@ -327,10 +331,6 @@ frames the image and says nothing about aligning the trace to it.</li>
 does to it?</strong> New 2026-11-06, and nobody has measured phase validity on a clean road log.
 It is the same shape of question B5 asks about the position engine, and it decides whether TDCP
 is dead here or merely dead at Aruani.</li>
-<li><strong>Does the radius gate become the default, and at what zone depth?</strong> New
-2026-11-06 and <strong>Parth's call</strong>: the measurement is in (12 laps of 28 at ~22 m,
-rising monotonically to 22 of 28 at ~50 m) and the judgement is not the execution session's to
-make. Nothing establishes that the extra candidates a wider zone finds are real crossings.</li>
 <li><strong>How to adopt the device-independence requirement</strong> — a seventh principle in
 <a href="00-principles.html">00</a>, or
 <a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a> standing alone.

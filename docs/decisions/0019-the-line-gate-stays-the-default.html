@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0019 — The line gate stays the default, because a monotonic lap count is not evidence</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0019--the-line-gate-stays-the-default-because-a-monotonic-lap-count-is-not-evidence">0019
+— The line gate stays the default, because a monotonic lap count is not evidence</h1>
+<ul>
+<li><strong>Status:</strong> accepted — Parth's call, taken 2026-11-06</li>
+<li><strong>Date:</strong> 2026-11-06</li>
+<li><strong>Builds on:</strong> <a href="0015-the-lap-debounce-comes-from-the-track.html">0015</a>
+— the debounce is defensible and the gate is still missing most laps</li>
+<li><strong>Answers:</strong> the open question raised when B3 was measured
+(<a href="../18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a>)</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p>Aruani's lap detection misses most of the laps that were ridden: <strong>8 of 28</strong>
+across three sessions, because the start/finish gate is barely being crossed at all — 5, 7 and 3
+candidate crossings in sessions holding 6, 13 and 9 laps
+(<a href="../17-first-trackday-rca.html">17 §F2</a>). <strong>B3</strong> borrowed TrackAddict's
+answer to the same problem: a <em>point with a radius</em> rather than a line segment, with the
+crossing time extrapolated from the fix's own speed and bearing, so a single fix inside the zone
+is useful rather than merely suggestive. It was built and measured on 2026-11-06 against the
+three Aruani fixtures.</p>
+
+<table>
+<thead><tr><th>gate</th><th>S1</th><th>S2</th><th>S3</th><th>total of 28 ridden</th></tr></thead>
+<tbody>
+<tr><td>line</td><td>3</td><td>4</td><td>1</td><td>8</td></tr>
+<tr><td>radius, as shipped (22.9&nbsp;/&nbsp;22.8&nbsp;/&nbsp;21.2&nbsp;m, derived from the
+track)</td><td>3</td><td>7</td><td>2</td><td><strong>12</strong></td></tr>
+</tbody>
+</table>
+
+<p>It is better, and it is not the fix. And the awkward part is the shape of the improvement:
+<strong>the lap count rises monotonically with the radius</strong> — 5, 12, 17, 21, 22 at zone
+depths of 2, 4, 6, 8 and 10 fixes. <code>AruaniRadiusGateTest</code> sets the radius as
+<code>medianSpacing × depth / 2</code>, so those are <strong>radii of about 11 to 57&nbsp;m</strong>
+and the zone the rider passes through is twice each. There is no knee, no plateau, nothing that
+looks like the right answer announcing itself. Depth 6 (a 34&nbsp;m radius) is where TrackAddict's
+own 35&nbsp;m default sits, which is suggestive and is not evidence either.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong><code>GateMode.LINE</code> remains the default.</strong> It is the default argument of
+<code>LapDetector.detect</code>; <code>GateMode.RADIUS</code> and <code>RadiusGate</code> stay in
+the code beside it, with <code>AruaniRadiusGateTest</code> pinning the whole table — so the
+option stays live and measured rather than being deleted and re-argued later.</p>
+
+<h2 id="why-the-better-number-loses">Why the better number loses</h2>
+
+<p>Because <strong>we cannot tell a found lap from an invented one.</strong> We have no per-lap
+ground truth for Aruani — RaceChrono's totals of 6&nbsp;/&nbsp;13&nbsp;/&nbsp;9 arrived as
+screenshots, and a total cannot say <em>which</em> laps a wider zone picked up. So "22 of 28"
+and "22 crossings of which some are the bike wobbling near the line" are the same measurement
+to us, and the monotonic curve is exactly what either would look like.</p>
+
+<p>Three things follow, and together they are the decision.</p>
+
+<ol>
+<li><strong>A parameter tuned to a count it cannot verify is tuned to the count.</strong> Pick
+the depth that gets closest to 28 and the gate no longer measures the track; it measures our
+wish. That is the failure <a href="0015-the-lap-debounce-comes-from-the-track.html">0015</a>
+removed from the debounce — a rule deriving its own threshold from what it had already
+found — reappearing one layer out, with a human in the loop instead of a feedback loop.</li>
+<li><strong>Every downstream number inherits the doubt, and they are the rider-facing
+ones.</strong> A false crossing does not merely add a lap; it splits a real lap into two and
+corrupts both lap times, and lap time is the one number a rider checks against their own
+memory. <a href="../00-principles.html">P4</a> does not allow shipping that on the strength of a
+total.</li>
+<li><strong>A zone wide enough to catch F2 is not a gate.</strong> At the widest tested radius of
+57&nbsp;m the rider is inside the zone for about 114&nbsp;m, which is <strong>14&nbsp;% of the
+Aruani centreline</strong>. Widening it far enough to absorb a 5–10&nbsp;m position error
+plus a 0.76&nbsp;Hz fix rate is not solving the crossing problem, it is hiding it — and it would
+hide it just as well at the next track, where the geometry is different and nobody would notice
+the gate had quietly become a region.</li>
+</ol>
+
+<h2 id="what-would-change-this">What would change this</h2>
+
+<ul>
+<li><strong>Per-lap ground truth.</strong> One ride where each lap is known independently — the
+competitor app's own per-lap table against the same ride, not a session total — makes the
+monotonic curve readable, because then we can ask of each extra crossing whether it was a lap.
+<strong>That is already on the roadmap as <a href="../18-what-the-competitors-do.html#86-two-constraints-that-change-c3-and-the-competitive-gate">C3</a></strong>,
+whose screenshot carries per-lap times, so this decision costs no new work — it waits on a
+trackday item that exists. Note what it does <em>not</em> settle: with two phones that comparison
+measures two receivers as much as two algorithms (§8.6), so the laps have to be matched by time
+rather than counted.</li>
+<li><strong>B2 making the question moot.</strong> Lap detection from path shape needs no gate to
+be crossed at all: the ridden path is correlated against itself, so a 24&nbsp;m offset common to
+both passes cancels. If B2 works, the gate stops being the mechanism and becomes a cross-check.
+<strong>B2 is the lap-timing item now, and this decision is part of why.</strong></li>
+</ul>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li>Lap counts at Aruani stay <strong>3&nbsp;/&nbsp;4&nbsp;/&nbsp;1</strong>. The honest
+statement is unchanged from 0015: the debounce is defensible, the radius gate is better, and
+the gate is still missing most laps.</li>
+<li><strong>B3 is closed as measured, not as successful</strong>, and it is not the fix for F2.
+The largest borrow available from either teardown bought 4 laps of the 20 missing.</li>
+<li>The radius option is not dead and not enabled. Anyone proposing to switch it on owes the
+ground truth in the section above — the measurement is already in the repo, so the next person
+re-opens this with evidence rather than with a re-run.</li>
+<li>This keeps a worse number on purpose, which is the uncomfortable kind of decision this
+project exists to be able to make. If it turns out the extra crossings were real all along, we
+will have spent a trackday finding that out, and the alternative was shipping lap times nobody
+had checked.</li>
+</ul>
+
+<h2 id="what-this-does-not-decide">What this does not decide</h2>
+
+<p>Whether the zone is the right <em>shape</em> — the extrapolated crossing time is a genuine
+improvement over a line test and is kept in the code on its own merits. Nor does it touch how the
+radius is derived: deriving it from the track rather than storing it per gate stays our position
+(<a href="../18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a>), and is the part
+TrackAddict gets wrong. Only the default is settled here.</p>
+</main>
+</body>
+</html>
