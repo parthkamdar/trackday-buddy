@@ -1,0 +1,40 @@
+# Real GPS L1 C/A navigation messages, Galaxy Note 10 (SM-N970F), Android 12.
+#
+# Pulled from pulled/20261107-095351.tdblog, a log-format-v4 capture at Aruani
+# Grid on 2026-11-07 (GPS week 2443, day 6). These are GnssNavigationMessage
+# getData() payloads byte for byte, as the platform handed them over.
+#
+# They exist because a synthetic round trip could not catch the framing defect
+# that made every real subframe fail: the test builder and the decoder shared
+# the wrong assumption about whether the platform de-inverts the data bits.
+# Only bytes from an actual phone settle that. See GpsSubframeRealDataTest.
+#
+# Columns: svid  submessageId(from the platform)  40-byte payload, hex
+#
+# submessageId is what GnssNavigationMessage.getSubmessageId() reported. It is
+# the independent check on the framing: the subframe ID decoded out of the bits
+# must equal it.
+
+2    1 22c18b372b84c97b18b4000905011aa416f3eaf914d9d56d10e9768717e0f5a700000ed506cc6394
+2    2 22c18b372b84ea1317fd802b0d82b41010e7a4af3dbc422135f56dc901e2285f035e785220f59f33
+2    3 22c18b372b850be73feab1981523c6953fe9c9e20824952709ca39110d3c9ca93fe83d0317ff6933
+3    1 22c18b372b7b692818b4400707011aa216f3ead014d9d54410e940d31b60f59a003fd50305ad3c73
+3    2 22c18b372b7c2a001b7e16f40961105930946f653e4680de1fbf84800695686e036e4b0520f59f33
+3    3 22c18b372b7c4b233fef3d42205814f43fed8a162659906f04d98d0634aee2233febbe8e1b415c04
+4    1 22c18b372b7b697b18b400ff05011a8d16f3ead014d9d54410e97daa3520f59c003fffa6021ff938
+4    2 22c18b372b7c2a003500ff180c2eeffd09e0eed700d140a105c2f71c0382a84c0347860b20f59fec
+4    3 22c18b372b7bab2f3ffcc8133b31c5113ff4c9f62a368b7e0808624e32f12f1b3fea4cf03504b243
+16   1 22c18b372b7c096818b4000905011aa416f3eaf914d9d56d10e97a440de0f58700000dc80be830e0
+16   2 22c18b372b7c2a000dc260b70bab3c7e3dec8b25022941fd3bbf41800619a86c038beafe20f5978f
+16   3 22c18b372b846b0700019e300e619bb0001d09f001bc04da04e289b03d68a1073fe9c3320dc00efb
+
+# And one the receiver could not fully decode. Words it failed on arrive with the
+# top two bits set, which GnssNavigationMessage.getData() specifies as unused: 15
+# of 450 GPS payloads across the four 2026-11-07 sessions have at least one, and
+# 13 of those 15 carry a literal 0x_BADC0DE in it (0xCBADC0DE eleven times,
+# 0x8BADC0DE five). The two remaining carry other top-bit-set values. The payload
+# below has its first two words replaced that way.
+#
+# It must be rejected as UNRECOVERABLE_WORD and counted apart from a parity
+# failure, so that the receiver's own losses are never read as the decoder's.
+32   3 cbadc0decbadc0de0027c7b93dfdd1ae000509cb233af90d080d2bf12e65eca03fea4e1006843f88
