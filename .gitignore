@@ -14,10 +14,11 @@ local.properties
 .kotlin/
 .DS_Store
 
-# Captured data — fixtures are tracked via LFS under tests/fixtures/ only
+# Captured data. Session logs are NOT ignored: every .tdblog is LFS-tracked
+# wherever it sits (see .gitattributes), because a log that git hides is a log
+# that gets deleted. Pulling a session off the phone leaves it visible to
+# `git status` on purpose — commit it or move it, do not let it vanish.
 data/
-*.tdblog
-!tests/fixtures/**/*.tdblog
 
 # Python exploration
 notebooks/.ipynb_checkpoints/

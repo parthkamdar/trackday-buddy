@@ -1,10 +1,12 @@
 * text=auto eol=lf
 *.jar binary
 *.png binary
-*.tdblog binary
 
 # Recorded sessions are large binaries. See docs/12-working-agreement.html.
-tests/fixtures/**/*.tdblog filter=lfs diff=lfs merge=lfs -text
+# Every .tdblog, anywhere in the tree — not just under tests/fixtures/ — because
+# .tdblog is no longer gitignored, and a 40 MB log committed outside LFS cannot
+# be taken back out of the history.
+*.tdblog                   filter=lfs diff=lfs merge=lfs -text
 tests/fixtures/**/*.mp4    filter=lfs diff=lfs merge=lfs -text
 
 # Gradle wrapper scripts ship as-is; the Windows one needs CRLF.

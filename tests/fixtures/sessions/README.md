@@ -47,6 +47,32 @@ the track did not collapse it on the road.
 | `road-bangalore-pocket-r2-20261106.tdblog` | 9.6 min, same phone, same ride, 983 fixes, median accuracy 8 m, one 22.8 s fix gap | Kept for the gap: the longest single fix dropout in any fixture here, on a session that is otherwise healthy. |
 | `road-bangalore-pocket-r3-20261106.tdblog` | 25.3 min, 2907 fixes, median accuracy 8 m, 73.0 km/h top speed | The longest session in the set, and the one the provider comparison is quoted from. Its chord sum is 8.8 % over its Doppler distance, which is what a healthy fix stream looks like; `PathLength`'s KDoc models +31 % for i.i.d. 8 m noise, and that figure is modelled, not measured here. |
 
+The four sessions of **2026-11-07** are the second trackday, and the most informative
+data this project holds. They are the first logs of format **v4**, so the first to carry
+satellite ephemeris — 474, 641, 160 and 167 navigation messages, and all four report
+`Doppler velocity path yes`. They are also the first recorded with the phone in the
+**breast pocket**, where it is meant to live. Our app and RaceChrono both recorded on the
+Note 10 throughout, and for s3 and s4 a Pixel ran RaceChrono alongside as an independent
+reference.
+
+| File | What it is | Why it is kept |
+|---|---|---|
+| `track-aruani-s1-20261107.tdblog` | 11.9 min, Note 10, breast pocket, 15 median satellites, 12 m median accuracy, 474 nav messages | One gate crossing and no lap. Its 32 % Doppler coverage is the highest of the four, so it is the session the raw-Doppler ratio of 1.039 is measured on. |
+| `track-aruani-s2-20261107.tdblog` | 9.6 min, 20 median satellites, 8 m, 641 nav messages, 9.6 valid ADR per epoch | **The corroboration fixture.** Our one clean lap reads 1:04.032 over 858 m; RaceChrono on the same phone read 1:03.92 over 859 m. 0.11 s and one metre apart, and the only external confirmation our lap timing has ever had. It is also the only session here that reports `READY — this session can support TDCP`. |
+| `track-aruani-s3-20261107.tdblog` | 8.7 min, 11 median satellites, 16 m, 160 nav messages, 16 fix gaps | A failure with a witness. The Pixel recorded 5 clean laps and 5.500 km over the same minutes; this log yields no lap at all. |
+| `track-aruani-s4-20261107.tdblog` | 13.6 min, 11 median satellites, 17.6 m, 167 nav messages, 34 fix gaps, worst 11.76 s | The worst of the four, and the best-witnessed. The Pixel recorded 9 laps of 0.860–0.905 km and 8.836 km total; this log gives two laps, neither clean, and 4.744 km. Any distance or lap work has to face this pair. |
+
+**What these four settle.** The raw measurement channel ran at 1.00 Hz with **zero gaps**
+in all four, while the position-fix channel lost up to 34 fixes and opened holes of
+11.76 s. The same split appears in the 2026-11-01 sessions, which ran with no second app
+at all and whose worst fix outage — 16.02 s — is longer than anything here. The receiver
+kept tracking 38–43 satellite measurements every second throughout; what failed was the
+vendor's position engine. The Pixel's references for s3 and s4 show the sky was fine.
+
+The Pixel's own numbers live only as screenshots given by Parth, not as files here. Its 9
+laps cluster within 45 m of each other at about +9 % over the 809 m centreline, which is
+the closest thing to a truth reference this project has.
+
 The three Aruani sessions are the subject of
 [17-first-trackday-rca.md](../../../docs/17-first-trackday-rca.html). They are kept
 because every change to lap detection and to the trust verdict has to be judged against
