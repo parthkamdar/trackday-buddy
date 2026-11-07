@@ -594,11 +594,12 @@ pocket. Our app and RaceChrono both on the Note&nbsp;10 throughout; a <strong>Pi
 RaceChrono</strong> alongside for two of the four. Full analysis in
 <a href="19-second-trackday.html">19</a>; the measurements themselves:</p>
 
-<p><strong>The raw logs are not in the repository.</strong>
-<code>pulled/20261107-073919.tdblog</code>, <code>-080237</code>, <code>-095351</code>,
-<code>-101830</code> — 69&nbsp;MB, gitignored (<code>*.tdblog</code> is excluded outside
-<code>tests/fixtures/</code>). Whether they become LFS fixtures is undecided and Parth's call.
-<strong>Nothing in this section can be reproduced from a clean clone.</strong></p>
+<p><strong>All four are committed as LFS fixtures</strong> (<code>ec2ac5d</code>, 2026-11-08)
+at <code>tests/fixtures/sessions/track-aruani-s1..s4-20261107.tdblog</code>, in the session order
+<code>073919</code>, <code>080237</code>, <code>095351</code>, <code>101830</code>. The same
+commit took <code>*.tdblog</code> out of <code>.gitignore</code> altogether, so every log
+anywhere in the tree is LFS-tracked and visible to <code>git status</code>. <strong>Everything in
+this section reproduces from a clean clone</strong> after <code>git lfs pull</code>.</p>
 
 <h3 id="the-first-ephemeris-this-project-has-recorded">The first ephemeris this project has recorded, and the first session that could support TDCP</h3>
 
@@ -726,11 +727,14 @@ is set out in <a href="19-second-trackday.html#35-what-is-proven-and-what-is-not
 
 <h2 id="the-raw-doppler-solve-2026-11-08">The raw-Doppler solve, 2026-11-08 — the arithmetic closes and the distance does not</h2>
 
-<p>Measured by the raw-Doppler velocity work over the four v4 sessions above. Its own write-up is
-<code>RESULT.md</code> on branch <code>claude/doppler-velocity-1588a6</code>, which as of
-2026-11-08 holds <strong>five commits, not merged to <code>main</code> and not pushed</strong>.
-The decision this raises is
-<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>.</p>
+<p>Measured by the raw-Doppler velocity work over the four v4 sessions above.
+<strong>Landed on <code>main</code> on 2026-11-08</strong> (<code>1af60c5</code>), which takes
+the gate to <strong>619 tests green</strong> — <code>:core</code> 402, <code>:format</code>
+88, <code>:replay</code> 73, <code>:app</code> 56, 0 failures, 0 skipped, re-run here. Its own
+write-up is <code>RESULT.md</code> at the repository root. <strong>The code landing settles
+nothing about what it measured</strong>: the decision this raises is
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, still
+open.</p>
 
 <h3 id="raw-doppler-does-not-close-the-distance-gap">Raw Doppler does not close the distance gap</h3>
 
@@ -868,10 +872,12 @@ refuses a task in a project that is not in the build. What passes silently is an
 <em>unqualified</em> <code>check</code> or <code>test</code>. The loud check is still worth
 building, and it is a smaller item than it was.</p>
 
-<p><strong>With <code>local.properties</code> present, <code>main</code> at <code>0144171</code>
-is 525 tests green</strong> — <code>:core</code> 326, <code>:format</code> 88,
-<code>:replay</code> 55, <code>:app</code> 56, 0 failures, 0 skipped, plus
-<code>checkNoAndroidAll</code>. Re-run 2026-11-08 in a fresh worktree.</p>
+<p><strong>With <code>local.properties</code> present, measured twice on 2026-11-08:</strong>
+<code>main</code> at <code>0144171</code> was <strong>525 tests green</strong> (<code>:core</code>
+326, <code>:format</code> 88, <code>:replay</code> 55, <code>:app</code> 56), and after the
+raw-Doppler work landed, <code>main</code> at <code>ec2ac5d</code> is <strong>619</strong>
+(<code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73, <code>:app</code> 56).
+0 failures and 0 skipped in both, plus <code>checkNoAndroidAll</code>.</p>
 
 </main>
 </body>

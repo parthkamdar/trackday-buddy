@@ -11,18 +11,18 @@
 <main>
 <h1 id="status">Status</h1>
 <p>Updated: <strong>2026-11-08</strong> · Machine: ubuntu · Branch: main ·
-<strong>525 tests green on <code>main</code> (<code>0144171</code>), re-run 2026-11-08</strong> —
-<code>:core</code> 326, <code>:format</code> 88, <code>:replay</code> 55, <code>:app</code> 56,
-0 failures, 0 skipped, plus <code>checkNoAndroidAll</code>, all four projects genuinely in the
-build. <strong>Whether <code>main</code> is pushed: check, do not read it here</strong> —
-<code>git ls-remote origin main</code> against <code>git rev-parse HEAD</code>, because the local
-tracking ref lies in both directions. (It <em>was</em> pushed at <code>0144171</code> when this
-was written; a named SHA here goes stale within the hour, which is why one is given with a date
-rather than relied on.)</p>
-<p><strong>A fresh worktree needs a gitignored <code>local.properties</code> with
-<code>sdk.dir</code></strong>, or <code>:app</code> is not in the build. The documented gate
-command fails loudly in that state; an <em>unqualified</em> <code>./gradlew check</code> is what
-passes silently (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</p>
+<strong>619 tests green on <code>main</code> (<code>ec2ac5d</code>), re-run 2026-11-08</strong>
+— <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73,
+<code>:app</code> 56, 0 failures, 0 skipped, plus <code>checkNoAndroidAll</code>, all four
+projects genuinely in the build. <strong>Whether <code>main</code> is pushed: check, do not read
+it here</strong> — <code>git ls-remote origin main</code> against
+<code>git rev-parse HEAD</code>, because the local tracking ref lies in both directions. A named
+SHA goes stale within the hour: <code>main</code> moved from <code>0144171</code> to
+<code>ec2ac5d</code> while this file was being written.</p>
+<p><strong>A fresh worktree needs a <code>local.properties</code> with <code>sdk.dir</code></strong>,
+or <code>:app</code> is not in the build; the documented gate command then fails loudly, while an
+<em>unqualified</em> <code>./gradlew check</code> passes silently
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</p>
 <p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this <strong>under about 4,000 words</strong>: a handoff nobody reads to the end is not a handoff. <em>[Was "~200 lines" until 2026-11-06. Half this file now wraps at ~90 columns and half does not, so a line count measures wrapping style rather than reading length.]</em></p>
 <hr>
 <h2 id="the-product-in-one-read">The product, in one read</h2>
@@ -83,9 +83,11 @@ take: which phone is primary, ADR 0018’s fate, whether ADR 0017 is adopted as 
 and whether the four 2026-11-07 logs become fixtures. All four are in
 <a href="#open-questions">Open questions</a> and on the board.</p>
 
-<p><strong>The 2026-11-07 logs are not in the repository</strong> —
-<code>pulled/20261107-{073919,080237,095351,101830}.tdblog</code>, 69&nbsp;MB, gitignored. Nothing
-in 19 reproduces from a clean clone.</p>
+<p><strong>The 2026-11-07 logs are now LFS fixtures</strong> —
+<code>tests/fixtures/sessions/track-aruani-s1..s4-20261107.tdblog</code>, and the same commit took
+<code>*.tdblog</code> out of <code>.gitignore</code> entirely, so <strong>every log anywhere in
+the tree is LFS-tracked and shows up in <code>git status</code> on purpose</strong>. Everything in
+19 reproduces after <code>git lfs pull</code>.</p>
 
 <div class="status-card">
 <p><strong>What the 2026-11-06 pre-ride work measured, compressed. All of it landed and is on
@@ -133,7 +135,7 @@ tripped over by whoever works next in that area.</strong> Ordered by what they w
 <tr><td><code>format/…/LogFormat.kt</code>, <code>FORMAT_VERSION</code> KDoc</td><td>It says <em>“we already log the line of sight (GNSS_STATUS azimuth and elevation)”</em>. <strong>The arithmetic in the same paragraph rules it out:</strong> 0.1° is 1.75&nbsp;mrad, about <strong>4.9&nbsp;m/s</strong> into the modelled range rate — a third of a motorcycle’s speed. The line of sight must come from the ephemeris; logged azimuth and elevation are diagnostic only. Two smaller errors in the same paragraph, and the full arithmetic, in <a href="16-what-we-measured.html#the-line-of-sight-cannot-come-from-gnss-status">16</a></td></tr>
 <tr><td><code>core/…/session/</code></td><td><strong>Three different values exist for “the vendor’s Doppler distance” on the same sessions</strong> — 3.254/6.062&nbsp;km, 3.555/6.129&nbsp;km, and <code>tdb ride</code>’s 2.850/4.744 — differing in fix filtering and standstill gating. <strong>A quantity with three values should not be quoted anywhere until one is chosen.</strong> This is the exact defect <code>PathLength</code>’s KDoc exists to prevent, one level up.</td></tr>
 <tr><td><code>SessionDigest.kt</code> (line ~243)</td><td><code>tdb ride</code> still prints <em>“Distance and speed come from the receiver’s Doppler channel”</em>. <code>PathLength.between</code> has summed chords since the 2026-11-06 reversal, so <strong>the note is stale and tells the rider the wrong thing about the number above it.</strong></td></tr>
-<tr><td><code>app/src/main/assets/tracks/aruani-grid.tdbtrack</code></td><td><strong>Zero sectors</strong> — an empty <code>sectors</code> list, while sector times and sector-wise deviation from best lap are both on the stage-1 metric list. <strong>Whether the app derives sectors at debrief time was not checked</strong>, so this may be harmless or may be why a whole metric group cannot appear.</td></tr>
+<tr><td><code>app/src/main/assets/tracks/aruani-grid.tdbtrack</code></td><td><strong>Zero sectors</strong> — an empty <code>sectors</code> list. <strong>Checked 2026-11-08, and it is smaller than it looks:</strong> sector <em>timing</em> does not read it. <code>DebriefPipeline</code> calls <code>SectorTiming.analyse(trace, AutoSectors.sectors(segmentation))</code>, so sectors are <strong>derived from the curvature segmentation at debrief time</strong> and sector times and sector-wise deviation are unaffected. The stored list is read only by <code>MapScene</code> and <code>BackdropFrame</code>, so what is actually missing is <strong>sector markers drawn on the map</strong> — which <em>Next</em> already lists as waiting.</td></tr>
 <tr><td><code>tdb inspect</code></td><td>The <code>gnss_nav</code> channel reports <strong>“535.0 Hz, 53502&nbsp;% jitter”</strong>. Navigation messages arrive in bursts and the rate column assumes periodicity, so <strong>the line is meaningless rather than alarming</strong> — but it reads as a fault and will cost somebody an hour.</td></tr>
 <tr><td>on the phone</td><td>A degenerate backdrop: <code>satellite-v9_12.98307_77.63911_z22_64x64.jpg</code>, <strong>1116 bytes, 64×64</strong>, written 2026-11-06 11:09. It looks like a download that failed and left a stub behind.</td></tr>
 </tbody>
@@ -176,33 +178,31 @@ against a reference — one corroborated lap is a start and not a gate.</p>
 <tr><td>A6</td><td><code>RawProcessingReadiness</code> counts per epoch and reports ephemeris. <strong>The fix is what found carrier phase unusable at Aruani</strong>, and what read 9.6/epoch on 2026-11-07</td><td><a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a></td></tr>
 <tr><td>A7</td><td>A dirty build stamps a hash of its uncommitted diff. <strong>Both the original problem and its cause were wrong</strong></td><td><a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a></td></tr>
 <tr><td><strong>C4</strong></td><td><strong>Ridden 2026-11-07</strong> — four sessions at Aruani, our app <em>and</em> RaceChrono on the Note&nbsp;10, a Pixel running RaceChrono beside it for two of them, phone in a <strong>breast</strong> pocket, log format v4. <strong>The first truth reference this project has ever had</strong>, the first ephemeris recorded, and the first independent check of a lap time. It carried B6, C2 and C3</td><td><a href="19-second-trackday.html">19</a>, <a href="16-what-we-measured.html#aruani-grid-2026-11-07--three-instruments-on-one-ride">16</a></td></tr>
-<tr><td><strong>B8</strong></td><td><strong>Closed negative.</strong> Both halves have run: carrier phase was unusable at Aruani, and raw-Doppler velocity agrees with the vendor chord to 4&nbsp;% where closing the gap needs 1.62×. The raw stream <em>is</em> invertible and carries the same motion the chord already carries. <strong>Not merged, not pushed</strong> — see <em>In flight</em></td><td><a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, <a href="16-what-we-measured.html#the-raw-doppler-solve-2026-11-08">16</a></td></tr>
+<tr><td><strong>B8</strong></td><td><strong>Closed negative.</strong> Both halves have run: carrier phase was unusable at Aruani, and raw-Doppler velocity agrees with the vendor chord to 4&nbsp;% where closing the gap needs 1.62×. The raw stream <em>is</em> invertible and carries the same motion the chord already carries. <strong>The code landed on <code>main</code> 2026-11-08; what to do about ADR 0018 did not come with it</strong></td><td><a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, <a href="16-what-we-measured.html#the-raw-doppler-solve-2026-11-08">16</a></td></tr>
 <tr><td>—</td><td><strong>First-principles architecture review, 2026-11-06</strong> — the pipeline against the stage-1 metric list. One architecture decision, three findings, a redrawn roadmap; <strong>wrote no code</strong></td><td><a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, <em>Now</em></td></tr>
 <tr><td>—</td><td>Two competitor teardowns read from the shipped APKs, and <a href="18-what-the-competitors-do.html">18</a> written from them: borrow, where we are ahead, what to invent. Six follow-ups, all answered (18 §8)</td><td><a href="racechrono-how-it-works/index.html">racechrono-how-it-works/</a>, <a href="trackaddict-how-it-works/index.html">trackaddict-how-it-works/</a>, <a href="18-what-the-competitors-do.html">18</a></td></tr>
 </tbody>
 </table>
 <h2 id="in-flight">In flight</h2>
 
-<p><strong>One branch, and it is a decision rather than a work item.</strong>
-<code>claude/doppler-velocity-1588a6</code> holds <strong>five commits, not merged to
-<code>main</code> and not pushed to any remote</strong> — as of 2026-11-08 the only ref on
-<code>origin</code> is <code>refs/heads/main</code> at <code>0144171</code>. It is based on
-<code>a80502c</code>, four commits behind <code>main</code>’s tip, and it is checked out in
-the worktree <code>.claude/worktrees/lap-debounce-09dca5</code>. Its own write-up is
-<code>RESULT.md</code> on the branch.</p>
-
-<p><strong>Its gate is green and was re-run here rather than taken on trust: 619 tests</strong>
+<p><strong>Nothing. <code>main</code> is the only branch, and it carries everything.</strong>
+The raw-Doppler work merged on 2026-11-08 (<code>1af60c5</code>) and the four 2026-11-07 sessions
+followed it (<code>ec2ac5d</code>), taking <code>main</code> to <strong>619 tests green</strong>
 — <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73,
-<code>:app</code> 56, 0 failures, 0 skipped, plus <code>checkNoAndroidAll</code> (2026-11-08).
-<strong>Whether it lands is Parth’s call and is separate from ADR 0018’s fate</strong>:
-the code is correct and what it measured is that the path does not pay. It also carries the
-<code>GpsSubframe</code> framing fix and a real-payload fixture, worth having whatever happens to
-the tier.</p>
+<code>:app</code> 56, 0 failures, 0 skipped, plus <code>checkNoAndroidAll</code>, re-run here
+rather than taken on trust. <code>RESULT.md</code> at the repository root is the raw-Doppler
+write-up.</p>
 
-<p><strong>Branches: <code>main</code> and that one, and nothing else.</strong> <em>[This section
-claimed six stale branches existed on 2026-11-06. They have since been deleted; checked
-2026-11-08.]</em> Packets 0001–0003 are merged, their branches deleted, contract tags kept;
-packet 0001’s <code>REVIEW.md</code> is superseded by
+<p><strong>The code landing settled nothing about what it measured.</strong> What is open is
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> and, through
+it, ADR 0018 — see <a href="#open-questions">Open questions</a>. <code>tdb doppler</code>
+ends every run under a <code>NOT VALIDATED</code> banner, and it should keep doing so until a
+speed has been compared to a speed reference.</p>
+
+<p><em>[This section claimed six stale branches on 2026-11-06 and five unmerged Doppler commits
+on 2026-11-08. Neither is true now, checked against <code>git ls-remote</code>.]</em> Packets
+0001–0003 are merged, branches deleted, contract tags kept; packet 0001's
+<code>REVIEW.md</code> is superseded by
 <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
 
 <h2 id="next">Next</h2>
@@ -219,9 +219,10 @@ ride (C4) has happened and B8 is closed negative, so <strong>nothing on this lis
 on a trackday except the last two.</strong></p>
 
 <ol>
-<li><strong>Four decisions for Parth, and they block the order rather than any one item.</strong>
-Which phone is primary; ADR 0018 superseded or amended; ADR 0017 adopted or not; whether the
-2026-11-07 logs become fixtures. <a href="#open-questions">Open questions</a> has each one.</li>
+<li><strong>Three decisions for Parth, and they block the order rather than any one item.</strong>
+Which phone is primary; ADR 0018 superseded or amended; ADR 0017 adopted or not.
+<a href="#open-questions">Open questions</a> has each one. <em>(A fourth — whether the
+2026-11-07 logs become fixtures — was taken on 2026-11-08: they are committed.)</em></li>
 <li><strong>B2 — lap detection from path shape. Still the live lap-timing item, and now the
 only one.</strong> Correlating the ridden path against itself finds the lap period without
 needing a gate to be crossed, so an offset common to both passes cancels. <strong>0 and 2 laps
@@ -237,8 +238,8 @@ walkable version. Part 2 needs a track.</li>
 <li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing, not tidy: in the
 track frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap
 comparison, which is what makes sector deviation and trajectory comparison viable at 8&nbsp;m
-absolute accuracy. <strong>The bundled Aruani track has zero sectors</strong> — see the
-defect list.</li>
+absolute accuracy. <strong>The stored Aruani track has no sectors</strong>, which costs map markers
+rather than timing — see the defect list.</li>
 <li><strong>D3 — lap-to-lap trajectory comparison.</strong> Four items on Parth’s stage-1
 list need it. <strong>Not the line against the real track edges</strong> — we will never know
 where the kerb is to a metre — but the deviation of the rider’s own line between their
@@ -318,7 +319,7 @@ but the Note&nbsp;10</strong>: 2026-11-07 ran RaceChrono on the Pixel, not our a
 <li><strong>ADR 0018: superseded, or amended?</strong> Its premise is not supported —
 <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> sets out both
 routes and takes neither. The answer also decides whether the BeiDou/Galileo decode is worth
-doing, and whether the five-commit Doppler branch lands.</li>
+doing. <em>(The code itself landed on 2026-11-08; the decision did not come with it.)</em></li>
 <li><strong>How to adopt the device-independence requirement</strong> — a seventh principle
 in <a href="00-principles.html">00</a>, or
 <a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a> standing alone.
@@ -328,14 +329,18 @@ support</strong>, which is what
 <a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a>’s trust
 verdict already does and which worked on real broken data. That is a capability tier, not a
 device check. <strong>0017 decides nothing and 00 is untouched.</strong></li>
-<li><strong>Do the four 2026-11-07 logs become LFS fixtures?</strong> 69&nbsp;MB. <strong>First
-with ephemeris, first with an independent reference beside them</strong>, so the case is stronger
-than for any previous capture — and it is a size commitment, so it is Parth’s.</li>
+<li><strong><del>Do the four 2026-11-07 logs become LFS fixtures?</del> Answered 2026-11-08:
+yes.</strong> Committed at
+<code>tests/fixtures/sessions/track-aruani-s1..s4-20261107.tdblog</code>, and
+<code>*.tdblog</code> came out of <code>.gitignore</code> with them — a log git hides is a
+log that gets deleted. <strong>Consequence worth knowing:</strong> <code>git add -A</code> will
+now sweep up any session log anywhere in the tree, into LFS rather than git, so the repository
+stays small and the LFS quota does not.</li>
 <li><strong>Was the trip meter read on 2026-11-07?</strong> <strong>C2</strong> and
-<strong>B6</strong> were both listed as carried by that ride, and <strong>nothing in the repo
-records whether either was actually done.</strong> C2 matters more than it did: the Pixel reads
-about +9&nbsp;% over the centreline and <em>only</em> a mechanical reference can tell the
-rider’s line from the Pixel’s scale.</li>
+<strong>B6</strong> were listed as carried by that ride and <strong>nothing records whether
+either was done.</strong> C2 matters more than it did: the Pixel reads about +9&nbsp;% over the
+centreline, and only a mechanical reference separates the rider’s line from the Pixel’s
+scale.</li>
 <li><strong>How is the trace registered against the satellite backdrop?</strong> Needs deciding
 before the map ships: at 5–10&nbsp;m absolute accuracy the trace <strong>will</strong> draw
 visibly off the track and a rider will read a correct app as broken.

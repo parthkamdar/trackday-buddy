@@ -59,19 +59,30 @@ that day's app-to-app comparison worthless.</li>
 reference.</li>
 </ul>
 
-<h3 id="11-the-raw-logs-are-not-in-the-repository">1.1 The raw logs are not in the repository</h3>
+<h3 id="11-where-the-logs-are">1.1 Where the logs are — committed, as of 2026-11-08</h3>
 
-<p>They are at <code>pulled/20261107-073919.tdblog</code>,
-<code>pulled/20261107-080237.tdblog</code>, <code>pulled/20261107-095351.tdblog</code> and
-<code>pulled/20261107-101830.tdblog</code> on Parth's Ubuntu machine, <strong>69&nbsp;MB in
-total, and gitignored</strong> — <code>.gitignore</code> excludes <code>*.tdblog</code>
-everywhere except <code>tests/fixtures/</code>. <strong>Nothing in this document can be
-reproduced from a clean clone.</strong></p>
+<p><strong>All four are LFS fixtures on <code>main</code></strong> (<code>ec2ac5d</code>,
+2026-11-08), so <strong>everything in this document reproduces from a clean clone</strong> after
+<code>git lfs pull</code>. They sat in an ignored <code>pulled/</code> directory for a day first,
+and the commit that kept them also <strong>removed <code>*.tdblog</code> from
+<code>.gitignore</code> entirely</strong> — a log git hides is a log that gets deleted. Every
+<code>.tdblog</code> anywhere in the tree is now LFS-tracked by <code>.gitattributes</code>, so a
+pulled session shows up in <code>git status</code> on purpose and has to be dealt with
+deliberately.</p>
 
-<p>Whether they become LFS fixtures is <strong>undecided and Parth's call</strong> — see
-<a href="#5-decisions-not-taken">§5</a>. The case for it is stronger than for any previous
-capture: they are the first logs with the phone's own ephemeris and the first with an
-independent distance reference beside them.</p>
+<table>
+<thead>
+<tr><th>called here</th><th>in the repository</th></tr>
+</thead>
+<tbody>
+<tr><td><code>073919</code></td><td><code>tests/fixtures/sessions/track-aruani-s1-20261107.tdblog</code></td></tr>
+<tr><td><code>080237</code></td><td><code>tests/fixtures/sessions/track-aruani-s2-20261107.tdblog</code></td></tr>
+<tr><td><code>095351</code></td><td><code>tests/fixtures/sessions/track-aruani-s3-20261107.tdblog</code></td></tr>
+<tr><td><code>101830</code></td><td><code>tests/fixtures/sessions/track-aruani-s4-20261107.tdblog</code></td></tr>
+</tbody>
+</table>
+
+<p><code>tests/fixtures/sessions/README.md</code> says what each one is kept for.</p>
 
 <h3 id="12-the-first-ephemeris-this-project-has-ever-recorded">1.2 The first ephemeris this project has ever recorded</h3>
 
@@ -427,7 +438,7 @@ separate them.</li>
 
 <h2 id="5-decisions-not-taken">5. Decisions this day raised and did not take</h2>
 
-<p>All four are Parth's, and all four are on the
+<p>Three of the four remain Parth's, and all of them are on the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a>.
 <strong>Nothing here decides any of them.</strong></p>
 
@@ -453,22 +464,25 @@ report what it cannot support</strong> — which is what
 verdict already does, and which is exactly what worked in
 <a href="#23-our-honesty-held-where-racechronos-did-not">§2.3</a>. That is a capability tier,
 not a device check, and it is the shape 0017 asks for.</li>
-<li><strong>Whether these four logs become LFS fixtures.</strong> 69&nbsp;MB. First with
-ephemeris, first with an independent reference. See
-<a href="#11-the-raw-logs-are-not-in-the-repository">§1.1</a>.</li>
+<li><strong><del>Whether these four logs become LFS fixtures.</del> Taken on 2026-11-08 —
+they are committed</strong>, and <code>*.tdblog</code> came out of <code>.gitignore</code> with
+them. See <a href="#11-where-the-logs-are">§1.1</a>.</li>
 </ol>
 
 <hr>
 
 <h2 id="6-how-to-reproduce-any-of-this">6. How to reproduce any of this</h2>
 
-<p><strong>You cannot, from a clean clone</strong> — see
-<a href="#11-the-raw-logs-are-not-in-the-repository">§1.1</a>. With the logs present on Parth's
-machine:</p>
+<p><strong>From a clean clone, after <code>git lfs pull</code></strong> — the logs are
+committed (<a href="#11-where-the-logs-are">§1.1</a>). The session that could support TDCP,
+and whose lap <a href="#22-our-lap-timing-corroborated">§2.2</a> corroborates:</p>
 
-<pre><code class="language-bash">./tdb inspect pulled/20261107-080237.tdblog</code></pre>
+<pre><code class="language-bash">./tdb inspect tests/fixtures/sessions/track-aruani-s2-20261107.tdblog</code></pre>
 
-<pre><code class="language-bash">./tdb ride pulled/20261107-101830.tdblog</code></pre>
+<p>The ruined session of <a href="#23-our-honesty-held-where-racechronos-did-not">§2.3</a>,
+where the app reports <code>0 clean of 2</code>:</p>
+
+<pre><code class="language-bash">./tdb ride tests/fixtures/sessions/track-aruani-s4-20261107.tdblog</code></pre>
 
 <p>The RaceChrono figures on both phones are <strong>hand-read from screenshots</strong>, which
 is the only capture route available (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).

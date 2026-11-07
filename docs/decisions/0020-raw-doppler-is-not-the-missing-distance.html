@@ -28,14 +28,16 @@ answer was no.</li>
 </ul>
 
 <div class="status-card">
-<p><strong>Where the code is.</strong> On branch
-<code>claude/doppler-velocity-1588a6</code>, <strong>five commits, not merged to
-<code>main</code> and not pushed to any remote</strong> (checked 2026-11-08: the only ref on
-<code>origin</code> is <code>refs/heads/main</code> at <code>0144171</code>). The branch is
-based on <code>a80502c</code>, four commits behind <code>main</code>'s tip. Its own write-up is
-<code>RESULT.md</code> on that branch, and it is the source for every figure below.</p>
-<p><strong>Whether it lands is a separate decision from this one.</strong> The code is correct
-and tested; what this ADR is about is what it is worth.</p>
+<p><strong>The code has landed; the decision has not.</strong> The raw-Doppler work merged to
+<code>main</code> on 2026-11-08 (<code>1af60c5</code>), taking the gate to <strong>619 tests
+green</strong> across all four projects — 0 failures, 0 skipped, re-run independently rather
+than taken on trust. <code>RESULT.md</code> at the repository root is its own write-up and the
+source for every figure below. <em>[This card first said the work was five unmerged, unpushed
+commits on <code>claude/doppler-velocity-1588a6</code>. It was, for about an hour.]</em></p>
+<p><strong>That changes nothing about this ADR.</strong> The code being correct and merged is
+not the question; what it is <em>worth</em> is, and the answer below is that it does not buy the
+distance. <code>tdb doppler</code> still ends every run under a <code>NOT VALIDATED</code>
+banner.</p>
 </div>
 
 <h2 id="context">Context</h2>
