@@ -38,6 +38,11 @@ usage:
                                   place a start/finish on a loop you have ridden
                                   --at <lat>,<lon> | --at-seconds <t>
                                   [--name "<name>"] [--width <m>]
+  tdb doppler <session.tdblog>    our own velocity from raw Doppler, against the
+                                  vendor engine's, on the same ride
+                                  [--ephemeris <nav.rnx[.gz]>]  broadcast nav from
+                                      outside the log: a diagnostic, not the product path
+                                  [--csv] [--every N] [--max-epochs N]
   tdb providers <session.tdblog>  GPS_PROVIDER against FUSED_PROVIDER, same ride,
                                   same pipeline. Needs a log recorded by a v3 build
   tdb ride    <session.tdblog>    what a ride contained: distance, top speed, braking.
@@ -71,6 +76,7 @@ public fun main(args: Array<String>) {
         "import-osm" -> exitProcess(ImportOsm.run(args.drop(1)))
         "make-track" -> exitProcess(MakeTrack.run(args.drop(1)))
         "ride" -> exitProcess(RideReport.run(args.drop(1)))
+        "doppler" -> exitProcess(Doppler.run(args.drop(1)))
         "providers" -> exitProcess(Providers.run(args.drop(1)))
         "debrief" -> exitProcess(DebriefReport.run(args.drop(1)))
         "corners" -> exitProcess(Corners.run(args.drop(1)))
