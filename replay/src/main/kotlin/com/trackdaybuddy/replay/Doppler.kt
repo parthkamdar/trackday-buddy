@@ -273,13 +273,29 @@ internal object Doppler {
                     "sf3 ${counts.bySubframeId[3]}, sf4 ${counts.bySubframeId[4]}, " +
                     "sf5 ${counts.bySubframeId[5]})",
             )
-            println("    not a GPS subframe  ${counts.unframed}, wrong message type ${counts.wrongType}")
-            println("    inversion undone    ${counts.inverted}")
+            println(
+                "    convention          " +
+                    if (counts.byConvention.isEmpty()) {
+                        "(none framed)"
+                    } else {
+                        counts.byConvention.entries.joinToString(", ") { "${it.key} x${it.value}" }
+                    },
+            )
+            println(
+                "    wrong message type  ${counts.wrongType}, wrong length " +
+                    "${counts.wrongLength}, no preamble ${counts.notASubframe}",
+            )
+            println(
+                "    receiver lost a word ${counts.unrecoverableWord}   " +
+                    "(handed over as a 0x_BADC0DE sentinel; the receiver's loss, not ours)",
+            )
             println(
                 "    parity did not hold ${counts.parityFailed}" +
-                    if (counts.parityFailed > 0 && counts.parityFailed == counts.offered) {
-                        "   <-- ALL of them. Either the platform de-inverts the data" +
-                            " bits before getData(), or GpsSubframeParity is wrong."
+                    if (counts.parityFailed > 0 &&
+                        counts.parityFailed >= counts.bySubframeId.drop(1).sum()
+                    ) {
+                        "   <-- MORE FAILURES THAN SUCCESSES. The framing is wrong; see" +
+                            " GpsSubframe and GpsSubframeRealDataTest."
                     } else {
                         ""
                     },
@@ -385,9 +401,56 @@ internal object Doppler {
     }
 
     private fun printDistances(file: File, gnss: GnssRecords, solved: List<DopplerEpoch>) {
-        // Ours: integrate the solved speed across consecutive solved epochs. A gap is a
-        // gap — nothing is interpolated across a suppressed epoch, because the whole
-        // point of suppressing it was that we do not know what happened there.
+        // The vendor side comes from the **ingested** session, not from the raw fix
+        // records, and the distances come from PathLength. Both matter. Ingest drops the
+        // fixes the pipeline does not trust — including, since log v3, the ones whose
+        // speed the receiver never reported and which arrive as NaN — so comparing
+        // against raw records would be comparing against fixes the product itself
+        // discards. And PathLength is the one definition of distance in this project
+        // (its own KDoc says why); a chord computed here instead would be a second one,
+        // and the two would disagree about a standstill.
+        val records = LogReader.open(file).use { it.records().toList() }
+        val session = SessionIngest.ingest(records.asSequence(), FixProvider.GNSS)
+        val samples = session.fixes
+
+        var chord = 0.0
+        var vendorDoppler = 0.0
+        var sessionSeconds = 0.0
+        for (i in 1 until samples.size) {
+            chord += PathLength.between(samples[i - 1], samples[i])
+            vendorDoppler += PathLength.dopplerBetween(samples[i - 1], samples[i])
+            sessionSeconds += (samples[i].tNanos - samples[i - 1].tNanos) / 1e9
+        }
+
+        println("SPEED, PAIRED WITH THE VENDOR FIX ON THE SAME EPOCHS")
+        val pairs = solved.mapNotNull { epoch ->
+            val ours = (epoch.groundSpeedMps as? Metric.Known)?.value ?: return@mapNotNull null
+            val sample = nearestSample(samples, epoch.tNanos) ?: return@mapNotNull null
+            ours to sample.speedMps
+        }
+        if (pairs.isEmpty()) {
+            println("  no solved epoch had a usable vendor fix beside it")
+        } else {
+            printQuantiles("  raw Doppler, m/s      ", pairs.map { it.first })
+            printQuantiles("  vendor fix, m/s       ", pairs.map { it.second })
+            val moving = pairs.filter { it.second > PathLength.STANDSTILL_SPEED_MPS }
+            if (moving.isNotEmpty()) {
+                printQuantiles("  ratio while moving    ", moving.map { it.first / it.second })
+                println(
+                    "  Over ${moving.size} epochs where the vendor said the motorcycle was moving.",
+                )
+                println(
+                    "  The median is the one to read: the ratio's denominator can be small, so",
+                )
+                println("  its upper tail says more about slow epochs than about the channel.")
+            }
+        }
+        println()
+
+        // Ours: integrate the solved speed across consecutive solved epochs, and measure
+        // the vendor's two ways over the *same* intervals so the three cover the same
+        // riding. A gap is left a gap — nothing is interpolated across a suppressed
+        // epoch, because the point of suppressing it was that we do not know.
         var ourDistance = 0.0
         var ourVariance = 0.0
         var vendorOverSameIntervals = 0.0
@@ -405,73 +468,26 @@ internal object Doppler {
             }
             val sa = a.groundSpeedMps as? Metric.Known ?: continue
             val sb = b.groundSpeedMps as? Metric.Known ?: continue
+            val fa = nearestSample(samples, a.tNanos)
+            val fb = nearestSample(samples, b.tNanos)
+            if (fa == null || fb == null || fa.tNanos == fb.tNanos) {
+                skipped++
+                continue
+            }
             ourDistance += (sa.value + sb.value) / 2.0 * dt
             val step = (sa.uncertainty + sb.uncertainty) / 2.0 * dt
             ourVariance += step * step
             secondsIntegrated += dt
             integrated++
-
-            // The same interval, measured the vendor's two ways, so that the three
-            // figures cover the same stretch of riding rather than three different ones.
-            val fa = nearestFix(gnss.fixes, a.tNanos)
-            val fb = nearestFix(gnss.fixes, b.tNanos)
-            if (fa != null && fb != null && fa.tNanos != fb.tNanos) {
-                val va = fa.speedMps.toDouble()
-                val vb = fb.speedMps.toDouble()
-                if (va.isFinite() && vb.isFinite()) {
-                    vendorOverSameIntervals += (va + vb) / 2.0 * dt
-                }
-                chordOverSameIntervals += haversineLikeChord(fa, fb)
-            }
+            vendorOverSameIntervals += PathLength.dopplerBetween(fa, fb)
+            chordOverSameIntervals += PathLength.between(fa, fb)
         }
-
-        val records = LogReader.open(file).use { it.records().toList() }
-        val session = SessionIngest.ingest(records.asSequence(), FixProvider.GNSS)
-        var chord = 0.0
-        var vendorDoppler = 0.0
-        var sessionSeconds = 0.0
-        for (i in 1 until session.fixes.size) {
-            chord += PathLength.between(session.fixes[i - 1], session.fixes[i])
-            vendorDoppler += PathLength.dopplerBetween(session.fixes[i - 1], session.fixes[i])
-            sessionSeconds += (session.fixes[i].tNanos - session.fixes[i - 1].tNanos) / 1e9
-        }
-
-        println("SPEED, PAIRED WITH THE VENDOR FIX ON THE SAME EPOCHS")
-        val pairs = solved.mapNotNull { epoch ->
-            val ours = (epoch.groundSpeedMps as? Metric.Known)?.value ?: return@mapNotNull null
-            val fix = nearestFix(gnss.fixes, epoch.tNanos) ?: return@mapNotNull null
-            val theirs = fix.speedMps.toDouble()
-            if (!theirs.isFinite()) null else ours to theirs
-        }
-        if (pairs.isEmpty()) {
-            println("  no solved epoch had a vendor fix with a speed")
-        } else {
-            printQuantiles("  raw Doppler, m/s      ", pairs.map { it.first })
-            printQuantiles("  vendor fix, m/s       ", pairs.map { it.second })
-            val moving = pairs.filter { it.second > PathLength.STANDSTILL_SPEED_MPS }
-            if (moving.isNotEmpty()) {
-                printQuantiles(
-                    "  ratio while moving    ",
-                    moving.map { it.first / it.second },
-                )
-                println(
-                    "  Over ${moving.size} epochs where the vendor said the motorcycle was moving. A",
-                )
-                println(
-                    "  median ratio above 1 is the ADR 0018 finding: the vendor speed channel",
-                )
-                println("  reading low against the satellites' own measurements.")
-            }
-        }
-        println()
 
         println("DISTANCE")
-        println(
-            "  Over the whole session (${format(sessionSeconds, 0)} s of fixes):",
-        )
+        println("  Over the whole session (${format(sessionSeconds, 0)} s of usable fixes):")
         println(
             "    vendor chord        ${format(chord, 1)} m   " +
-                "(${session.fixes.size} usable fixes, what the product ships today)",
+                "(${samples.size} usable fixes, what the product ships today)",
         )
         println("    vendor Doppler      ${format(vendorDoppler, 1)} m   (integrating the fix speed)")
         println()
@@ -494,33 +510,49 @@ internal object Doppler {
                 "    raw Doppler / vendor chord     ${format(ourDistance / chordOverSameIntervals, 3)}",
             )
             println(
-                "  Only these three are comparable: the whole-session figures above cover",
+                "  Only these three are comparable. The whole-session figures above cover",
             )
             println(
                 "  ${format(sessionSeconds, 0)} s and this solve covers " +
                     "${format(secondsIntegrated, 0)} s, so dividing one by the other would",
             )
             println("  measure how many epochs solved and nothing about distance.")
+            if (secondsIntegrated < 0.5 * sessionSeconds) {
+                println()
+                println(
+                    "  COVERAGE IS ${format(100.0 * secondsIntegrated / sessionSeconds, 0)} % " +
+                        "OF THE SESSION. These ratios are a sample of $integrated intervals",
+                )
+                println(
+                    "  chosen by satellite availability, not by anything about the riding, so",
+                )
+                println("  they do not extrapolate to the session's distance.")
+            }
         }
     }
 
     /**
-     * The horizontal chord between two raw fixes, in metres.
+     * The nearest **ingested** fix to [tNanos], which is the coarse anchor of ADR 0018.
      *
-     * [PathLength] is the one definition of distance in this project and it takes
-     * ingested samples; this is the same chord for two raw log records, which is what a
-     * paired interval has to hand. It is a diagnostic path and it agrees with
-     * [PathLength.between] by construction — the local tangent plane at the first fix.
+     * Nearest rather than interpolated, and the reason is the error budget rather than
+     * laziness: a second of fix age moves the receiver by at most 60 m, which moves the
+     * line of sight by 3 microradians, which is 0.01 m/s.
      */
-    private fun haversineLikeChord(a: LogRecord.GnssFix, b: LogRecord.GnssFix): Double {
-        if (!a.speedMps.toDouble().isFinite() || !b.speedMps.toDouble().isFinite()) return 0.0
-        if (a.speedMps < PathLength.STANDSTILL_SPEED_MPS &&
-            b.speedMps < PathLength.STANDSTILL_SPEED_MPS
-        ) {
-            return 0.0
+    private fun nearestSample(
+        samples: List<com.trackdaybuddy.core.session.FixSample>,
+        tNanos: Long,
+    ): com.trackdaybuddy.core.session.FixSample? {
+        if (samples.isEmpty()) return null
+        var best = samples[0]
+        var bestGap = abs(samples[0].tNanos - tNanos)
+        for (sample in samples) {
+            val gap = abs(sample.tNanos - tNanos)
+            if (gap < bestGap) {
+                bestGap = gap
+                best = sample
+            }
         }
-        val frame = com.trackdaybuddy.core.geo.EnuFrame(GeoPoint(a.latDeg, a.lonDeg, a.altM))
-        return frame.toEnu(GeoPoint(b.latDeg, b.lonDeg, b.altM)).horizontalNorm
+        return best
     }
 
     private fun printCsv(epochs: List<DopplerEpoch>) {

@@ -24,19 +24,30 @@ public class GpsEphemerisStore {
         var offered: Long = 0,
         /** Skipped because the message type is not one this decoder reads. */
         var wrongType: Long = 0,
-        /** The payload did not frame as a GPS L1 C/A subframe. */
-        var unframed: Long = 0,
-        /** Framed, and needed the standard's data-bit inversion undone first. */
-        var inverted: Long = 0,
+        /** Not forty bytes, so not a GPS L1 C/A payload. */
+        var wrongLength: Long = 0,
         /**
-         * Framed, and the IS-GPS-200 parity did not hold on the bytes as handed over.
+         * Carried a word the receiver could not recover.
          *
-         * Watch this one on the first log that carries navigation messages. A handful
-         * is ordinary — a message caught mid-corruption. All of them means either the
-         * platform de-inverts the data bits before `getData()` or the parity table in
-         * [GpsSubframeParity] is wrong, and [GpsSubframe] explains how to tell.
+         * See [FramingResult.Rejection.UNRECOVERABLE_WORD]. About 3 % of GPS payloads on
+         * the 2026-11-07 sessions. Counted apart from [parityFailed] so that the
+         * receiver's own failures are not read as the decoder's.
+         */
+        var unrecoverableWord: Long = 0,
+        /** Forty bytes with no GPS preamble in either convention. */
+        var notASubframe: Long = 0,
+        /**
+         * Looked like a GPS subframe and the parity held in neither convention.
+         *
+         * **This is the counter that catches a broken decoder.** It read 436 of 436 on
+         * the first v4 logs, which is how the framing defect was found; it reads 15 of
+         * 450 now, and those fifteen are [unrecoverableWord] cases counted here before
+         * the sentinel check existed. A handful is ordinary. All of them means the
+         * framing is wrong, and [GpsSubframe] says how to tell.
          */
         var parityFailed: Long = 0,
+        /** Framed subframes by the convention their parity proved them to be. */
+        val byConvention: MutableMap<NavMessageConvention, Long> = LinkedHashMap(),
         /** Framed subframes by id 1..5, index 0 unused. */
         val bySubframeId: LongArray = LongArray(6),
         /** Complete, self-consistent element sets produced. */
@@ -76,13 +87,27 @@ public class GpsEphemerisStore {
             counts.wrongType++
             return null
         }
-        val subframe = GpsSubframe.parse(record.data)
-        if (subframe == null) {
-            counts.unframed++
-            return null
+        val subframe = when (val framing = GpsSubframe.frame(record.data)) {
+            is FramingResult.Framed -> framing.subframe
+            FramingResult.Rejection.WRONG_LENGTH -> {
+                counts.wrongLength++
+                return null
+            }
+            FramingResult.Rejection.UNRECOVERABLE_WORD -> {
+                counts.unrecoverableWord++
+                return null
+            }
+            FramingResult.Rejection.NOT_A_SUBFRAME -> {
+                counts.notASubframe++
+                return null
+            }
+            FramingResult.Rejection.PARITY_FAILED -> {
+                counts.parityFailed++
+                return null
+            }
         }
-        if (subframe.inversionApplied) counts.inverted++
-        if (!subframe.parityValid) counts.parityFailed++
+        counts.byConvention[subframe.convention] =
+            (counts.byConvention[subframe.convention] ?: 0L) + 1L
         counts.bySubframeId[subframe.subframeId]++
 
         val partial = partials.getOrPut(record.svid) { Partial() }

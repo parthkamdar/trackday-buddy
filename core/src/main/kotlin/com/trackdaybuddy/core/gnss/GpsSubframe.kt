@@ -1,6 +1,69 @@
 package com.trackdaybuddy.core.gnss
 
 /**
+ * Which shape a navigation message payload arrived in.
+ *
+ * Both are the same subframe; they differ in what the platform did to it before handing
+ * it over. [GpsSubframe.frame] determines which by parity rather than assuming, and the
+ * answer is reported per message so a session can be asked rather than argued about.
+ */
+public enum class NavMessageConvention {
+    /**
+     * The air interface as IS-GPS-200 §20.3.5 transmits it: the 24 data bits are
+     * complemented when the previous word's bit 30 is set, the 6 parity bits are not.
+     *
+     * No log this project holds arrives this way. It is supported because it is what the
+     * standard specifies, and because a different chipset may well deliver it.
+     */
+    WIRE,
+
+    /**
+     * What the Galaxy Note 10 delivers: the **whole thirty bits** complemented when the
+     * previous word's bit 30 is set.
+     *
+     * Complementing all thirty undoes the data-bit inversion and takes the parity bits
+     * along with it, so the data bits read true exactly as given and the parity bits are
+     * the transmitted ones complemented. Measured on four sessions from 2026-11-07:
+     * 3 915 of 3 915 words and 435 of 435 subframes.
+     */
+    PRE_DEINVERTED,
+}
+
+/** What [GpsSubframe.frame] made of forty bytes. */
+public sealed interface FramingResult {
+
+    /** The subframe, in whichever convention its parity proved it to be. */
+    public data class Framed(val subframe: GpsSubframe) : FramingResult
+
+    /** Why these bytes are not a GPS subframe this decoder can read. */
+    public enum class Rejection : FramingResult {
+        /** Not forty bytes. Galileo I/NAV and BeiDou D2 pages are other lengths. */
+        WRONG_LENGTH,
+
+        /**
+         * A word the receiver could not recover, handed over as a sentinel.
+         *
+         * The Note 10 writes `0x8BADC0DE` or `0xCBADC0DE` into a word it failed to
+         * decode — "bad code", and the top two bits give it away, because
+         * `GnssNavigationMessage.getData()` specifies those two bits as unused. 15 of
+         * 450 GPS payloads across the 2026-11-07 sessions carry one. Parity would
+         * reject them anyway; naming them separately keeps a corrupt word from being
+         * counted as a decoder failure.
+         */
+        UNRECOVERABLE_WORD,
+
+        /** No preamble in either convention, so not a GPS L1 C/A subframe at all. */
+        NOT_A_SUBFRAME,
+
+        /**
+         * A GPS subframe by its preamble, and the parity did not hold in either
+         * convention. One message is ordinary; all of them means the framing is wrong.
+         */
+        PARITY_FAILED,
+    }
+}
+
+/**
  * One GPS L1 C/A subframe, framed and bit-addressable in IS-GPS-200 numbering.
  *
  * Android hands a GPS L1 C/A navigation message over as 40 bytes: ten 30-bit words,
@@ -14,51 +77,40 @@ package com.trackdaybuddy.core.gnss
  * ## Why a field may not cross a word boundary
  *
  * [bits] refuses a run that spans two words, because bits 25..30 of every word are
- * parity and a field that appears to span them is a transcription error in the caller's
+ * parity and a field appearing to span them is a transcription error in the caller's
  * offsets, not a field. The split parameters — `M0`, `e`, `sqrtA`, `OMEGA0`, `i0`,
  * `omega` — are genuinely sent in two pieces either side of a parity group, and
- * [splitBits] joins those two pieces explicitly. A mistyped offset therefore throws
- * here instead of returning a number wrong by a factor of two.
+ * [splitBits] joins those explicitly.
  *
- * ## Data-bit inversion, decided rather than assumed
+ * ## The convention is decided by parity, and that cost a round
  *
- * IS-GPS-200 §20.3.5 sends a word's 24 data bits inverted when bit 30 of the preceding
- * word is a one. Whether the Android platform undoes that before `getData()` is **not
- * stated in its documentation**, and the two readings differ on about half the words of
- * a subframe — which decodes to an orbit that is wrong by hundreds of metres without
- * looking wrong at all. The preamble and the subframe ID cannot settle it: subframe 2's
- * ID inverts to 5 and subframe 3's to 4, both inside the valid range, so for exactly
- * the two subframes this project needs, both readings frame.
+ * Whether the platform undoes §20.3.5's data-bit inversion before `getData()` is not
+ * stated in its documentation. This class first guessed — it applied the standard's
+ * de-inversion — and **every real subframe failed**: 0 of 436 passed parity on the first
+ * four v4 logs, and not one element set was built. The guess was wrong in a way no
+ * synthetic test could catch, because the test builder and the decoder shared it.
  *
- * What settles it is the parity, because the inversion is inside the parity equations
- * (see [GpsSubframeParity]). Parity holding on the bytes as handed over means those
- * bytes are raw, and the standard's de-inversion is the right reading.
+ * What the real payloads say, and it is not ambiguous:
  *
- * So [parse] applies the standard de-inversion, and reports in [parityValid] whether
- * the parity agreed. Two things follow, and both matter more than they look:
+ * - The subframe ID read straight out of the given bits matches Android's own
+ *   `getSubmessageId()` on **435 of 435** messages. After the standard's data-bit
+ *   de-inversion it matches **0 of 435**. The data bits arrive true.
+ * - Putting back a complement of the **whole thirty bits** and applying Table 20-XIV
+ *   then holds on **3 915 of 3 915 words**, 435 of 435 subframes. See
+ *   [NavMessageConvention.PRE_DEINVERTED].
  *
- * - **[parityValid] true** is a positive confirmation that the payload is raw and this
- *   decode is reading it as the standard says. Fifty-four bits of Hamming check; a
- *   wrong reading passes with probability 2⁻⁵⁴.
- * - **[parityValid] false** means one of three things, and the first v4 log will say
- *   which: the message is corrupt, or the platform de-inverted the data bits before
- *   handing them over, or the parity table here is wrong. It is not used to reject the
- *   message, because rejecting on an unvalidated table would discard an entire session
- *   silently. [GpsEphemerisStore.Counts] carries the tally instead, and a session where
- *   parity never once holds is the signal to look here.
- *
- * Where the standard reading does not frame at all but the bytes as given do, the bytes
- * as given are used: that is the one case where the "platform already de-inverted"
- * reading is unambiguous.
- *
+ * So [frame] tries both conventions and lets the parity choose. Parity is now a
+ * **precondition** rather than a report, which it could not be while the table itself
+ * was unvalidated: 54 bits of Hamming check per subframe means a reading that is wrong
+ * about the convention is accepted with probability 2⁻⁵⁴. The lesson is recorded in
+ * `GpsSubframeRealDataTest`, which decodes committed payloads from an actual phone —
+ * a synthetic round-trip has been shown not to be enough.
  */
 public class GpsSubframe private constructor(
-    /** Ten words, each the true 30 bits with any data-bit inversion already undone. */
+    /** Ten words, each holding the **true** 24 data bits in its top 24. */
     private val words: IntArray,
-    /** True when the standard's D30*-driven inversion had to be undone here. */
-    public val inversionApplied: Boolean,
-    /** True when the six parity bits of words 2..10 check out against the data. */
-    public val parityValid: Boolean,
+    /** Which shape the payload arrived in. Decided by parity, never assumed. */
+    public val convention: NavMessageConvention,
 ) {
 
     /** 1..5 — which of the five subframes this is. Bits 50..52. */
@@ -125,7 +177,7 @@ public class GpsSubframe private constructor(
         msbLength + lsbLength,
     )
 
-    /** The ten 30-bit words, for the parity check and for tests. */
+    /** The ten words as this subframe holds them, for tests. */
     internal fun wordsCopy(): IntArray = words.copyOf()
 
     public companion object {
@@ -140,58 +192,66 @@ public class GpsSubframe private constructor(
         public const val PREAMBLE: Int = 0x8B
 
         /**
-         * The subframe in [data], or null if these 40 bytes are not one this can read.
+         * The subframe in [data], or null if these forty bytes are not one.
          *
-         * Null rather than an exception: a session holds thousands of navigation
-         * messages, many from a constellation or message family this decoder does not
-         * handle, so a payload that is not a GPS subframe is the normal case.
+         * A session holds thousands of navigation messages, most from a constellation or
+         * message family this decoder does not handle, so "not a GPS subframe" is the
+         * normal case rather than an error. [frame] gives the reason.
          */
-        public fun parse(data: ByteArray): GpsSubframe? {
-            if (data.size != PAYLOAD_BYTES) return null
-            val transmitted = IntArray(10)
+        public fun parse(data: ByteArray): GpsSubframe? =
+            (frame(data) as? FramingResult.Framed)?.subframe
+
+        /** [parse], with the reason when it comes to nothing. */
+        public fun frame(data: ByteArray): FramingResult {
+            if (data.size != PAYLOAD_BYTES) return FramingResult.Rejection.WRONG_LENGTH
+
+            val given = IntArray(10)
             for (w in 0 until 10) {
                 val b0 = data[w * 4].toInt() and 0xFF
                 val b1 = data[w * 4 + 1].toInt() and 0xFF
                 val b2 = data[w * 4 + 2].toInt() and 0xFF
                 val b3 = data[w * 4 + 3].toInt() and 0xFF
-                transmitted[w] = ((b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3) and WORD_MASK
+                val value = (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
+                // The contract says the top two bits are unused. A set bit there is the
+                // receiver's sentinel for a word it could not recover, not a word.
+                if (value ushr 30 != 0) return FramingResult.Rejection.UNRECOVERABLE_WORD
+                given[w] = value
             }
 
-            // Parity is computed over the bits **as transmitted** and the inversion
-            // is inside its equations, so it answers which reading these bytes are:
-            // see GpsSubframeParity. It is the same answer for both candidates, which
-            // is the point — it says whether the payload is raw.
-            val parityValid = GpsSubframeParity.checks(transmitted)
-
-            // The standard reading: undo §20.3.5's inversion. Word 1 is anchored by the
-            // preamble; after that a word's data bits are inverted exactly when bit 30
-            // of the word before it — as transmitted — is a one.
-            val deinverted = IntArray(10)
-            var previousD30 = if (preambleOf(transmitted[0]) == PREAMBLE) 0 else 1
-            for (w in 0 until 10) {
-                deinverted[w] = if (previousD30 == 1) invertDataBits(transmitted[w]) else transmitted[w]
-                previousD30 = transmitted[w] and 1
+            // The platform's own shape first, because it is the one every log we hold
+            // actually uses. Its data bits are already true, so the words go in as given.
+            if (GpsSubframeParity.checksPreDeinverted(given)) {
+                val subframe = GpsSubframe(given, NavMessageConvention.PRE_DEINVERTED)
+                if (subframe.isStructurallyValid()) return FramingResult.Framed(subframe)
             }
 
-            val standard = GpsSubframe(
-                words = deinverted,
-                inversionApplied = !deinverted.contentEquals(transmitted),
-                parityValid = parityValid,
-            )
-            if (standard.isStructurallyValid()) return standard
+            // The wire form, for a chipset that hands the air interface straight over.
+            if (GpsSubframeParity.checksWire(given)) {
+                val subframe = GpsSubframe(deinvertDataBits(given), NavMessageConvention.WIRE)
+                if (subframe.isStructurallyValid()) return FramingResult.Framed(subframe)
+            }
 
-            // The standard reading does not frame. The remaining possibility is that
-            // the platform de-inverted the data bits before handing them over, in
-            // which case the bytes as given are already true. Parity cannot hold in
-            // that case, so this branch is only ever reached with parityValid false.
-            val asGiven = GpsSubframe(transmitted, inversionApplied = false, parityValid = parityValid)
-            return if (asGiven.isStructurallyValid()) asGiven else null
+            // Neither convention's parity held. Say whether this even looked like a GPS
+            // subframe, because most payloads in a multi-constellation stream do not.
+            val preamble = preambleOf(given[0])
+            val complementedPreamble = preambleOf(given[0] xor GpsSubframeParity.WORD_MASK)
+            return if (preamble == PREAMBLE || complementedPreamble == PREAMBLE) {
+                FramingResult.Rejection.PARITY_FAILED
+            } else {
+                FramingResult.Rejection.NOT_A_SUBFRAME
+            }
         }
 
-        private const val WORD_MASK = (1 shl 30) - 1
-
-        /** Flips the 24 data bits and leaves the 6 parity bits alone. */
-        private fun invertDataBits(word: Int): Int = word xor (0xFFFFFF shl 6)
+        /** The wire form's data-bit inversion undone, anchored on the preamble. */
+        private fun deinvertDataBits(given: IntArray): IntArray {
+            val out = IntArray(10)
+            var previousD30 = if (preambleOf(given[0]) == PREAMBLE) 0 else 1
+            for (w in 0 until 10) {
+                out[w] = if (previousD30 == 1) given[w] xor (0xFFFFFF shl 6) else given[w]
+                previousD30 = given[w] and 1
+            }
+            return out
+        }
 
         private fun preambleOf(word: Int): Int = (word shr 22) and 0xFF
 
@@ -205,6 +265,5 @@ public class GpsSubframe private constructor(
         preambleOf(words[0]) == PREAMBLE && subframeId in 1..5
 
     override fun toString(): String =
-        "GpsSubframe(id=$subframeId, tow=${transmissionTowSeconds}s, " +
-            "inversionApplied=$inversionApplied, parityValid=$parityValid)"
+        "GpsSubframe(id=$subframeId, tow=${transmissionTowSeconds}s, convention=$convention)"
 }

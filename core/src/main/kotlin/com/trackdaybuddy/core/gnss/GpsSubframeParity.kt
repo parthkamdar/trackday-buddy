@@ -3,28 +3,44 @@ package com.trackdaybuddy.core.gnss
 /**
  * The six parity bits IS-GPS-200 appends to every 30-bit navigation word.
  *
- * It is a (32, 26) extended Hamming code computed over the word's 24 data bits plus the
- * last two bits of the **previous** word, which is why a single word cannot be checked
- * on its own and why word 1 of a subframe is never checkable from one message: its
- * predecessor is the previous subframe's word 10, which the platform hands over
- * separately or not at all.
+ * A (32, 26) extended Hamming code over the word's 24 data bits plus the last two bits
+ * of the **previous** word, which is why a single word cannot be checked alone and why
+ * word 1 of a subframe is never checkable from one message: its predecessor is the
+ * previous subframe's word 10, which the platform hands over separately or not at all.
  *
- * ## What this is for here
+ * ## The equations are measured, not just transcribed
  *
- * Not error correction — a failed word is simply not used. It is here to answer a
- * question the Android documentation does not: whether `GnssNavigationMessage.getData()`
- * returns the subframe's bits as transmitted, or with §20.3.5's data-bit inversion
- * already undone. The two differ on about half the words of a subframe and the decoded
- * orbit is quietly wrong either way round.
+ * [expectedParity] is IS-GPS-200 Table 20-XIV. The term lists were originally
+ * transcribed from the standard, and on 2026-11-08 they were **recovered independently
+ * from real data**: a GF(2) linear fit over 3 915 navigation words from four Galaxy
+ * Note 10 sessions, solving each parity bit as an unknown linear combination of the 24
+ * data bits and the previous word's last two bits. The fit is exact — zero mismatches —
+ * and its data-bit terms are character for character the lists below. So these six
+ * equations are now established against a real GPS signal rather than against a reading
+ * of a document.
  *
- * Parity answers it, because the equations below contain the inversion. Each data bit
- * enters as `d(i) = D(i) XOR D30*`, so a payload whose data bits have been de-inverted
- * while the parity bits were left alone **cannot** satisfy them. Parity holding on the
- * bytes as handed over therefore means those bytes are raw, and the standard's
- * de-inversion is the correct reading. See [GpsSubframe.parse].
+ * ## Two conventions, because the platform does not use the wire form
  *
- * The equations are IS-GPS-200 Table 20-XIV. They are transcribed as bit-index lists
- * rather than as hex masks so that they can be read against the table.
+ * The same fit settled a question the Android documentation does not answer. It returned
+ * seeds differing from the standard's by exactly `D30*` in all six equations, which is
+ * the algebraic signature of a word whose **whole 30 bits** — parity included — have
+ * been complemented. Complementing all thirty undoes §20.3.5's data-bit inversion and
+ * carries the parity bits along with it.
+ *
+ * So there are two shapes a payload can arrive in, and [GpsSubframe] decides which by
+ * trying both:
+ *
+ * - [checksWire] — the air interface as IS-GPS-200 transmits it. The 24 data bits are
+ *   complemented when the previous word's bit 30 is set; the parity bits are not.
+ * - [checksPreDeinverted] — what the Note 10 actually delivers. The whole word is
+ *   complemented when the previous word's bit 30 is set, so the **data bits read true as
+ *   given** and the parity bits are the transmitted ones complemented. Reconstructing
+ *   that complement and applying the standard equations holds on **3 915 of 3 915 words
+ *   across 435 of 435 real subframes**.
+ *
+ * Measured, not assumed: reading the subframe ID straight out of the given bits agrees
+ * with Android's own `getSubmessageId()` on **435 of 435** messages, and agrees on
+ * **0 of 435** after applying the wire form's data-bit inversion.
  */
 public object GpsSubframeParity {
 
@@ -45,10 +61,14 @@ public object GpsSubframeParity {
     private val TERMS = arrayOf(D25_TERMS, D26_TERMS, D27_TERMS, D28_TERMS, D29_TERMS, D30_TERMS)
     private val SEEDS = intArrayOf(SEED_D29, SEED_D30, SEED_D29, SEED_D30, SEED_D30, SEED_D29)
 
+    /** All thirty bits of a navigation word. */
+    public const val WORD_MASK: Int = (1 shl 30) - 1
+
     /**
-     * The six parity bits [word]'s data bits should carry, given [previousWord].
+     * The six parity bits [word] should carry, given [previousWord], for a word in the
+     * **wire** form — data bits complemented, parity bits not.
      *
-     * @return bits 25..30 packed into the low six bits of the result, bit 25 highest.
+     * @return bits 25..30 packed into the low six bits, bit 25 highest.
      */
     public fun expectedParity(word: Int, previousWord: Int): Int {
         val d29Star = bit(previousWord, 29)
@@ -64,33 +84,56 @@ public object GpsSubframeParity {
         return packed
     }
 
-    /** Whether [word]'s own parity bits match [expectedParity]. */
-    public fun wordChecks(word: Int, previousWord: Int): Boolean =
+    /** Whether [word], in the wire form, carries its own correct parity. */
+    public fun wordChecksWire(word: Int, previousWord: Int): Boolean =
         (word and 0x3F) == expectedParity(word, previousWord)
 
     /**
-     * Whether words 2..10 of a subframe all check out.
+     * Whether [word] checks out as a **pre-de-inverted** word: one whose whole thirty
+     * bits were complemented to undo the data-bit inversion.
+     *
+     * The complement is put back and the standard equations applied. Nothing else
+     * differs, which is the point — the code is the standard's; only the shape the
+     * payload arrives in is the platform's.
+     */
+    public fun wordChecksPreDeinverted(word: Int, previousWord: Int): Boolean {
+        val reconstructed = reconstructWireWord(word, previousWord)
+        return (reconstructed and 0x3F) == expectedParity(reconstructed, previousWord)
+    }
+
+    /** [word] with the whole-word complement put back, if the previous word called for it. */
+    public fun reconstructWireWord(word: Int, previousWord: Int): Int =
+        if (previousWord and 1 == 1) word xor WORD_MASK else word
+
+    /**
+     * Whether words 2..10 all check out in the wire form.
      *
      * Word 1 is skipped: checking it needs the last two bits of the previous subframe's
      * word 10, which one navigation message does not carry. Nine words is 54 bits of
-     * check, which is enough for any purpose here.
+     * check — a reading that is wrong about the convention passes with probability 2⁻⁵⁴.
      */
-    public fun checks(words: IntArray): Boolean {
+    public fun checksWire(words: IntArray): Boolean = checks(words, ::wordChecksWire)
+
+    /** Whether words 2..10 all check out in the pre-de-inverted form. */
+    public fun checksPreDeinverted(words: IntArray): Boolean =
+        checks(words, ::wordChecksPreDeinverted)
+
+    private inline fun checks(words: IntArray, word: (Int, Int) -> Boolean): Boolean {
         require(words.size == 10) { "a subframe has ten words, got ${words.size}" }
         for (w in 1 until 10) {
-            if (!wordChecks(words[w], words[w - 1])) return false
+            if (!word(words[w], words[w - 1])) return false
         }
         return true
     }
 
     /**
-     * [word]'s 24 data bits with its correct parity attached, for tests and fixtures.
+     * [dataBits] with its correct wire-form parity attached, for tests and fixtures.
      *
      * @param dataBits the 24 true data bits, right-aligned.
      * @param previousWord the complete 30-bit word that precedes it.
      * @param invertDataBits whether to transmit the data bits inverted, as the standard
-     *   requires when the previous word's bit 30 is a one. Passing this as a parameter
-     *   rather than deriving it lets a test build a stream that breaks the rule.
+     *   requires when the previous word's bit 30 is set. Passed rather than derived so
+     *   that a test can build a stream which breaks the rule.
      */
     public fun encodeWord(dataBits: Int, previousWord: Int, invertDataBits: Boolean): Int {
         val data = if (invertDataBits) (dataBits.inv() and 0xFFFFFF) else (dataBits and 0xFFFFFF)

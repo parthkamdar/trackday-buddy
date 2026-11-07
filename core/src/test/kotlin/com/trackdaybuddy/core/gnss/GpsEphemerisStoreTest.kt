@@ -26,7 +26,8 @@ class GpsEphemerisStoreTest {
         assertEquals(68, completed.iode)
         assertEquals(1, store.counts.setsCompleted)
         assertEquals(3, store.counts.offered)
-        assertEquals(0, store.counts.unframed)
+        assertEquals(0, store.counts.notASubframe)
+        assertEquals(0, store.counts.parityFailed)
         assertEquals(1, store.counts.bySubframeId[1])
         assertEquals(1, store.counts.bySubframeId[2])
         assertEquals(1, store.counts.bySubframeId[3])
@@ -75,7 +76,7 @@ class GpsEphemerisStoreTest {
                 receiverTime,
             ),
         )
-        assertEquals(1, store.counts.unframed)
+        assertEquals(1, store.counts.wrongLength)
 
         // A message family this decoder does not read is skipped before framing.
         assertNull(

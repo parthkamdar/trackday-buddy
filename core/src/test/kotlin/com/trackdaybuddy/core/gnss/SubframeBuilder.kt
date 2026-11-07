@@ -60,30 +60,38 @@ internal class SubframeBuilder(subframeId: Int, towCount: Long = 100L) {
      * The 40-byte payload: ten 30-bit words, each right-aligned in a big-endian 4-byte
      * group, as `GnssNavigationMessage.getData()` delivers them.
      *
-     * @param transmitRaw true to apply the standard's data-bit inversion, which is what
-     *   a receiver passing the air interface through does. False emits the data bits
-     *   already de-inverted while leaving the parity bits computed for the inverted
-     *   form — the shape a platform that silently undid the inversion would produce,
-     *   which is the case [GpsSubframe] cannot confirm and has a test of its own.
+     * **A payload from here cannot establish which convention a real platform uses.**
+     * That is the whole lesson of the framing defect: this builder and [GpsSubframe]
+     * once shared a wrong assumption about it, so every synthetic test passed while no
+     * real subframe decoded. What settles the convention is
+     * `GpsSubframeRealDataTest`, which reads bytes off an actual phone. This builder's
+     * job is narrower and still worth doing — proving the field offsets, the sign
+     * extension and the split fields survive a round trip, in **both** conventions.
+     *
+     * @param convention which shape to emit. [NavMessageConvention.WIRE] is the air
+     *   interface as IS-GPS-200 transmits it; [NavMessageConvention.PRE_DEINVERTED] is
+     *   what the Galaxy Note 10 delivers, with the whole thirty bits complemented where
+     *   the standard would have inverted only the data.
      */
-    fun build(transmitRaw: Boolean = true): ByteArray {
+    fun build(
+        convention: NavMessageConvention = NavMessageConvention.PRE_DEINVERTED,
+    ): ByteArray {
         val words = IntArray(10)
         var previous = 0
         for (w in 0 until 10) {
-            val standardInversion = (previous and 1) == 1
+            val inverted = (previous and 1) == 1
             // Parity is always computed over the form the air interface carries, which
-            // is the inverted one when the previous word's bit 30 is a one.
-            val raw = GpsSubframeParity.encodeWord(data[w], previous, standardInversion)
-            words[w] = if (transmitRaw || !standardInversion) {
-                raw
-            } else {
-                // Data bits de-inverted, parity left as computed: the shape a platform
-                // that silently undid the inversion would hand over.
-                raw xor (0xFFFFFF shl 6)
+            // is the inverted one when the previous word's bit 30 is set.
+            val wire = GpsSubframeParity.encodeWord(data[w], previous, inverted)
+            words[w] = when {
+                convention == NavMessageConvention.WIRE || !inverted -> wire
+                // The platform's shape: complement all thirty bits, which puts the data
+                // bits back to true and takes the parity along with them.
+                else -> wire xor GpsSubframeParity.WORD_MASK
             }
-            // The chain runs on bits 29 and 30, which are parity and therefore the same
-            // in both shapes.
-            previous = raw
+            // The chain runs on the word as the reader will see it, which is what the
+            // decoder uses to decide whether a complement was applied.
+            previous = words[w]
         }
         val out = ByteArray(GpsSubframe.PAYLOAD_BYTES)
         for (w in 0 until 10) {

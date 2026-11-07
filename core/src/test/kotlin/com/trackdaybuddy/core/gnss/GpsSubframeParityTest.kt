@@ -9,10 +9,13 @@ import kotlin.random.Random
 /**
  * The parity code, checked for the properties a Hamming code must have.
  *
- * None of this establishes that the equations are IS-GPS-200 Table 20-XIV — only a real
- * subframe does that, and this repository has none. What it establishes is that they are
- * *a* single-error-detecting code with the inversion property the standard's framing
- * depends on, so a transcription slip that broke either is caught here.
+ * These properties do not by themselves say the equations are IS-GPS-200 Table 20-XIV.
+ * What says that is `GpsSubframeRealDataTest` and the GF(2) fit recorded in
+ * [GpsSubframeParity]'s own documentation: the six equations were recovered from 3 915
+ * real navigation words and came back identical to these term lists. What this file
+ * adds is the structural properties — single- and double-error detection, and the
+ * inversion identity the framing rests on — so that a later transcription slip is
+ * caught here rather than on a trackday.
  */
 class GpsSubframeParityTest {
 
@@ -24,7 +27,7 @@ class GpsSubframeParityTest {
             val data = random.nextInt(1 shl 24)
             val word = GpsSubframeParity.encodeWord(data, previous, (previous and 1) == 1)
             assertTrue(
-                GpsSubframeParity.wordChecks(word, previous),
+                GpsSubframeParity.wordChecksWire(word, previous),
                 "word encoded with its own parity must check out",
             )
         }
@@ -38,7 +41,7 @@ class GpsSubframeParityTest {
         for (bit in 0 until 30) {
             val corrupted = word xor (1 shl bit)
             assertFalse(
-                GpsSubframeParity.wordChecks(corrupted, previous),
+                GpsSubframeParity.wordChecksWire(corrupted, previous),
                 "flipping bit $bit must be detected",
             )
         }
@@ -52,7 +55,7 @@ class GpsSubframeParityTest {
         for (a in 0 until 30) {
             for (b in a + 1 until 30) {
                 assertFalse(
-                    GpsSubframeParity.wordChecks(word xor (1 shl a) xor (1 shl b), previous),
+                    GpsSubframeParity.wordChecksWire(word xor (1 shl a) xor (1 shl b), previous),
                     "flipping bits $a and $b must be detected",
                 )
                 checked++
@@ -78,8 +81,8 @@ class GpsSubframeParityTest {
         val plain = GpsSubframeParity.encodeWord(data, previousZero, invertDataBits = false)
         val inverted = GpsSubframeParity.encodeWord(data, previousOne, invertDataBits = true)
 
-        assertTrue(GpsSubframeParity.wordChecks(plain, previousZero))
-        assertTrue(GpsSubframeParity.wordChecks(inverted, previousOne))
+        assertTrue(GpsSubframeParity.wordChecksWire(plain, previousZero))
+        assertTrue(GpsSubframeParity.wordChecksWire(inverted, previousOne))
         assertEquals(
             data,
             (inverted shr 6).inv() and 0xFFFFFF,
@@ -89,21 +92,55 @@ class GpsSubframeParityTest {
 
     @Test
     fun `the check spans words two to ten and skips the first`() {
-        val payload = SubframeBuilder(1).build(transmitRaw = true)
-        val subframe = requireNotNull(GpsSubframe.parse(payload))
-        assertTrue(subframe.parityValid)
+        val payload = SubframeBuilder(1).build(NavMessageConvention.WIRE)
+        val words = IntArray(10) { w ->
+            ((payload[w * 4].toInt() and 0xFF) shl 24) or
+                ((payload[w * 4 + 1].toInt() and 0xFF) shl 16) or
+                ((payload[w * 4 + 2].toInt() and 0xFF) shl 8) or
+                (payload[w * 4 + 3].toInt() and 0xFF)
+        }
+        assertTrue(GpsSubframeParity.checksWire(words))
 
         // Corrupting word 1's data must not be noticed, because its parity needs the
         // previous subframe's last word, which one message does not carry.
-        val words = subframe.wordsCopy()
-        words[0] = words[0] xor (1 shl 10)
-        assertTrue(GpsSubframeParity.checks(words))
+        val firstCorrupted = words.copyOf()
+        firstCorrupted[0] = firstCorrupted[0] xor (1 shl 10)
+        assertTrue(GpsSubframeParity.checksWire(firstCorrupted))
 
         // Corrupting any later word must be.
         for (w in 1 until 10) {
-            val broken = subframe.wordsCopy()
+            val broken = words.copyOf()
             broken[w] = broken[w] xor (1 shl 10)
-            assertFalse(GpsSubframeParity.checks(broken), "word ${w + 1} must be checked")
+            assertFalse(GpsSubframeParity.checksWire(broken), "word ${w + 1} must be checked")
         }
+    }
+
+    /**
+     * The two conventions are told apart by the parity, which is what [GpsSubframe]
+     * relies on to decide which shape a payload arrived in.
+     */
+    @Test
+    fun `each convention's parity holds only for its own shape`() {
+        val builder = SubframeBuilder(2, towCount = 909L).put(61, 8, 0x5C)
+        fun wordsOf(payload: ByteArray) = IntArray(10) { w ->
+            (((payload[w * 4].toInt() and 0xFF) shl 24) or
+                ((payload[w * 4 + 1].toInt() and 0xFF) shl 16) or
+                ((payload[w * 4 + 2].toInt() and 0xFF) shl 8) or
+                (payload[w * 4 + 3].toInt() and 0xFF)) and GpsSubframeParity.WORD_MASK
+        }
+        val wire = wordsOf(builder.build(NavMessageConvention.WIRE))
+        val platform = wordsOf(builder.build(NavMessageConvention.PRE_DEINVERTED))
+
+        assertTrue(GpsSubframeParity.checksWire(wire), "the wire shape must pass the wire check")
+        assertTrue(
+            GpsSubframeParity.checksPreDeinverted(platform),
+            "the platform shape must pass the pre-de-inverted check",
+        )
+        // And the two payloads really are different, or the test proves nothing.
+        assertFalse(wire.contentEquals(platform), "the two conventions must differ here")
+        assertFalse(
+            GpsSubframeParity.checksWire(platform),
+            "the wire check must reject the platform shape, or it cannot discriminate",
+        )
     }
 }

@@ -11,32 +11,29 @@ import org.junit.jupiter.api.assertThrows
 class GpsSubframeTest {
 
     @Test
-    fun `frames a raw subframe and resolves the inversion`() {
-        val payload = SubframeBuilder(2, towCount = 1234L).build(transmitRaw = true)
-        val subframe = requireNotNull(GpsSubframe.parse(payload))
+    fun `frames a subframe in either convention and reads the same fields out`() {
+        for (convention in NavMessageConvention.entries) {
+            val payload = inverting(2, towCount = 1234L).build(convention)
+            val subframe = requireNotNull(GpsSubframe.parse(payload)) { "$convention" }
 
-        assertEquals(2, subframe.subframeId)
-        assertEquals(1234L, subframe.towCount)
-        assertEquals(1234.0 * 6.0 - 6.0, subframe.transmissionTowSeconds)
-        assertTrue(
-            subframe.parityValid,
-            "parity must hold on a payload built with real parity bits — if it does " +
-                "not, GpsSubframeParity disagrees with the builder",
-        )
+            assertEquals(convention, subframe.convention)
+            assertEquals(2, subframe.subframeId, "$convention")
+            assertEquals(1234L, subframe.towCount, "$convention")
+            assertEquals(1234.0 * 6.0 - 6.0, subframe.transmissionTowSeconds)
+        }
     }
 
     @Test
-    fun `a raw payload really does need the inversion undone`() {
-        // If no word ever needed inverting the previous test would pass for the wrong
-        // reason, so assert the builder produced a payload that exercises the path.
-        val payload = SubframeBuilder(3, towCount = 7L).build(transmitRaw = true)
-        val subframe = requireNotNull(GpsSubframe.parse(payload))
-        assertTrue(
-            subframe.inversionApplied,
-            "this payload has at least one word with bit 30 set, so the standard's " +
-                "inversion must have been undone",
+    fun `the two conventions really produce different bytes`() {
+        // If they coincided, the tests here would pass for the wrong reason. They differ
+        // exactly when some word has bit 30 set, so [inverting] picks a telemetry word
+        // that guarantees it rather than leaving it to chance.
+        val builder = inverting(3, towCount = 7L)
+        assertFalse(
+            builder.build(NavMessageConvention.WIRE)
+                .contentEquals(builder.build(NavMessageConvention.PRE_DEINVERTED)),
+            "the two conventions must disagree about this payload",
         )
-        assertEquals(3, subframe.subframeId)
     }
 
     @Test
@@ -100,6 +97,7 @@ class GpsSubframeTest {
         payload[0] = 0
         payload[1] = 0
         assertNull(GpsSubframe.parse(payload))
+        assertEquals(FramingResult.Rejection.NOT_A_SUBFRAME, GpsSubframe.frame(payload))
     }
 
     @Test
@@ -111,26 +109,88 @@ class GpsSubframeTest {
     }
 
     /**
-     * The one case the framing cannot settle, asserted so that it is written down.
+     * The 2/5 and 3/4 swap that hid the framing defect, asserted so it stays caught.
      *
-     * A payload whose data bits were de-inverted by the platform while the parity bits
-     * were left alone cannot be told from a raw one by the preamble and the subframe ID,
-     * because subframe 2's ID inverts to 5 and 3's to 4. [GpsSubframe] resolves it
-     * towards the standard and reports [GpsSubframe.parityValid] false, which is the
-     * signal that something is wrong rather than a silently different answer.
+     * Subframe 2's ID inverts to 5 and subframe 3's to 4, both inside the valid range,
+     * so a decoder that is wrong about the inversion still frames the message and still
+     * reports a plausible subframe ID. Only the parity tells them apart — which is why
+     * it is a precondition here and not a note in a report.
      */
     @Test
-    fun `a de-inverted payload is read as the standard and flagged by parity`() {
-        val builder = SubframeBuilder(2, towCount = 55L).put(61, 8, 0x44)
-        val deinverted = builder.build(transmitRaw = false)
-        val subframe = requireNotNull(GpsSubframe.parse(deinverted))
-        assertFalse(
-            subframe.parityValid,
-            "parity cannot hold on a payload whose data bits were de-inverted while " +
-                "its parity bits were not — that is what makes parity the discriminator",
-        )
-        // And the raw form of the same content does pass, so the test is about the
-        // payload shape rather than about this content.
-        assertTrue(requireNotNull(GpsSubframe.parse(builder.build(transmitRaw = true))).parityValid)
+    fun `reading a payload in the wrong convention is refused, not silently swapped`() {
+        for ((id, swapped) in mapOf(2 to 5, 3 to 4)) {
+            val platform = inverting(id, towCount = 55L).put(61, 8, 0x44)
+                .build(NavMessageConvention.PRE_DEINVERTED)
+
+            // Framed correctly, with the ID the platform meant.
+            val subframe = requireNotNull(GpsSubframe.parse(platform))
+            assertEquals(id, subframe.subframeId)
+            assertEquals(NavMessageConvention.PRE_DEINVERTED, subframe.convention)
+
+            // And the wrong reading of those same bytes would have said `swapped`, which
+            // is exactly the failure this guards.
+            val wrongReading = wireReadingOf(platform)
+            assertEquals(
+                swapped,
+                wrongReading,
+                "subframe $id read in the wire convention should look like $swapped",
+            )
+        }
+    }
+
+    @Test
+    fun `a word the receiver could not recover is named as that`() {
+        val payload = SubframeBuilder(1).build()
+        // The top two bits are specified as unused; the Note 10 puts 0x_BADC0DE there
+        // for a word it failed to decode.
+        payload[0] = 0xCB.toByte()
+        payload[1] = 0xAD.toByte()
+        payload[2] = 0xC0.toByte()
+        payload[3] = 0xDE.toByte()
+        assertEquals(FramingResult.Rejection.UNRECOVERABLE_WORD, GpsSubframe.frame(payload))
+    }
+
+    @Test
+    fun `framing says why it refused`() {
+        assertEquals(FramingResult.Rejection.WRONG_LENGTH, GpsSubframe.frame(ByteArray(16)))
+        // Forty bytes of nothing has no preamble, so it never looked like a subframe.
+        assertEquals(FramingResult.Rejection.NOT_A_SUBFRAME, GpsSubframe.frame(ByteArray(40)))
+        // A real subframe with one data bit flipped has the preamble and fails parity.
+        val corrupted = SubframeBuilder(2).build()
+        corrupted[12] = (corrupted[12].toInt() xor 0x04).toByte()
+        assertEquals(FramingResult.Rejection.PARITY_FAILED, GpsSubframe.frame(corrupted))
+    }
+
+    /**
+     * A builder whose **word 1 ends in a one**, so that word 2 — which carries the
+     * subframe ID — really is complemented and the two conventions really differ.
+     *
+     * Word 1 holds only the preamble and the telemetry message, so its parity bits, and
+     * therefore its bit 30, are fixed by that content alone and do not depend on
+     * anything else in the subframe. With an all-zero telemetry word bit 30 comes out
+     * zero, the conventions coincide, and a test built on it proves nothing — which is
+     * how two of these tests first passed while asserting the wrong thing. So the
+     * telemetry word is searched for rather than assumed.
+     */
+    private fun inverting(subframeId: Int, towCount: Long = 100L): SubframeBuilder {
+        for (telemetry in 0L until 1024L) {
+            val builder = SubframeBuilder(subframeId, towCount).put(9, 14, telemetry)
+            val payload = builder.build(NavMessageConvention.WIRE)
+            val word1LastBit = payload[3].toInt() and 1
+            if (word1LastBit == 1) return builder
+        }
+        error("no telemetry word made word 1 end in a one, which should be about half of them")
+    }
+
+    /** The subframe ID those bytes would yield if read as the wire convention. */
+    private fun wireReadingOf(payload: ByteArray): Int {
+        val given = IntArray(10) { w ->
+            (((payload[w * 4].toInt() and 0xFF) shl 24) or
+                ((payload[w * 4 + 1].toInt() and 0xFF) shl 16) or
+                ((payload[w * 4 + 2].toInt() and 0xFF) shl 8) or
+                (payload[w * 4 + 3].toInt() and 0xFF)) and GpsSubframeParity.WORD_MASK
+        }
+        val word2 = if (given[0] and 1 == 1) given[1] xor (0xFFFFFF shl 6) else given[1]
+        return (word2 shr 8) and 7
     }
 }
