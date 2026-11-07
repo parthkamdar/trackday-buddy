@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0020 — Raw Doppler is not the missing distance</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0020--raw-doppler-is-not-the-missing-distance">0020 — Raw Doppler is not the missing distance</h1>
+<ul>
+<li><strong>Status:</strong> <strong>proposed — Parth's to accept, and not taken.</strong> It
+records a measured negative result and sets out two routes for
+<a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>. It picks
+neither.</li>
+<li><strong>Date raised:</strong> 2026-11-08</li>
+<li><strong>Raised by:</strong> the raw-Doppler velocity work, run against the four log-format-v4
+sessions of 2026-11-07</li>
+<li><strong>Bears on:</strong>
+<a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, whose premise this
+contradicts; <strong>B8</strong> on the board; <a href="../13-metrics-feasibility.html">13</a>'s
+<em>low confidence</em> rows that were waiting on this path</li>
+<li><strong>Does not touch:</strong> <a href="../00-principles.html">00-principles.html</a>. If
+anything it is P4 working as designed — a number was built, checked against a reference, and the
+answer was no.</li>
+</ul>
+
+<div class="status-card">
+<p><strong>Where the code is.</strong> On branch
+<code>claude/doppler-velocity-1588a6</code>, <strong>five commits, not merged to
+<code>main</code> and not pushed to any remote</strong> (checked 2026-11-08: the only ref on
+<code>origin</code> is <code>refs/heads/main</code> at <code>0144171</code>). The branch is
+based on <code>a80502c</code>, four commits behind <code>main</code>'s tip. Its own write-up is
+<code>RESULT.md</code> on that branch, and it is the source for every figure below.</p>
+<p><strong>Whether it lands is a separate decision from this one.</strong> The code is correct
+and tested; what this ADR is about is what it is worth.</p>
+</div>
+
+<h2 id="context">Context</h2>
+
+<p><a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a> made
+<strong>raw-Doppler velocity the primary observable</strong>, demoting the chipset's own position
+fix to a coarse anchor. Its premise was specific and testable: the Note&nbsp;10's position engine
+returns a trajectory shorter than the motorcycle travelled and an attenuated speed at the same
+moment, <em>while the raw measurement stream stays intact</em>
+(<a href="../18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a>),
+so computing the velocity ourselves from the raw Doppler should recover the missing distance.</p>
+
+<p>That is what was built, and 2026-11-07 produced the first logs that could test it — the first
+with the phone's own ephemeris, and the first with an independent distance reference beside them
+(<a href="../19-second-trackday.html">19</a>).</p>
+
+<h2 id="what-was-measured">What was measured</h2>
+
+<h3 id="the-answer-is-no">The answer is no</h3>
+
+<p>Raw-Doppler distance against the vendor chord over the <em>same paired intervals</em>, on the
+four v4 sessions:</p>
+
+<table>
+<thead>
+<tr><th>session</th><th>coverage</th><th>raw Doppler ÷ vendor chord</th></tr>
+</thead>
+<tbody>
+<tr><td><code>073919</code></td><td><strong>32 %</strong></td><td><strong>1.039</strong></td></tr>
+<tr><td><code>080237</code></td><td>18 %</td><td>1.131</td></tr>
+<tr><td><code>095351</code></td><td>6 %</td><td>1.269</td></tr>
+<tr><td><code>101830</code></td><td>4 %</td><td>1.005</td></tr>
+</tbody>
+</table>
+
+<p>On the best-covered session, <strong>226 paired intervals: 1.039, 95&nbsp;% bootstrap CI
+[0.989, 1.094]</strong> over 20,000 resamples.</p>
+
+<p><strong>Closing the gap to the Pixel needs 1.62.</strong> The measured 1.039, with that
+interval, is far outside it.</p>
+
+<p><strong>So raw Doppler agrees with the vendor chord to 4&nbsp;%, and both are about
+62&nbsp;% of the Pixel. Whatever the Note&nbsp;10 is losing, it is not the Doppler velocity
+solution.</strong></p>
+
+<h3 id="what-does-survive">What does survive</h3>
+
+<p>Two things, and neither is the distance.</p>
+
+<p><strong>1. The vendor's own speed channel is attenuated.</strong> The raw solve reads
+<strong>14–66&nbsp;% above the vendor's own Doppler integration</strong> on all four sessions. So
+that channel really is losing something. But <strong>chord-summing already recovers most of
+it</strong>, which is exactly what <code>PathLength</code> concluded on 2026-11-06 against an
+external reference on three road trips
+(<a href="../16-what-we-measured.html#chord-summing-is-right-on-the-road-and-is-not-the-fix-for-the-track">16</a>),
+so fixing the speed channel buys little that is not already banked.</p>
+
+<p><strong>2. The solve is validated as arithmetic.</strong> Its fourth unknown is the receiver's
+clock drift, and <code>:core</code> never reads <code>GnssClock.driftNanosPerSecond</code>. The
+solved drift matches the receiver's own to <strong>0.07–0.2&nbsp;%</strong> (−388.27 / −388.74 /
+−382.68 against −388.53 / −387.93 / −381.94&nbsp;m/s). That one comparison checks GPS time
+recovery, week unrolling, the orbit model, satellite velocity, the line of sight, the
+<code>pseudorangeRateMps</code> sign convention and the least squares at once, and it is asserted
+in CI. <strong>The path works. It just does not pay.</strong></p>
+
+<h3 id="two-caveats-a-negative-result-has-to-carry">Two caveats a negative result has to carry</h3>
+
+<ul>
+<li><strong>Coverage is 4–32&nbsp;%</strong>, and the solved epochs are selected by satellite
+availability rather than at random. The ratio is <em>paired</em> — numerator and denominator
+cover the same intervals — so selection changes which intervals are sampled, not the comparison
+within them. For 1.039 to mislead, the uplift would have to differ systematically between
+covered and uncovered intervals.</li>
+<li><strong>The Pixel figure is a lap total; the Note&nbsp;10 figures are whole-session.</strong>
+Not exactly the same stretch of riding. The direction and the rough size are right; the third
+digit is not meaningful.</li>
+</ul>
+
+<h3 id="why-coverage-is-thin">Why coverage is thin — and it is not ephemeris</h3>
+
+<p><strong>The binding constraint is the uncertainty sentinel.</strong> 57–63&nbsp;% of GPS
+measurements report <code>pseudorangeRateUncertaintyMps</code> above 1000&nbsp;m/s — the speed of
+light as a float32, plus a second tier near 300&nbsp;m/s. Missing ephemeris costs about five
+points; the sentinel costs the rest.</p>
+
+<p>Decoding all constellations at σ&nbsp;≤&nbsp;2&nbsp;m/s would give ≥5 observations in
+<strong>74–80&nbsp;%</strong> of epochs against <strong>28–36&nbsp;%</strong> for GPS alone, and
+the logs already hold the messages — session <code>073919</code> carries <strong>258 BeiDou
+D1</strong> navigation messages against 134 GPS, in the same ten-30-bit-word structure.</p>
+
+<p><strong>Record that as an option with its caveat attached, not as planned work.</strong> It
+would make the <em>same</em> comparison on a full session instead of a 4–32&nbsp;% sample, which
+is worth having because it would confirm or overturn 1.039. On this evidence it is <strong>not a
+route to the missing distance</strong>.</p>
+
+<h2 id="the-decision-this-raises-and-does-not-take">The decision this raises, and does not take</h2>
+
+<p><a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>'s premise is
+<strong>not supported by these logs</strong>. Two routes, and the choice is Parth's:</p>
+
+<table>
+<thead>
+<tr><th>route</th><th>what it would mean</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Supersede 0018</strong></td><td>The vendor fix is not demoted. The distance gap is a <em>position-engine</em> problem (<a href="../19-second-trackday.html#3-the-device-question">19 §3</a>) and the lever is the input, not a better observable computed from it. The tiering in 0018 stops being the architecture.</td></tr>
+<tr><td><strong>Amend 0018</strong></td><td>Keep the layering, re-justify the raw tier on the narrower ground that survives — the vendor speed channel <em>is</em> attenuated, and a device-independent capability tier is worth having for its own sake (<a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a>) — and strike "recovers the missing distance" from it.</td></tr>
+</tbody>
+</table>
+
+<p>A superseded ADR is kept in full rather than rewritten, because how the reasoning failed is
+the useful part. <strong>0018 is not edited by this document</strong> beyond a pointer to it.</p>
+
+<h2 id="the-testing-lesson">The testing lesson, which outlasts the result</h2>
+
+<p>The decode this rested on was broken, on <strong>every</strong> real subframe, and
+<strong>58 synthetic tests passed while nothing real decoded</strong>.</p>
+
+<p><code>GpsSubframe</code> assumed Android hands over the IS-GPS-200 wire form and de-inverted
+the 24 data bits itself. <strong>The Note&nbsp;10 complements the whole thirty-bit word, parity
+included</strong> — which undoes the standard's data-bit inversion and takes the parity with it.
+Data bits arrive already true; parity needs the complement put back first.</p>
+
+<table>
+<thead>
+<tr><th></th><th>before</th><th>after</th></tr>
+</thead>
+<tbody>
+<tr><td>parity, four sessions</td><td><strong>0 of 436</strong></td><td><strong>436 of 436</strong></td></tr>
+<tr><td>element sets built</td><td>0</td><td><strong>7–9 per session</strong>, zero IODE mismatches</td></tr>
+</tbody>
+</table>
+
+<p>It was settled by measurement rather than by re-reading the standard: a <strong>GF(2) linear
+fit over 3,915 real navigation words</strong> recovered all six parity equations exactly, showed
+the Table 20-XIV data-bit terms already in the code were <em>right</em>, and found only the seeds
+differed — by exactly <code>D30*</code> in all six, which is the signature of a fully
+complemented word.</p>
+
+<p><strong>The lesson is worth more than the fix, and it is a rule about how this project writes
+accuracy tests: a synthetic round trip cannot establish a wire convention.</strong> The test
+subframe builder and the decoder shared the same wrong assumption, so the round trip was
+self-consistent and meaningless. The failure was quiet as well — subframe 2's ID inverts to 5
+and 3's to 4, both valid, so a decoder wrong about the inversion still framed the message and
+still reported a plausible ID.</p>
+
+<p>Carried into <a href="../11-engineering.html#5-accuracy-gates">11 §5</a> as a standing
+constraint on the gates: <strong>any claim about an external format needs a fixture of real
+bytes.</strong></p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li><strong>B8 is answered, and the answer is negative.</strong> Both halves have now run:
+carrier phase was measured unusable at Aruani on 2026-11-06, and raw Doppler does not close the
+distance. The open question <em>"does the raw stream carry recoverable motion?"</em> has its
+answer for the Doppler channel — it does, it inverts correctly, and the motion it carries is the
+same motion the vendor chord already carries.</li>
+<li><strong>The distance question moves to the position engine</strong>, where
+<a href="../19-second-trackday.html#3-the-device-question">19 §3</a> has already put it. No
+observable computed from these measurements is going to recover a third of the distance, because
+the raw Doppler and the vendor chord agree.</li>
+<li><strong>Nothing in the app changes</strong> until Parth decides between the two routes.
+Every metric is still suppressed; no raw-Doppler figure has been compared to a <em>speed</em>
+reference, and every run of <code>tdb doppler</code> ends under a <code>NOT VALIDATED</code>
+banner.</li>
+<li><strong>Three distance definitions must be reconciled before any of them is quoted
+again</strong> — see <a href="../STATUS.html#defects-found-and-not-yet-fixed">STATUS,
+"Defects found and not yet fixed"</a>.</li>
+</ul>
+
+<h2 id="honest-self-assessment">Honest self-assessment</h2>
+
+<p><strong>The uncomfortable part.</strong> ADR 0018 was written on 2026-11-06 and made raw
+Doppler the primary tier on a hypothesis, two days before anything measured it. That is the
+second time this path has been made critical on a reason that later died — the first was B1,
+made critical path on a hypothesis the competitor teardown disproved and then re-justified by
+ADR 0017 <em>after</em> the original reason was gone
+(<a href="../18-what-the-competitors-do.html#84-the-revised-order">18 §8.4</a>). The pattern is
+worth naming: <strong>a tier justified by a mechanism nobody has measured will outlive the
+mechanism.</strong></p>
+
+<p><strong>What would overturn this ADR.</strong> A multi-constellation decode taking coverage to
+74–80&nbsp;% and returning a ratio near 1.62 rather than near 1.04. That is a real possibility
+precisely because the current sample is 4–32&nbsp;%, and it is the reason the BeiDou/Galileo work
+is worth keeping on the board as an option rather than deleting.</p>
+</main>
+</body>
+</html>

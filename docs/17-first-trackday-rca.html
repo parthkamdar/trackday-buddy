@@ -11,6 +11,11 @@
 <main>
 <h1 id="17--aruani-2026-11-01-what-went-wrong">17 — Aruani, 2026-11-01: what went wrong</h1>
 <p>Three sessions at Aruani Grid. Every headline number the app produced was wrong, and the trajectory did not follow the circuit. This is the post-mortem.</p>
+<p><strong>There has since been a second trackday.</strong> 2026-11-07 is in
+<a href="19-second-trackday.html">19</a>, and it answers two things this document left open:
+RaceChrono on the Note&nbsp;10 produces a Note&nbsp;10 answer, and the fault is in the vendor’s
+position solver rather than anywhere upstream of it. Read this first for the shape of the
+failure, then 19 for what settled it.</p>
 <p><strong>Rule for reading it:</strong> every number below is measured from the logs or from RaceChrono's export. Where something is inferred rather than measured, it says so and carries a confidence. Nothing here is guessed.</p>
 <hr>
 <h2 id="1-what-was-recorded">1. What was recorded</h2>
@@ -236,6 +241,47 @@ and 0.97&nbsp;/&nbsp;0.87&nbsp;/&nbsp;0.76&nbsp;Hz at Aruani — same phone, sam
 throttling in either, so the mount, body shadowing and heat are out. But the ride changed the
 venue, the mobile data and the riding all at once, so it cannot separate them. <strong>The
 collapse itself is still unexplained.</strong></p>
+</div>
+<div class="status-card">
+<p><strong>Answered 2026-11-07, and this day’s own data turns out to carry the
+mechanism.</strong> See <a href="19-second-trackday.html">19</a> for the whole second trackday;
+two things from it bear directly on this section.</p>
+<p><strong>1. “How RaceChrono got it right on a different phone” is no longer the
+question, because it does not get it right on <em>this</em> phone.</strong> On 2026-11-07 our
+app and RaceChrono both recorded on the Note&nbsp;10 while a Pixel ran RaceChrono alongside.
+Over the two reference sessions, <strong>both Note&nbsp;10 rows came in at roughly 62&nbsp;% of
+the Pixel</strong> — 2.850 and 3.500&nbsp;km against the Pixel’s 5.500; 4.744 and
+5.571 against 8.836. RaceChrono on the Note&nbsp;10 produced a Note&nbsp;10 answer. Candidate 3
+is therefore not <em>its</em> trick and not the explanation of the gap
+(<a href="19-second-trackday.html#21-the-tables">19 §2.1</a>).</p>
+<p><strong>2. The fault is in the position engine, and it was already visible in this day’s
+logs with only our app running.</strong> This section concluded that position and speed “come
+from the same place” — one degraded solution — and that is right, but the logs say
+<em>where</em>. The raw measurement channel ran flawlessly in all three sessions while the fix
+channel fell apart in the same seconds:</p>
+<table>
+<thead>
+<tr><th></th><th>raw measurements</th><th>position fixes</th><th>median h-accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>1.00 Hz, <strong>0 gaps</strong>, 43.2/epoch</td><td>1 gap, worst 5.00 s</td><td>8 m</td></tr>
+<tr><td>S2</td><td>1.00 Hz, <strong>0 gaps</strong>, 41.6/epoch</td><td>10 gaps, worst 11.01 s</td><td>24 m</td></tr>
+<tr><td>S3</td><td>1.00 Hz, <strong>0 gaps</strong>, 38.7/epoch</td><td>15 gaps, worst <strong>16.02 s</strong></td><td>24 m</td></tr>
+</tbody>
+</table>
+<p>Both streams come through the same GNSS HAL, and the raw stream is the higher-bandwidth path.
+It is untouched while the position solver opens an eleven- and a sixteen-second hole. <strong>So
+this is a fault in the vendor’s position solver, downstream of the measurements</strong> —
+not antenna, not sky, not anything that would take the measurements with it.</p>
+<p><strong>And it happened with one app.</strong> RaceChrono was on the Pixel that day, so
+nothing else on the Note&nbsp;10 was holding the receiver. That makes these three sessions the
+load-bearing evidence that the Note&nbsp;10 fails on its own, which is the question Parth asked
+on 2026-11-08 — <strong>16.02&nbsp;s is still the worst fix outage this project has
+recorded, and no second app was running</strong>
+(<a href="19-second-trackday.html#3-the-device-question">19 §3</a>).</p>
+<p><strong>Still unexplained:</strong> <em>why</em> the solver collapses. The breast pocket on
+2026-11-07 did not fix it — fix gaps were 4, 1, 16 and 34. It narrows to the vendor’s
+position engine and no further.</p>
 </div>
 <h2 id="5-the-reference-data-and-what-it-took-to-get-it">5. The reference data, and what it took to get it</h2>
 <p>RaceChrono's three <strong>CSV exports</strong> each stop at <strong>elapsed_time 121.0 s</strong> — 2420 rows, all of them before or at the very start of riding. They are not a lap-time reference and not a distance reference.</p>

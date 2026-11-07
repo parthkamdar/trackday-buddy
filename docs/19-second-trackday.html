@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>19 — Aruani, 2026-11-07: the three-way comparison</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="crumb"><a href="index.html">docs index</a></nav>
+<main>
+<h1 id="19--aruani-2026-11-07-the-three-way-comparison">19 — Aruani, 2026-11-07: the three-way comparison, and the device question answered</h1>
+
+<p class="lede">The second trackday. Four sessions, and for the first time three independent
+instruments on the same riding: our app on the Note&nbsp;10, RaceChrono on the same Note&nbsp;10,
+and RaceChrono on a Pixel. That third one is the first truth reference this project has ever
+had, and it settles the question both trackdays have been about.</p>
+
+<p><strong>Rule for reading it</strong>, the same as
+<a href="17-first-trackday-rca.html">17</a>: every number here is measured, from the logs or from
+a RaceChrono screen. Where something is inferred it says so and carries what would overturn it.
+Nothing here is guessed.</p>
+
+<div class="status-card">
+<p><strong>The two answers, if you read nothing else.</strong></p>
+<p><strong>1. It is the Note&nbsp;10's position engine, not two apps competing for the
+receiver.</strong> Four independent lines of evidence, <a href="#3-the-device-question">§3</a>.
+The raw measurement channel runs flawlessly at 1.00&nbsp;Hz with zero gaps while the
+position-fix channel opens eleven- and sixteen-second holes in the same seconds, and the worst
+outage on record happened with a <em>single</em> app running. What is <em>not</em> proven is
+that a second app never adds harm at all.</p>
+<p><strong>2. Our lap timing was corroborated by an independent instrument for the first
+time</strong> — 0.11&nbsp;s and one metre apart on the same phone
+(<a href="#22-our-lap-timing-corroborated">§2.2</a>) — and <strong>our suppression discipline
+earned its cost</strong>, reporting <code>0 clean of 2</code> on a session where RaceChrono
+presented a 710&nbsp;m lap of an 809&nbsp;m circuit as its best lap with no caveat at all
+(<a href="#23-our-honesty-held-where-racechronos-did-not">§2.3</a>).</p>
+</div>
+
+<hr>
+
+<h2 id="1-what-was-recorded">1. What was recorded</h2>
+
+<p><strong>Aruani Grid, 2026-11-07. Four sessions on the Galaxy Note&nbsp;10
+(<code>SM-N970F</code>), build <code>0.1.0-phase0+0144171</code>, log format v4.</strong></p>
+
+<p>Three things were true for the first time:</p>
+
+<ul>
+<li><strong>The phone rode in a breast pocket.</strong> Both previous days were a trouser
+pocket. This is the carry position the product is designed around
+(<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>), and it had never
+been recorded at a circuit.</li>
+<li><strong>Our app and RaceChrono both recorded on the Note&nbsp;10</strong>, throughout all
+four sessions. On 2026-11-01 RaceChrono was on a different phone
+(<a href="17-first-trackday-rca.html#3-what-is-not-the-cause">17 §3</a>), which is what made
+that day's app-to-app comparison worthless.</li>
+<li><strong>A Pixel ran RaceChrono alongside, for two of the four sessions.</strong> That is the
+reference.</li>
+</ul>
+
+<h3 id="11-the-raw-logs-are-not-in-the-repository">1.1 The raw logs are not in the repository</h3>
+
+<p>They are at <code>pulled/20261107-073919.tdblog</code>,
+<code>pulled/20261107-080237.tdblog</code>, <code>pulled/20261107-095351.tdblog</code> and
+<code>pulled/20261107-101830.tdblog</code> on Parth's Ubuntu machine, <strong>69&nbsp;MB in
+total, and gitignored</strong> — <code>.gitignore</code> excludes <code>*.tdblog</code>
+everywhere except <code>tests/fixtures/</code>. <strong>Nothing in this document can be
+reproduced from a clean clone.</strong></p>
+
+<p>Whether they become LFS fixtures is <strong>undecided and Parth's call</strong> — see
+<a href="#5-decisions-not-taken">§5</a>. The case for it is stronger than for any previous
+capture: they are the first logs with the phone's own ephemeris and the first with an
+independent distance reference beside them.</p>
+
+<h3 id="12-the-first-ephemeris-this-project-has-ever-recorded">1.2 The first ephemeris this project has ever recorded</h3>
+
+<p>Log format v4 added <code>GnssNavigationMessage</code> (ref <strong>B7</strong>), and this is
+the first ride on it. Every session before 2026-11-07 is permanently limited to the chipset's
+own position solution, because satellite velocity is in no earlier log
+(<a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a>).</p>
+
+<table>
+<thead>
+<tr><th>session</th><th>navigation messages</th><th><code>tdb inspect</code> verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><code>073919</code></td><td><strong>474</strong></td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>080237</code></td><td><strong>641</strong></td><td>Doppler velocity path <strong>yes</strong> · <strong><code>READY — this session can support TDCP</code></strong></td></tr>
+<tr><td><code>095351</code></td><td><strong>160</strong></td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>101830</code></td><td><strong>167</strong></td><td>Doppler velocity path <strong>yes</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>Session <code>080237</code> is the first session this project has recorded that could
+support TDCP at all</strong>: <strong>9.6 valid ADR per epoch</strong>, against 2.70 and 2.41 on
+the 2026-11-01 sessions S2 and S3, which are below the three-per-epoch geometric floor a velocity
+solution needs
+(<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16, "Carrier phase
+at Aruani was never usable"</a>).</p>
+
+<p>That answers one of the open questions directly: <strong>6&nbsp;% valid carrier phase is not
+what this chipset always does.</strong> It did 9.6 per epoch on a breast-pocket session at the
+same circuit. It does not say which of pocket, posture or sky changed it — three variables moved
+between the two days and none was isolated.</p>
+
+<p><strong>What this does not license.</strong> Usable carrier phase makes TDCP worth
+<em>attempting</em>; nothing here says a TDCP velocity would be any better than the vendor's,
+and <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> is the
+cautionary result from the sibling path that was tried. <strong>B1 stays blocked on evidence,
+not merely on capture.</strong></p>
+
+<h3 id="13-the-number-that-makes-the-rest-legible">1.3 The number that makes the rest legible</h3>
+
+<p><strong>Aruani's stored centreline is 809&nbsp;m.</strong> Measured with:</p>
+
+<pre><code class="language-bash">./tdb track app/src/main/assets/tracks/aruani-grid.tdbtrack</code></pre>
+
+<p>Every lap distance below should be read against 809&nbsp;m. A lap much shorter than that was
+not a lap of this circuit. (The OSM way is 812&nbsp;m and the stored centreline 809&nbsp;m;
+<a href="STATUS.html">STATUS</a> records that both are right and neither confirms that the loop
+ridden on the day <em>is</em> that loop — <strong>D2</strong>.)</p>
+
+<hr>
+
+<h2 id="2-the-three-way-comparison">2. The three-way comparison</h2>
+
+<p>The two sessions with a Pixel beside them. <strong>Three instruments, one piece of
+riding.</strong></p>
+
+<h3 id="21-the-tables">2.1 The tables</h3>
+
+<p><strong>Session <code>095351</code> — 09:53 to 10:02.</strong></p>
+
+<table>
+<thead>
+<tr><th>instrument</th><th>laps</th><th>distance</th><th>top speed</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Pixel, RaceChrono</strong></td><td><strong>5</strong> — 1:01.43, 1:00.40, 1:00.18, 1:04.40, 1:00.21</td><td><strong>5.500 km</strong></td><td><strong>87.0 km/h</strong></td></tr>
+<tr><td>Note 10, RaceChrono</td><td>0</td><td>3.500 km</td><td>67.0 km/h</td></tr>
+<tr><td>Note 10, <strong>ours</strong></td><td>0 <em>(1 crossing found)</em></td><td>2.850 km chord</td><td>64.1 km/h</td></tr>
+</tbody>
+</table>
+
+<p><strong>Session <code>101830</code> — 10:18 to 10:31.</strong></p>
+
+<table>
+<thead>
+<tr><th>instrument</th><th>laps</th><th>distance</th><th>top speed</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Pixel, RaceChrono</strong></td><td><strong>9</strong> — 58.93 to 1:03.00, each lap <strong>0.860–0.905 km</strong></td><td><strong>8.836 km</strong></td><td><strong>84.3 km/h</strong></td></tr>
+<tr><td>Note 10, RaceChrono</td><td>3 — lap distances <strong>1.034 / 1.572 / 0.710 km</strong></td><td>5.571 km</td><td>103.0 km/h</td></tr>
+<tr><td>Note 10, <strong>ours</strong></td><td>2, and <strong>0 clean</strong></td><td>4.744 km chord</td><td>71.7 km/h</td></tr>
+</tbody>
+</table>
+
+<p><strong>Read the rows, not the apps.</strong> On both sessions the two Note&nbsp;10 rows sit
+together at roughly 62&nbsp;% of the Pixel's distance, and the Pixel sits on its own. The
+variable that separates them is the phone, not the software: RaceChrono on the Note&nbsp;10
+produced a Note&nbsp;10 answer. This is the measured form of what
+<a href="18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18 §8.1</a>
+reasoned to from one phone's data — <strong>RaceChrono's accuracy is not transferable</strong> —
+and it is now an observation rather than an inference.</p>
+
+<h3 id="22-our-lap-timing-corroborated">2.2 Our lap timing was corroborated, for the first time ever</h3>
+
+<p>Session <code>080237</code>. Our app and RaceChrono, on the <strong>same phone</strong>,
+timing the <strong>same lap</strong>:</p>
+
+<table>
+<thead>
+<tr><th></th><th>lap time</th><th>lap distance</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>ours</strong></td><td><strong>1:04.032</strong></td><td><strong>858 m</strong></td></tr>
+<tr><td>RaceChrono, same phone</td><td>1:03.92</td><td>0.859 km</td></tr>
+<tr><td>difference</td><td><strong>0.11 s</strong></td><td><strong>1 m</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>Every lap-timing check before this was us against ourselves.</strong> The
+<em>competitive baseline</em> gate (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>)
+has never had an input: 3&nbsp;/&nbsp;4&nbsp;/&nbsp;1 laps cannot be aligned to
+6&nbsp;/&nbsp;13&nbsp;/&nbsp;9. One matched lap is not that gate — the gate wants a consistent
+offset with σ&nbsp;&lt;&nbsp;50&nbsp;ms over a set of laps — but it is the first evidence that
+the interpolation and the crossing geometry are right, and it was taken on one receiver, so it
+measures two algorithms rather than two phones.</p>
+
+<p><strong>What one lap does not establish.</strong> It is one lap of one session. It says
+nothing about σ, nothing about a systematic offset, and nothing about the sessions where the
+gate was not crossed at all. <strong>Lap detection at Aruani is still broken</strong> — the
+same day produced <code>0</code> and <code>2</code> laps on the two reference sessions against
+the Pixel's 5 and 9.</p>
+
+<h3 id="23-our-honesty-held-where-racechronos-did-not">2.3 Our honesty held where RaceChrono's did not</h3>
+
+<p>This is the clearest evidence so far that the suppression discipline
+(<a href="00-principles.html">P4</a>,
+<a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a>) earns
+what it costs.</p>
+
+<p>On session <code>101830</code>, which was ruined for every instrument on the Note&nbsp;10:</p>
+
+<table>
+<thead>
+<tr><th></th><th>what it reported</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>ours</strong></td><td><strong><code>0 clean of 2</code></strong>, with <strong>both</strong> laps flagged</td></tr>
+<tr><td>RaceChrono, same phone</td><td>a <strong>710 m</strong> lap of an <strong>809 m</strong> circuit as its <strong>best lap</strong>, with no caveat · top speeds of <strong>103.0</strong> and <strong>114.7 km/h</strong></td></tr>
+<tr><td>the Pixel, same minutes</td><td>top speed <strong>84.3 km/h</strong> — it never saw 103 or 114.7</td></tr>
+</tbody>
+</table>
+
+<p>A 710&nbsp;m lap of an 809&nbsp;m circuit is 88&nbsp;% of the way round. It is not a lap, and
+nothing in RaceChrono's presentation says so. Our app had the same broken input and declined to
+present it as a result.</p>
+
+<p><strong>Keep the comparison at its real size.</strong> This is one session on one phone, and
+RaceChrono's figures came off a screen rather than out of a file — Parth cannot export
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>). It is not a claim that our app is
+more accurate: on the same session our distance was shorter still. It is a claim about what each
+one <em>says</em> about data it cannot support, and that is the thing the product is built
+around.</p>
+
+<h3 id="24-the-first-truth-reference-this-project-has">2.4 The Pixel is the first truth reference this project has</h3>
+
+<p><strong>Nine laps on <code>101830</code>, each 0.860–0.905&nbsp;km.</strong> That is a spread
+of <strong>45&nbsp;m across nine laps</strong>, at a mean about <strong>+9&nbsp;% over the
+809&nbsp;m centreline</strong>.</p>
+
+<p><strong>What that licenses.</strong> A second instrument that agrees with itself to 45&nbsp;m
+over nine repetitions, at an offset that is the right sign and the right size for a motorcycle
+riding wide of a centreline. It makes the Note&nbsp;10's 62&nbsp;% a real shortfall rather than
+a disagreement between two unvalidated numbers, and it is strong enough to carry the whole of
+<a href="#2-the-three-way-comparison">§2</a>.</p>
+
+<p><strong>What it does not license.</strong> It is <strong>not a surveyed distance.</strong>
+Nobody measured the line the bike took. Self-consistency is not accuracy — an instrument with a
++9&nbsp;% scale error would look exactly like this — and the +9&nbsp;% is not separable into
+"riding wide of the centreline" and "the Pixel over-reading" from this data. <strong>Do not
+quote the Pixel as ground truth for a distance accuracy figure.</strong> What it supports is
+ordering and rough size: the Note&nbsp;10 is short by about a third, and the Pixel is not.</p>
+
+<p>The trip meter remains the only mechanical reference
+(<a href="17-first-trackday-rca.html#4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">17 §4</a>),
+and <strong>C2</strong> — write it down at the start and end of every session — is still the
+cheapest way to tie the Pixel to something physical.</p>
+
+<hr>
+
+<h2 id="3-the-device-question">3. The device question: is it the Note 10, or is it two apps at once?</h2>
+
+<p>Parth's question, in his words: <em>"completely prove that its samsung device issue and not
+two apps running simultaneously"</em>.</p>
+
+<div class="status-card">
+<p><strong>The question has a real basis and is not a misconception.</strong> On his
+<strong>Pixel</strong>, RaceChrono and LapTrophy recording at the same time once produced
+garbage on <em>both</em>, and LapTrophy alone then recorded correctly. That is his own
+observation of two apps interfering on one receiver, and <strong>nothing below explains
+it</strong> — see <a href="#35-what-is-proven-and-what-is-not">§3.5</a>.</p>
+<p>It also cuts against what this project had assumed. <a href="STATUS.html">STATUS</a> argued
+two apps on one receiver is sound, because one <code>LocationManagerService</code> fans a single
+solution out to every listener, and the 2026-11-06 road ride showed two simultaneous
+<code>LocationRequest</code>s costing nothing. That argument is about two requests inside
+<em>one</em> app. Two separate apps, one of which also requests raw measurements, is not the
+same thing and had not been measured.</p>
+</div>
+
+<h3 id="31-a-the-failure-signature-is-identical-with-one-app-and-with-two">3.1 (a) The failure signature is identical with one app and with two</h3>
+
+<p>The signature is specific and strange: <strong>the raw measurement channel runs flawlessly
+while the position-fix channel falls apart, in the same seconds.</strong></p>
+
+<p><strong>2026-11-01 — our app only.</strong> RaceChrono was on the Pixel that day
+(<a href="17-first-trackday-rca.html#3-what-is-not-the-cause">17 §3</a>, and
+<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a>'s own
+corrected <em>Context</em>), so nothing else on the Note&nbsp;10 was holding the receiver.</p>
+
+<table>
+<thead>
+<tr><th></th><th>raw measurements</th><th>position fixes</th><th>median h-accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>1.00 Hz, <strong>0 gaps</strong>, 43.2/epoch</td><td>1 gap, worst 5.00 s</td><td>8 m</td></tr>
+<tr><td>S2</td><td>1.00 Hz, <strong>0 gaps</strong>, 41.6/epoch</td><td>10 gaps, worst 11.01 s</td><td>24 m</td></tr>
+<tr><td>S3</td><td>1.00 Hz, <strong>0 gaps</strong>, 38.7/epoch</td><td>15 gaps, worst <strong>16.02 s</strong></td><td>24 m</td></tr>
+</tbody>
+</table>
+
+<p><strong>2026-11-07 — our app and RaceChrono together, on the same phone.</strong> Raw
+measurements: <strong>1.00 Hz and 0 gaps in all four sessions.</strong> Fix gaps: <strong>4, 1,
+16 and 34</strong>, worst <strong>11.76 s</strong>.</p>
+
+<p><strong>Same shape, both days.</strong> A channel that would be the first casualty of
+contention is untouched on both, and the channel that breaks is the same one that broke when
+nothing was competing with it.</p>
+
+<h3 id="32-b-severity-is-not-ordered-by-app-count">3.2 (b) Severity is not ordered by how many apps were running</h3>
+
+<p><strong>The worst fix outage this project has ever recorded — 16.02&nbsp;s — happened with a
+single app.</strong> If a second consumer were the cause, the two-app day should hold the
+record. It does not; its worst is 11.76&nbsp;s.</p>
+
+<p>This is the line that does the most work, because it needs no assumption about mechanism. It
+cannot be explained by a second app, because there was no second app.</p>
+
+<h3 id="33-c-median-satellites-used-and-the-confound">3.3 (c) Median satellites used — suggestive, and confounded</h3>
+
+<table>
+<thead>
+<tr><th>day</th><th>apps on the Note 10</th><th>median satellites used</th><th>median h-accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>2026-11-01</td><td><strong>one</strong></td><td>15, 9, 9</td><td>8, 24, 24 m</td></tr>
+<tr><td>2026-11-07</td><td><strong>two</strong></td><td>15, <strong>20</strong>, 11, 11</td><td>12, <strong>8</strong>, 16, 17.6 m</td></tr>
+</tbody>
+</table>
+
+<p><strong>The best session on record had two apps running; the two worst had one.</strong></p>
+
+<p><strong>State the confound.</strong> The pocket changed between the two days — trouser, then
+breast — and that is exactly the variable
+<a href="17-first-trackday-rca.html#f1--the-receiver-collapsed-the-moment-he-started-riding-confirmed">17 F1</a>
+flagged as a candidate for the collapse. <strong>So this line cannot stand on its own.</strong>
+It is consistent with (a) and (b) and inconsistent with "two apps make it worse", and it is a
+day-to-day comparison with more than one variable moved. Take it as corroboration, never as the
+argument.</p>
+
+<h3 id="34-d-the-mechanism">3.4 (d) The mechanism, and why contention would look different</h3>
+
+<p>Both streams come through <strong>the same GNSS HAL</strong>, and <strong>the raw measurement
+stream is the higher-bandwidth path</strong> — 38–43 measurements per epoch against one fix.
+Contention for the receiver would break the expensive channel first, or at the very least break
+it too.</p>
+
+<p>Instead the raw channel is untouched — 1.00&nbsp;Hz, zero gaps, on every session of both days
+— while the position solver opens eleven- and sixteen-second holes and reports 24&nbsp;m where
+it reports 8&nbsp;m standing still. <strong>That is a position-engine fault inside the vendor
+stack, downstream of the measurements.</strong></p>
+
+<p><strong>This is an argument, not a measurement.</strong> It rests on the claim that a
+contended HAL would degrade the heavier path first, which is reasonable and is not something
+these logs prove. It is here because it explains (a) and (b) rather than merely being compatible
+with them.</p>
+
+<h3 id="35-what-is-proven-and-what-is-not">3.5 What is proven, and what is not</h3>
+
+<p><strong>Keep these apart. They are different claims and they have different evidence.</strong></p>
+
+<table>
+<thead>
+<tr><th></th><th>status</th></tr>
+</thead>
+<tbody>
+<tr><td>The Note 10's position engine fails on its own, with one app, at this circuit</td><td><strong>Proven.</strong> (a) and (b), on 2026-11-01 data where only our app was running.</td></tr>
+<tr><td>RaceChrono on the Note 10 produces a Note 10 answer, not a RaceChrono answer</td><td><strong>Proven.</strong> <a href="#21-the-tables">§2.1</a>, both reference sessions.</td></tr>
+<tr><td>Two apps never add <em>any</em> harm</td><td><strong>Not proven.</strong> These data cannot exclude a smaller additive effect. Nothing here compares one app and two on the same day, at the same circuit, in the same pocket.</td></tr>
+<tr><td>Parth's Pixel incident — RaceChrono and LapTrophy together, garbage on both</td><td><strong>Unexplained.</strong> A different phone, a different pair of apps, and no log. Nothing above accounts for it, and nothing above says it did not happen.</td></tr>
+</tbody>
+</table>
+
+<p>So the answer to the question as asked is: <strong>the device fault is established, and the
+two-app hypothesis is not needed to explain anything we have measured.</strong> That is not the
+same as "two apps are harmless", and the difference is worth one more experiment.</p>
+
+<h3 id="36-the-test-that-would-close-the-gap">3.6 The test that would close the gap — and why the obvious version cannot be run</h3>
+
+<p><strong>The design that would settle it</strong> is a stationary A/B/A toggle: one continuous
+recording, with a second GNSS consumer switched on and off in six-minute blocks. A step change
+in fix gaps and satellites used, synchronised with the toggles, would be causal — device, sky,
+position and thermal state all held constant, and the only thing moving is the second consumer.
+No riding, no circuit, no trackday.</p>
+
+<p><strong>It cannot be run with RaceChrono or LapTrophy.</strong> Both require a nearby track
+to be selected before recording can start, and Parth has checked that <strong>RaceChrono will
+not let a start/finish be placed on a road</strong>. The same constraint already weakened the
+competitive-baseline gate (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>); here it
+rules out the whole experiment, because a stationary driveway is not a track.</p>
+
+<p><strong>The revised design uses second consumers that have no track concept.</strong> In
+descending order of how closely each matches the real case:</p>
+
+<table>
+<thead>
+<tr><th>second consumer</th><th>why it is the right probe</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>A second build of our own app</strong>, via <code>applicationIdSuffix</code></td><td>An <em>identical</em> request profile, raw measurements included — the heaviest possible second consumer, and the closest thing to a worst case. Two of our own installs can be started and stopped freely with no track selected.</td></tr>
+<tr><td><strong>Google's GNSSLogger</strong></td><td>Third-party, so it is a genuinely separate app rather than a second copy of ours, and it also requests raw measurements. Tests whether "a second app" matters as distinct from "a second request".</td></tr>
+<tr><td><strong>Google Maps, navigating</strong></td><td>A light, location-only consumer. If even this moves the fix stream, the effect is about any second consumer rather than about raw measurements.</td></tr>
+</tbody>
+</table>
+
+<p><strong>One cell still needs a track, and it is the one that matters most.</strong> The
+stationary test holds the receiver in the condition where it works. The failure only appears
+under track riding, so the question "does a second app make the <em>collapse</em> worse" needs
+a session with our app alone on the Note&nbsp;10 and the Pixel as reference, back to back with
+a both-apps session <strong>the same morning</strong>, same pocket, same leathers.</p>
+
+<p><strong>It is not yet run.</strong> The walkable version is
+<a href="reviews/second-gnss-consumer-ab.html">reviews/second-gnss-consumer-ab.html</a>.</p>
+
+<hr>
+
+<h2 id="4-what-this-day-did-not-answer">4. What this day did not answer</h2>
+
+<ul>
+<li><strong>Why the position engine collapses.</strong> Still unknown, and still not named by
+anybody. The breast pocket did not fix it: fix gaps were 4, 1, 16 and 34. It narrows to the
+vendor's position solver and nothing further.</li>
+<li><strong>Lap detection at Aruani.</strong> 0 and 2 laps against the Pixel's 5 and 9, on the
+same riding. <strong>B2</strong> — finding the lap period from path shape rather than from a
+gate crossing — is unaffected by anything here and remains the live item.</li>
+<li><strong>Which of pocket, posture, leathers or sky drives the receiver.</strong> Three
+changed at once between the two days. <strong>B5</strong> still wants one variable at a
+time.</li>
+<li><strong>Whether the Pixel's +9&nbsp;% is the rider's line or the Pixel's scale.</strong>
+See <a href="#24-the-first-truth-reference-this-project-has">§2.4</a>. A trip meter would
+separate them.</li>
+</ul>
+
+<hr>
+
+<h2 id="5-decisions-not-taken">5. Decisions this day raised and did not take</h2>
+
+<p>All four are Parth's, and all four are on the
+<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a>.
+<strong>Nothing here decides any of them.</strong></p>
+
+<ol>
+<li><strong>Which phone is primary.</strong> <code>CLAUDE.md</code> names the Note&nbsp;10
+primary and the Pixel&nbsp;10 fallback. Two trackdays now say that is backwards for
+<em>capture</em>. It was asked and is unanswered. Note what it is not: a device difference is a
+legitimate diagnosis and never a legitimate resolution
+(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>), so this is a
+question about which phone the work is developed and validated on, not about shipping a
+Pixel-only app. Every number in <a href="16-what-we-measured.html">16</a> is a Note&nbsp;10
+number, so switching means re-running the capability probe.</li>
+<li><strong>ADR 0018's fate</strong>, given
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>. Superseded,
+or amended with its primary tier re-justified on narrower grounds. 0020 sets out both and
+decides neither.</li>
+<li><strong><a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a> is
+still <em>proposed</em>, and <a href="#3-the-device-question">§3</a> makes it live again.</strong>
+Parth's concern is explicitly about not falling into a device-specific trap. The product answer
+that emerged on 2026-11-07 is that <strong>the app measures its own receiver and refuses to
+report what it cannot support</strong> — which is what
+<a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a>'s trust
+verdict already does, and which is exactly what worked in
+<a href="#23-our-honesty-held-where-racechronos-did-not">§2.3</a>. That is a capability tier,
+not a device check, and it is the shape 0017 asks for.</li>
+<li><strong>Whether these four logs become LFS fixtures.</strong> 69&nbsp;MB. First with
+ephemeris, first with an independent reference. See
+<a href="#11-the-raw-logs-are-not-in-the-repository">§1.1</a>.</li>
+</ol>
+
+<hr>
+
+<h2 id="6-how-to-reproduce-any-of-this">6. How to reproduce any of this</h2>
+
+<p><strong>You cannot, from a clean clone</strong> — see
+<a href="#11-the-raw-logs-are-not-in-the-repository">§1.1</a>. With the logs present on Parth's
+machine:</p>
+
+<pre><code class="language-bash">./tdb inspect pulled/20261107-080237.tdblog</code></pre>
+
+<pre><code class="language-bash">./tdb ride pulled/20261107-101830.tdblog</code></pre>
+
+<p>The RaceChrono figures on both phones are <strong>hand-read from screenshots</strong>, which
+is the only capture route available (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).
+They are a reference to compare <em>against</em> and never data to compute <em>over</em>.</p>
+</main>
+</body>
+</html>

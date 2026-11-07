@@ -584,6 +584,295 @@ cannot be read from a file that stops before the riding starts.</p>
 <p><strong>Fixed by hashing the uncommitted content</strong> — <code>git status --porcelain</code> plus <code>git diff HEAD</code> — into the stamp: <code>0.1.0-phase0+e861946-dirty.c73df93e</code>. A one-line edit changes the hash; reverting restores it; a clean build is unchanged.</p>
 <p><strong>Worth keeping in view:</strong> the label on the original claim is what saved it. It said "inference, not a reproduction", so somebody reproduced it and found it false in an afternoon. The conclusion was wrong and the epistemic marker was right.</p>
 </div>
+<hr>
+
+<h2 id="aruani-grid-2026-11-07--three-instruments-on-one-ride">Aruani Grid, 2026-11-07 — three instruments on one ride</h2>
+
+<p>Four sessions, Note&nbsp;10 (<code>SM-N970F</code>), build <code>0.1.0-phase0+0144171</code>,
+<strong>log format v4</strong>, and for the first time the phone in a <strong>breast</strong>
+pocket. Our app and RaceChrono both on the Note&nbsp;10 throughout; a <strong>Pixel running
+RaceChrono</strong> alongside for two of the four. Full analysis in
+<a href="19-second-trackday.html">19</a>; the measurements themselves:</p>
+
+<p><strong>The raw logs are not in the repository.</strong>
+<code>pulled/20261107-073919.tdblog</code>, <code>-080237</code>, <code>-095351</code>,
+<code>-101830</code> — 69&nbsp;MB, gitignored (<code>*.tdblog</code> is excluded outside
+<code>tests/fixtures/</code>). Whether they become LFS fixtures is undecided and Parth's call.
+<strong>Nothing in this section can be reproduced from a clean clone.</strong></p>
+
+<h3 id="the-first-ephemeris-this-project-has-recorded">The first ephemeris this project has recorded, and the first session that could support TDCP</h3>
+
+<table>
+<thead>
+<tr><th>session</th><th>navigation messages</th><th>verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><code>073919</code></td><td>474</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>080237</code></td><td>641</td><td>Doppler velocity path <strong>yes</strong> · <code>READY — this session can support TDCP</code>, at <strong>9.6 valid ADR per epoch</strong></td></tr>
+<tr><td><code>095351</code></td><td>160</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>101830</code></td><td>167</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+</tbody>
+</table>
+
+<p>9.6 valid ADR per epoch against <strong>2.70 and 2.41</strong> on the 2026-11-01 S2 and S3
+(<a href="#carrier-phase-at-aruani-was-never-usable">above</a>), which are below the
+three-per-epoch floor a velocity solution needs. <strong>So 6&nbsp;% valid carrier phase is not
+what this chipset always does</strong> — one of the open questions, answered. It does
+<em>not</em> say which of pocket, posture or sky changed it; three variables moved between the
+two days.</p>
+
+<h3 id="the-three-way-distance-and-lap-comparison">The three-way distance and lap comparison</h3>
+
+<p><strong>Aruani’s stored centreline is 809&nbsp;m</strong>
+(<code>./tdb track app/src/main/assets/tracks/aruani-grid.tdbtrack</code>). Read every lap
+distance against it.</p>
+
+<p><code>095351</code>, 09:53–10:02:</p>
+
+<table>
+<thead>
+<tr><th>instrument</th><th>laps</th><th>distance</th><th>top speed</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Pixel, RaceChrono</strong></td><td><strong>5</strong> — 1:01.43, 1:00.40, 1:00.18, 1:04.40, 1:00.21</td><td><strong>5.500 km</strong></td><td>87.0 km/h</td></tr>
+<tr><td>Note 10, RaceChrono</td><td>0</td><td>3.500 km</td><td>67.0 km/h</td></tr>
+<tr><td>Note 10, ours</td><td>0 <em>(1 crossing)</em></td><td>2.850 km chord</td><td>64.1 km/h</td></tr>
+</tbody>
+</table>
+
+<p><code>101830</code>, 10:18–10:31:</p>
+
+<table>
+<thead>
+<tr><th>instrument</th><th>laps</th><th>distance</th><th>top speed</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Pixel, RaceChrono</strong></td><td><strong>9</strong> — 58.93 to 1:03.00, each <strong>0.860–0.905 km</strong></td><td><strong>8.836 km</strong></td><td>84.3 km/h</td></tr>
+<tr><td>Note 10, RaceChrono</td><td>3 — 1.034 / 1.572 / 0.710 km</td><td>5.571 km</td><td>103.0 km/h</td></tr>
+<tr><td>Note 10, ours</td><td>2, <strong>0 clean</strong></td><td>4.744 km chord</td><td>71.7 km/h</td></tr>
+</tbody>
+</table>
+
+<p><strong>Both Note&nbsp;10 rows sit at roughly 62&nbsp;% of the Pixel on both sessions.</strong>
+RaceChrono on the Note&nbsp;10 produced a Note&nbsp;10 answer, which is the measured form of
+<a href="18-what-the-competitors-do.html#81-the-distance-gap-is-not-a-formula-problem">18
+§8.1</a>’s inference that RaceChrono’s accuracy is not transferable.</p>
+
+<p><strong>The Pixel’s nine laps are the first truth reference this project has</strong> —
+0.860–0.905&nbsp;km is a spread of <strong>45&nbsp;m over nine laps</strong>, at a mean about
+<strong>+9&nbsp;%</strong> over the 809&nbsp;m centreline. <strong>It is not a surveyed
+distance.</strong> Self-consistency is not accuracy, and the +9&nbsp;% is not separable into
+“the rider rode wide of the centreline” and “the Pixel over-reads” from this
+data. It supports ordering and rough size, never a distance-accuracy figure
+(<a href="19-second-trackday.html#24-the-first-truth-reference-this-project-has">19
+§2.4</a>).</p>
+
+<h3 id="our-lap-timing-against-an-independent-instrument">Our lap timing against an independent instrument, for the first time</h3>
+
+<p>Session <code>080237</code>, <strong>same phone, same lap</strong>: ours
+<strong>1:04.032 over 858&nbsp;m</strong>, RaceChrono <strong>1:03.92 over 0.859&nbsp;km</strong>
+— <strong>0.11&nbsp;s and one metre apart</strong>. Every lap-timing check before this was
+us against ourselves. One lap is not the <em>competitive baseline</em> gate, which wants a
+consistent offset at σ&nbsp;&lt;&nbsp;50&nbsp;ms over a set of laps
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</p>
+
+<h3 id="suppression-against-no-suppression-on-one-ruined-session">Suppression against no suppression, on one ruined session</h3>
+
+<p>Session <code>101830</code>. Ours: <strong><code>0 clean of 2</code></strong>, both laps
+flagged. RaceChrono on the same phone: a <strong>710&nbsp;m lap of an 809&nbsp;m circuit as its
+best lap</strong>, no caveat, and top speeds of <strong>103.0 and 114.7&nbsp;km/h</strong> where
+the Pixel’s top over the same minutes was <strong>84.3&nbsp;km/h</strong>. RaceChrono’s
+figures are hand-read from screenshots, which is the only capture route available.</p>
+
+<h3 id="the-device-question-raw-channel-against-fix-channel">The device question: the raw channel against the fix channel</h3>
+
+<p><strong>2026-11-01, our app only on the Note&nbsp;10</strong> (RaceChrono was on the Pixel):</p>
+
+<table>
+<thead>
+<tr><th></th><th>raw measurements</th><th>position fixes</th><th>median h-accuracy</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>1.00 Hz, <strong>0 gaps</strong>, 43.2/epoch</td><td>1 gap, worst 5.00 s</td><td>8 m</td></tr>
+<tr><td>S2</td><td>1.00 Hz, <strong>0 gaps</strong>, 41.6/epoch</td><td>10 gaps, worst 11.01 s</td><td>24 m</td></tr>
+<tr><td>S3</td><td>1.00 Hz, <strong>0 gaps</strong>, 38.7/epoch</td><td>15 gaps, worst <strong>16.02 s</strong></td><td>24 m</td></tr>
+</tbody>
+</table>
+
+<p><strong>2026-11-07, our app and RaceChrono together:</strong> raw measurements 1.00&nbsp;Hz
+and <strong>0 gaps in all four sessions</strong>; fix gaps <strong>4, 1, 16 and 34</strong>,
+worst <strong>11.76&nbsp;s</strong>.</p>
+
+<p><strong>Median satellites used, and the confound:</strong></p>
+
+<table>
+<thead>
+<tr><th>day</th><th>apps on the Note 10</th><th>median satellites used</th><th>median h-accuracy</th><th>pocket</th></tr>
+</thead>
+<tbody>
+<tr><td>2026-11-01</td><td>one</td><td>15, 9, 9</td><td>8, 24, 24 m</td><td>trouser</td></tr>
+<tr><td>2026-11-07</td><td>two</td><td>15, <strong>20</strong>, 11, 11</td><td>12, <strong>8</strong>, 16, 17.6 m</td><td><strong>breast</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The best session on record had two apps running; the two worst had one</strong>, and
+<strong>the worst fix outage ever recorded — 16.02&nbsp;s — happened with a single
+app.</strong> The pocket changed between the days, so the satellite-count row is suggestive
+rather than conclusive on its own. What the four lines together establish, and what they do not,
+is set out in <a href="19-second-trackday.html#35-what-is-proven-and-what-is-not">19
+§3.5</a>.</p>
+
+<hr>
+
+<h2 id="the-raw-doppler-solve-2026-11-08">The raw-Doppler solve, 2026-11-08 — the arithmetic closes and the distance does not</h2>
+
+<p>Measured by the raw-Doppler velocity work over the four v4 sessions above. Its own write-up is
+<code>RESULT.md</code> on branch <code>claude/doppler-velocity-1588a6</code>, which as of
+2026-11-08 holds <strong>five commits, not merged to <code>main</code> and not pushed</strong>.
+The decision this raises is
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>.</p>
+
+<h3 id="raw-doppler-does-not-close-the-distance-gap">Raw Doppler does not close the distance gap</h3>
+
+<table>
+<thead>
+<tr><th>session</th><th>coverage</th><th>raw Doppler ÷ vendor chord</th><th>raw ÷ vendor Doppler</th></tr>
+</thead>
+<tbody>
+<tr><td><code>073919</code></td><td><strong>32 %</strong></td><td><strong>1.039</strong></td><td>1.189</td></tr>
+<tr><td><code>080237</code></td><td>18 %</td><td>1.131</td><td>1.252</td></tr>
+<tr><td><code>095351</code></td><td>6 %</td><td>1.269</td><td>1.664</td></tr>
+<tr><td><code>101830</code></td><td>4 %</td><td>1.005</td><td>1.144</td></tr>
+</tbody>
+</table>
+
+<p>Best-covered session, <strong>226 paired intervals: 1.039, 95&nbsp;% bootstrap CI [0.989,
+1.094]</strong> over 20,000 resamples. <strong>Closing the gap to the Pixel needs 1.62.</strong>
+Raw Doppler agrees with the vendor chord to 4&nbsp;%, and both are about 62&nbsp;% of the Pixel.</p>
+
+<p><strong>Two caveats this figure must carry.</strong> Coverage is 4–32&nbsp;% and the
+solved epochs are selected by satellite availability, so the comparison is paired interval by
+interval — selection changes which intervals are sampled, not the comparison within them.
+And the Pixel figure is a lap total against whole-session Note&nbsp;10 figures, so the direction
+and rough size are right and the third digit is not meaningful.</p>
+
+<p><strong>What survives:</strong> the raw solve reads <strong>14–66&nbsp;% above the
+vendor’s own Doppler integration</strong>, so that channel is attenuated — but
+chord-summing already recovers most of it, as <code>PathLength</code> concluded on 2026-11-06
+(<a href="#chord-summing-is-right-on-the-road-and-is-not-the-fix-for-the-track">above</a>).</p>
+
+<h3 id="the-solve-agrees-with-the-receivers-own-clock">The solve agrees with the receiver’s own clock, which nothing in it reads</h3>
+
+<p>The fourth unknown is the receiver clock drift, and <code>:core</code> never touches
+<code>GnssClock.driftNanosPerSecond</code>. Solved <strong>−388.27 / −388.74 /
+−382.68&nbsp;m/s</strong> against the receiver’s own <strong>−388.53 /
+−387.93 / −381.94</strong> — <strong>0.07–0.2&nbsp;%</strong> out of about
+385&nbsp;m/s. That single comparison checks GPS time recovery, the 10-bit week unrolling, the
+orbit model, satellite velocity, the line of sight, the <code>pseudorangeRateMps</code> sign
+convention and the least squares at once. Asserted in CI on that branch. Measured over the
+2026-11-01 fixtures with IGS ephemeris, so it validates the arithmetic and not the product
+path.</p>
+
+<h3 id="the-note-10-complements-the-whole-navigation-word">The Note 10 complements the whole navigation word, parity included</h3>
+
+<p>The GPS subframe decoder assumed Android hands over the IS-GPS-200 wire form. It does not.</p>
+
+<table>
+<thead>
+<tr><th></th><th>before</th><th>after</th></tr>
+</thead>
+<tbody>
+<tr><td>parity, four sessions</td><td><strong>0 of 436</strong></td><td><strong>436 of 436</strong></td></tr>
+<tr><td>subframe ID vs the platform’s <code>getSubmessageId()</code></td><td>435 of 435 <em>as given</em></td><td>0 of 435 after a wire-form de-inversion</td></tr>
+<tr><td>element sets built</td><td>0</td><td><strong>7–9 per session</strong>, zero IODE mismatches, A ≈ 26,560&nbsp;km, i₀ 53–57°</td></tr>
+</tbody>
+</table>
+
+<p>Settled by a <strong>GF(2) linear fit over 3,915 real navigation words</strong>, which
+recovered all six parity equations exactly: the Table 20-XIV data-bit terms already in the code
+were right and only the seeds differed, by exactly <code>D30*</code> in all six — the
+signature of a fully complemented word.</p>
+
+<p><strong>58 synthetic tests passed while nothing real decoded</strong>, because the test
+subframe builder and the decoder shared the same wrong assumption. A synthetic round trip cannot
+establish a wire convention; see <a href="11-engineering.html#5-accuracy-gates">11 §5</a>.</p>
+
+<h3 id="the-uncertainty-sentinel-is-the-binding-constraint">The uncertainty sentinel, not ephemeris, is why coverage is thin</h3>
+
+<p><strong>57–63&nbsp;% of GPS measurements report
+<code>pseudorangeRateUncertaintyMps</code> above 1000&nbsp;m/s</strong> — the speed of light
+as a float32 — with a second tier near 300&nbsp;m/s. Missing ephemeris costs about five
+points; the sentinel costs the rest. All constellations at σ&nbsp;≤&nbsp;2&nbsp;m/s
+would give ≥5 observations in <strong>74–80&nbsp;%</strong> of epochs against
+<strong>28–36&nbsp;%</strong> for GPS alone, and session <code>073919</code> already holds
+<strong>258 BeiDou D1</strong> navigation messages against 134 GPS, in the same
+ten-30-bit-word structure. <strong>Read that against the negative result above:</strong> it
+would make the <em>same</em> comparison on a full session rather than a 4–32&nbsp;% sample,
+which is worth having — it is not a route to the missing distance.</p>
+
+<h3 id="the-line-of-sight-cannot-come-from-gnss-status">The line of sight cannot come from <code>GNSS_STATUS</code> azimuth and elevation</h3>
+
+<p><code>format/src/main/kotlin/com/trackdaybuddy/format/LogFormat.kt</code>’s
+<code>FORMAT_VERSION</code> KDoc says <em>“We already log the line of sight (GNSS_STATUS
+azimuth and elevation)”</em>. <strong>The arithmetic in the same paragraph rules it
+out.</strong> An angular error δ on the line of sight puts roughly
+|v<sub>sat</sub>|&nbsp;·&nbsp;δ into the modelled range rate:</p>
+
+<ul>
+<li><strong>0.1° = 1.75&nbsp;mrad → about 4.9&nbsp;m/s</strong> at the earth-fixed
+satellite velocity (2800–3200&nbsp;m/s, measured over a fit interval), or 6.8&nbsp;m/s at
+the inertial 3.87&nbsp;km/s. Either way a third to a half of a motorcycle’s
+13.5&nbsp;m/s.</li>
+<li>0.01° → 0.49&nbsp;m/s, still worse than the whole error budget.</li>
+</ul>
+
+<p>Android reports azimuth and elevation as floats in degrees with no stated resolution.
+<strong>The line of sight must come from satellite position minus receiver position, computed
+from the ephemeris</strong>, which is good to microradians; logged azimuth and elevation are
+<strong>diagnostic only</strong>. So v4’s justification is <em>stronger</em> than the KDoc
+claims, not weaker — the ephemeris supplies both unknowns in that sentence, not one.</p>
+
+<p>Two smaller points in the same paragraph. <strong><code>GNSS_CLOCK</code> does not give the
+receiver’s drift on these logs</strong>: <code>presentFields</code> is <code>0x3</code> on
+all three 2026-11-01 sessions — <code>HAS_FULL_BIAS | HAS_BIAS</code>, <code>HAS_DRIFT</code>
+clear. Nothing is blocked, since the solve estimates it, but the KDoc lists it as something we
+have. And <strong>“3.87&nbsp;km/s” is the <em>inertial</em> speed</strong>; the Doppler
+equation uses the earth-fixed velocity, measured at 2800–3200&nbsp;m/s. It changes no
+conclusion and should be right in a document people cite.</p>
+
+<p><strong>Not yet fixed.</strong> The KDoc is in <code>:format</code> and no session has edited
+it; it is on the defect list in <a href="STATUS.html#defects-found-and-not-yet-fixed">STATUS</a>.</p>
+
+<hr>
+
+<h2 id="the-gate-command-fails-when-app-is-absent-2026-11-08">Measured 2026-11-08: the documented gate command <em>fails</em> when <code>:app</code> is absent</h2>
+
+<p><a href="11-engineering.html#5-accuracy-gates">11 §5</a> records that the gate “can
+pass having run three modules of four” in a worktree with no <code>local.properties</code>.
+<strong>Measured in exactly that condition on 2026-11-08, the documented command does not pass
+— it fails, loudly.</strong></p>
+
+<table>
+<thead>
+<tr><th>command, no <code>local.properties</code>, no <code>ANDROID_HOME</code></th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td><code>:core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code></td><td><strong><code>BUILD FAILED</code></strong> — <code>Cannot locate tasks that match &#39;:app:testDebugUnitTest&#39; as project &#39;app&#39; not found in root project &#39;trackday-buddy&#39;</code></td></tr>
+<tr><td><code>./gradlew check</code></td><td><strong><code>BUILD SUCCESSFUL</code></strong> over three projects of four, with only a lifecycle line saying <code>No Android SDK found - skipping :app</code></td></tr>
+</tbody>
+</table>
+
+<p><strong>So the hole is narrower than 11 §5 says.</strong> Naming <code>:app</code>
+explicitly — which the documented gate does — enforces its presence, because Gradle
+refuses a task in a project that is not in the build. What passes silently is an
+<em>unqualified</em> <code>check</code> or <code>test</code>. The loud check is still worth
+building, and it is a smaller item than it was.</p>
+
+<p><strong>With <code>local.properties</code> present, <code>main</code> at <code>0144171</code>
+is 525 tests green</strong> — <code>:core</code> 326, <code>:format</code> 88,
+<code>:replay</code> 55, <code>:app</code> 56, 0 failures, 0 skipped, plus
+<code>checkNoAndroidAll</code>. Re-run 2026-11-08 in a fresh worktree.</p>
+
 </main>
 </body>
 </html>

@@ -185,6 +185,41 @@ reports green over three projects of four. Nothing says so at the time.</p>
 loudly</strong> when a project the gate names is not in the build, and that is an open item on
 the board, not something a caveat here closes.</p>
 </div>
+<div class="status-card">
+<p><strong>A synthetic round trip cannot establish a wire convention — measured the hard way,
+2026-11-08.</strong></p>
+<p>The GPS subframe decoder assumed Android hands over the IS-GPS-200 wire form. The Note&nbsp;10
+complements the whole thirty-bit word, parity included. <strong>Parity held on 0 of 436 real
+subframes while 58 synthetic tests passed</strong>, because the test subframe builder and the
+decoder <em>shared</em> the wrong assumption — and the failure was quiet, since subframe
+2’s ID inverts to 5 and 3’s to 4, both valid, so a decoder wrong about the inversion
+still framed the message and reported a plausible ID. Settled by a GF(2) linear fit over 3,915
+real navigation words; parity went to 436 of 436. Full account in
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> and
+<a href="16-what-we-measured.html#the-note-10-complements-the-whole-navigation-word">16</a>.</p>
+<p><strong>So the gates take one more standing constraint: any claim about an external format —
+a wire layout, a bit order, an inversion, a platform’s idea of a payload — needs a
+fixture of real bytes.</strong> A round trip against our own encoder tests that we are
+self-consistent, which is not the claim being made. This sits beside
+<a href="#before-any-trip">§7’s</a> fixture-completeness item: the same class of defect,
+one layer down.</p>
+</div>
+<div class="status-card">
+<p><strong>Correction to the card above, measured 2026-11-08.</strong> It says the documented
+gate “can pass having run three modules of four”. Run in exactly that condition — a
+fresh worktree with no <code>local.properties</code>, no <code>ANDROID_HOME</code>, no
+<code>ANDROID_SDK_ROOT</code> — <strong>the documented command fails</strong>:</p>
+<pre><code>Cannot locate tasks that match &#39;:app:testDebugUnitTest&#39;
+as project &#39;app&#39; not found in root project &#39;trackday-buddy&#39;
+BUILD FAILED</code></pre>
+<p>Naming <code>:app</code> explicitly, which the gate does, enforces its presence — Gradle
+refuses a task in a project that is not in the build. <strong>What passes silently is an
+<em>unqualified</em> <code>./gradlew check</code> or <code>test</code></strong>, which returns
+<code>BUILD SUCCESSFUL</code> over three projects with only a lifecycle line saying
+<code>No Android SDK found - skipping :app</code>. <strong>The hole is real but narrower than
+stated</strong>, and the loud check is a smaller item than it was. Figures in
+<a href="16-what-we-measured.html#the-gate-command-fails-when-app-is-absent-2026-11-08">16</a>.</p>
+</div>
 <p>The reference receiver is a development test instrument only (P2).</p>
 <h3 id="fixtures">Fixtures</h3>
 <p>Real recorded rides, committed via Git LFS under <code>tests/fixtures/</code>. Target set, with where each one comes from:</p>

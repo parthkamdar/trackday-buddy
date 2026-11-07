@@ -27,6 +27,20 @@ four layers are blocked on a capture change that has not shipped — see
 <a href="../16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16, "Phase 2's second capture blocker"</a>.</p>
 </div>
 
+<div class="status-card">
+<p><strong>Its premise was measured on 2026-11-08 and is not supported — see
+<a href="0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>.</strong> Raw-Doppler
+velocity agrees with the vendor chord to <strong>4&nbsp;%</strong> and both are about
+<strong>62&nbsp;%</strong> of an independent reference; closing that gap needs
+<strong>1.62×</strong>. This ADR made the raw tier primary precisely to recover that
+distance.</p>
+<p><strong>This document is not edited for it.</strong> A superseded or amended ADR is kept in
+full, because how the reasoning failed is the useful part. <strong>Whether 0018 is superseded or
+amended is Parth’s call</strong>; 0020 sets out both routes and takes neither. What survives
+either way: the vendor’s own speed channel <em>is</em> attenuated, and the solve is validated
+as arithmetic against the receiver’s own clock to 0.07–0.2&nbsp;%.</p>
+</div>
+
 <h2 id="context">Context</h2>
 
 <p>Parth's stage-1 scope, in his words: <strong>session</strong> — total time, total distance,

@@ -392,6 +392,43 @@ is Parth's to accept or to fold into
 <a href="00-principles.html">00-principles</a>.</p>
 </div>
 
+<div class="status-card">
+<p><strong>Confirmed by direct measurement, 2026-11-07, and it closes the inference this section
+had to make.</strong> §8.1 reasoned, from one phone’s data and a decoded formula, that
+RaceChrono’s accuracy is not transferable — copy their method onto the Note&nbsp;10 and
+you get our number. On 2026-11-07 <strong>RaceChrono itself ran on the Note&nbsp;10</strong>, with
+a Pixel running RaceChrono beside it:</p>
+<table>
+<thead>
+<tr><th>session</th><th>Pixel, RaceChrono</th><th>Note 10, RaceChrono</th><th>Note 10, ours</th></tr>
+</thead>
+<tbody>
+<tr><td><code>095351</code></td><td><strong>5.500 km</strong>, 5 laps</td><td>3.500 km, 0 laps</td><td>2.850 km, 0 laps</td></tr>
+<tr><td><code>101830</code></td><td><strong>8.836 km</strong>, 9 laps</td><td>5.571 km, 3 laps</td><td>4.744 km, 2 laps</td></tr>
+</tbody>
+</table>
+<p><strong>Both Note&nbsp;10 rows sit at roughly 62&nbsp;% of the Pixel, and the Pixel sits on its
+own.</strong> So the variable is the phone, not the software, and §8.1’s conclusion is an
+observation now rather than a deduction (<a href="19-second-trackday.html#21-the-tables">19
+§2.1</a>).</p>
+<p><strong>Two further things from the same day, both about this section’s subject.</strong>
+Our lap timing was corroborated against RaceChrono on <em>one receiver</em> for the first time
+— 1:04.032 over 858&nbsp;m against 1:03.92 over 0.859&nbsp;km, <strong>0.11&nbsp;s and one
+metre apart</strong>. And <strong>our suppression discipline is the one difference that showed
+up as an advantage in the field</strong>: on the ruined <code>101830</code> we reported
+<code>0 clean of 2</code>, while RaceChrono presented a <strong>710&nbsp;m lap of an
+809&nbsp;m circuit</strong> as its best lap with no caveat and claimed top speeds of 103.0 and
+114.7&nbsp;km/h that the Pixel never saw. That belongs beside
+<a href="#85-one-difference-we-should-keep">§8.5</a>.</p>
+<p><strong>And the lever §8.1 pointed at is now measured and does not pay.</strong> §8.1
+ends by pointing at raw processing as our own remaining lever. Raw-Doppler velocity has since
+been built and run: it agrees with the vendor chord to <strong>4&nbsp;%</strong>, where closing
+the gap needs <strong>1.62×</strong>
+(<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>). The missing
+distance is not in the velocity solution; it is in the vendor’s position engine
+(<a href="19-second-trackday.html#3-the-device-question">19 §3</a>).</p>
+</div>
+
 <h3 id="82-a-gate-is-a-circle">8.2 TrackAddict's gate is a circle, not a line — the largest borrow on this page</h3>
 
 <p>This was question 4, asked because at 1&nbsp;Hz a radius test and a segment test differ
@@ -635,7 +672,18 @@ three Aruani fixtures and <strong>came back negative</strong>: 6.2–15.4&nbsp;%
 the three-per-epoch floor on two sessions. <strong>What remains is the least-squares velocity
 from raw Doppler, compared against the odometer</strong>, and that needs B7 plus a ride.
 <strong>Intact is not the same as invertible</strong>, and that is still the whole bet — now
-resting on Doppler alone.</li>
+resting on Doppler alone.
+<br><br><strong>Answered 2026-11-08, and B8 is closed negative.</strong> The second half ran over
+the four v4 sessions of 2026-11-07. <strong>The raw stream <em>is</em> invertible</strong> — the
+solve’s own clock drift matches the receiver’s to 0.07–0.2&nbsp;% — and the
+motion it carries is <strong>the same motion the vendor chord already carries</strong>: raw
+Doppler ÷ vendor chord is <strong>1.039, CI [0.989, 1.094]</strong> on the best-covered
+session, where closing the gap needs <strong>1.62</strong>
+(<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>). So the bet
+is settled and it did not pay. <strong>The distance question moves to the vendor’s position
+engine</strong> (<a href="19-second-trackday.html#3-the-device-question">19 §3</a>), where
+the raw channel runs at 1.00&nbsp;Hz with zero gaps while the fix channel opens sixteen-second
+holes.</li>
 <li><strong>B1 — TDCP velocity. Blocked on B7, and now also on evidence it is usable at
 all</strong> — see below.</li>
 <li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing rather than tidy: in

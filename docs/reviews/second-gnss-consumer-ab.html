@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review — does a second GNSS consumer harm the fix stream?</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="review--does-a-second-gnss-consumer-harm-the-fix-stream">Review — does a second GNSS consumer harm the fix stream?</h1>
+
+<p class="lede">For you, on the Note&nbsp;10. One stationary hour in a driveway answers most of
+it, and <strong>no trackday is needed for part 1</strong>. It closes the one gap left in
+<a href="../19-second-trackday.html#3-the-device-question">19 §3</a>: the device fault is proven,
+but nothing yet rules out a second app adding a smaller harm on top of it.</p>
+
+<p><strong>Not yet run.</strong> Nothing in this document has been done.</p>
+
+<div class="status-card">
+<p><strong>Why RaceChrono and LapTrophy cannot be the second app.</strong> Both require a nearby
+track to be selected before recording starts, and you have checked that RaceChrono will not let
+a start/finish be placed on a road. A driveway is not a track, so the toggle experiment below
+needs second consumers that have <strong>no track concept at all</strong>.</p>
+<p>This is the same constraint that weakened the competitive-baseline gate
+(<a href="../11-engineering.html#5-accuracy-gates">11 §5</a>). It is worth re-checking once, in
+case a recent RaceChrono version allows a free-roam recording — if it does, part 1 gets a fourth
+cell that matches the real case exactly.</p>
+</div>
+
+<hr>
+
+<h2 id="part-1--the-stationary-toggle">Part 1 — the stationary A/B/A toggle</h2>
+
+<p><strong>What makes it causal:</strong> one continuous recording, so device, sky, position and
+thermal state are all held constant. The only thing that moves is the second consumer. A step
+change in fix gaps or satellites used that <strong>lines up with the toggles</strong> is caused
+by the second consumer; one that does not is sky or thermal drift.</p>
+
+<h3 id="setup">Setup</h3>
+
+<p>Outdoors, open sky, phone lying still — a driveway, a terrace, a window ledge. Not in a
+pocket: the point is to hold the receiver in the condition where it <em>works</em>, so that any
+degradation has one cause.</p>
+
+<p>Start <strong>one</strong> recording in our app and leave it running for the whole hour. Do
+not stop and restart it between blocks — a new session is a new receiver warm-up and throws the
+comparison away.</p>
+
+<h3 id="the-blocks">The blocks</h3>
+
+<p>Six minutes each, and <strong>write down the wall-clock time of every switch</strong> — the
+analysis needs the boundaries, and the log has no marker for them.</p>
+
+<table>
+<thead>
+<tr><th>block</th><th>minutes</th><th>second consumer</th></tr>
+</thead>
+<tbody>
+<tr><td>A1</td><td>0–6</td><td><strong>none</strong> — baseline</td></tr>
+<tr><td>B1</td><td>6–12</td><td><strong>second build of our own app</strong>, recording</td></tr>
+<tr><td>A2</td><td>12–18</td><td><strong>none</strong> — stop the second build</td></tr>
+<tr><td>B2</td><td>18–24</td><td><strong>GNSSLogger</strong>, logging</td></tr>
+<tr><td>A3</td><td>24–30</td><td><strong>none</strong></td></tr>
+<tr><td>B3</td><td>30–36</td><td><strong>Google Maps</strong>, navigating somewhere</td></tr>
+<tr><td>A4</td><td>36–42</td><td><strong>none</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The A blocks are not padding.</strong> Two A blocks either side of each B block are
+what separate a step from a drift. If A2 does not come back to A1, the receiver was changing on
+its own and the B block above it says nothing.</p>
+
+<h3 id="the-second-consumers">The second consumers, and why each one</h3>
+
+<table>
+<thead>
+<tr><th></th><th>what it probes</th><th>how to get it</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>A second build of our own app</strong></td><td>The <strong>worst case</strong>. An identical request profile, raw measurements included — the heaviest second consumer that could exist on this phone. If even this does nothing, nothing does.</td><td><code>applicationIdSuffix</code> on a debug variant, so both installs coexist. See <a href="../15-android-build-and-install.html">15</a>.</td></tr>
+<tr><td><strong>Google's GNSSLogger</strong></td><td>Whether "<strong>a second app</strong>" matters as distinct from "a second request". Third-party, and it also requests raw measurements.</td><td>Play Store, free, no track concept.</td></tr>
+<tr><td><strong>Google Maps, navigating</strong></td><td>A <strong>light, location-only</strong> consumer. If even this moves the fix stream, the effect is about any second consumer rather than about raw measurements.</td><td>Already on the phone.</td></tr>
+</tbody>
+</table>
+
+<h3 id="what-to-read-afterwards">What to read afterwards</h3>
+
+<pre><code class="language-bash">./tdb inspect pulled/&lt;the-session&gt;.tdblog</code></pre>
+
+<p>Then, per six-minute block:</p>
+
+<table>
+<thead>
+<tr><th></th><th>What to look for</th><th>What it would mean</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><strong>fix gaps</strong> — count, and the worst one</td><td>The headline. A step at a toggle boundary is the whole experiment; 2026-11-01 ran 1&nbsp;/&nbsp;10&nbsp;/&nbsp;15 gaps with <em>one</em> app, so a B block has to beat that to mean anything.</td></tr>
+<tr><td>2</td><td><strong>median satellites used</strong></td><td>23–27 is healthy and 10 is collapsed (<a href="../16-what-we-measured.html">16</a>). The readout <strong>B5</strong> asks for, and far more sensitive than distance.</td></tr>
+<tr><td>3</td><td><strong>raw measurement rate and gaps</strong></td><td><strong>The control.</strong> It has been 1.00&nbsp;Hz with zero gaps on every session of both trackdays. If it finally breaks here, that is contention, and <a href="../19-second-trackday.html#34-d-the-mechanism">19 §3.4</a>'s mechanism argument is wrong.</td></tr>
+<tr><td>4</td><td><strong>median h-accuracy</strong></td><td>Second-order — it is a coarse ladder of 2/4/6/8/12/16/24/32/48&nbsp;m, so it moves in big steps or not at all.</td></tr>
+<tr><td>5</td><td><strong>thermal status histogram</strong></td><td>The obvious confound over an hour. If the phone throttled, the later blocks are not comparable to the earlier ones and the A blocks will show it.</td></tr>
+<tr><td>6</td><td><strong>A2, A3 and A4 agree with A1</strong></td><td><strong>Check this before reading anything else.</strong> If the baseline drifts, no B block is interpretable and the hour has to be repeated.</td></tr>
+</tbody>
+</table>
+
+<p><strong>What a null result would mean, and it is the likely outcome.</strong> Flat across all
+seven blocks says a second consumer costs nothing on a healthy receiver. That does not close the
+question — the failure only appears under track riding — which is what part 2 is for.</p>
+
+<hr>
+
+<h2 id="part-2--the-cell-that-needs-a-track">Part 2 — the one cell that needs a track</h2>
+
+<p>The stationary test holds the receiver where it works. <strong>The collapse only happens under
+track riding</strong>, so the question "does a second app make the <em>collapse</em> worse" cannot
+be answered in a driveway.</p>
+
+<p><strong>Two sessions, the same morning</strong>, at the same circuit, in the same pocket, with
+the same leathers:</p>
+
+<table>
+<thead>
+<tr><th></th><th>What to do</th><th>Why it has to be this way</th></tr>
+</thead>
+<tbody>
+<tr><td>7</td><td>Session 1 — <strong>our app alone</strong> on the Note 10, <strong>Pixel running RaceChrono</strong> as reference</td><td>The Pixel is the only reference there is (<a href="../19-second-trackday.html#24-the-first-truth-reference-this-project-has">19 §2.4</a>). Without it a single session's distance means nothing.</td></tr>
+<tr><td>8</td><td>Session 2 — <strong>our app <em>and</em> RaceChrono</strong> on the Note 10, Pixel unchanged</td><td>This reproduces 2026-11-07 exactly. The pair is the measurement; neither session alone is.</td></tr>
+<tr><td>9</td><td><strong>Back to back, same morning.</strong> Not two different days</td><td>Two trackdays apart confounds the pocket, the weather and the sky — which is precisely what makes <a href="../19-second-trackday.html#33-c-median-satellites-used-and-the-confound">19 §3.3</a> suggestive rather than conclusive.</td></tr>
+<tr><td>10</td><td><strong>Trip meter photographed at the start and end of each session</strong></td><td><strong>C2.</strong> The only mechanical reference, and the only thing that can tell the Pixel's +9&nbsp;% from the rider's line.</td></tr>
+<tr><td>11</td><td>Note which session came first, and ride them in the other order if there is ever a repeat</td><td>Tyre and rider warm-up, and receiver thermal state, both run one way through a morning. Order is a confound and the only defence is to know it.</td></tr>
+</tbody>
+</table>
+
+<p><strong>The readout is the same as part 1</strong> — fix gaps and median satellites used, not
+distance. Distance is the symptom; the fix stream is the thing.</p>
+
+<hr>
+
+<h2 id="what-this-cannot-answer">What this cannot answer</h2>
+
+<ul>
+<li><strong>The Pixel incident.</strong> RaceChrono and LapTrophy together produced garbage on
+both, on the Pixel, with no log kept. Nothing here reproduces it: different phone, different
+pair of apps. If it matters, it needs its own session <em>on the Pixel</em> with our app
+recording beside the two of them.</li>
+<li><strong>Why the position engine collapses.</strong> Still unknown. This asks only whether a
+second app contributes.</li>
+<li><strong>Which of pocket, posture, leathers or sky drives it.</strong> That is
+<strong>B5</strong>, and it needs one variable changed at a time.</li>
+</ul>
+</main>
+</body>
+</html>
