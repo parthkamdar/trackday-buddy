@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride protocol — 2026-11-09, two phones and the odometer</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="ride-protocol-2026-11-09">Ride protocol — 2026-11-09, Bangalore city: two phones and the odometer</h1>
+
+<p class="lede">For you, on the bike. <strong>Our app on the Note&nbsp;10 <em>and</em> the Pixel at
+the same time</strong>, against the bike's own odometer. This is the first time our own code will
+have run on any phone but the Note&nbsp;10 — every Pixel number this project holds so far is
+RaceChrono's.</p>
+
+<div class="status-card">
+<p><strong>Read this before anything else: what the ride can and cannot answer.</strong></p>
+<p><strong>It can answer two things, and both are new.</strong> <strong>(1) Is our distance right
+against a physical reference?</strong> Never tested. Every distance figure in this project has
+been checked against another app, another phone, or a map estimate. <strong>(2) Do two devices
+running <em>our</em> code agree?</strong> Also never tested, because our code has only ever run
+on one phone.</p>
+<p><strong>It cannot settle the device question, and a null result means almost nothing.</strong>
+<strong>The Note&nbsp;10 is healthy on roads.</strong> On 2026-11-06 it ran 23&nbsp;/&nbsp;27&nbsp;/&nbsp;25
+median satellites at 8&nbsp;m, 1.00&nbsp;/&nbsp;0.99&nbsp;/&nbsp;0.96&nbsp;Hz, with
+0&nbsp;/&nbsp;0&nbsp;/&nbsp;3 dropouts. At Aruani the same phone sat at
+16&nbsp;/&nbsp;10&nbsp;/&nbsp;10 satellites and 8&nbsp;/&nbsp;24&nbsp;/&nbsp;24&nbsp;m
+(<a href="../16-what-we-measured.html#the-gap-is-the-fix-stream-and-it-is-not-sky-view">16</a>).
+<strong>The failure has never once reproduced on a road.</strong> So if the second-consumer toggle
+in <a href="#4-the-toggle">§4</a> shows nothing, that is the expected outcome on a healthy
+receiver and it does <em>not</em> mean a second app is harmless at a track. Say that when you
+report it, and do not let anyone read it either way.</p>
+</div>
+
+<div class="status-card">
+<p><strong>Two things the current build cannot do, found 2026-11-08 by reading the code. Both
+have workarounds below; neither is a reason to delay the ride.</strong></p>
+<p><strong>1. There is no rider-tap button.</strong> <code>MarkerKind.RIDER_TAP</code> exists in
+the log format, but nothing in <code>:app</code> ever writes one — the only markers the app emits
+are <code>SESSION_START</code> and <code>SESSION_END</code>. So you <strong>cannot mark a toggle
+from the phone</strong>. <a href="#43-marking-the-boundaries">§4.3</a> is the workaround, and it
+is good enough.</p>
+<p><strong>2. A second copy of our own app cannot be installed.</strong> There is no
+<code>applicationIdSuffix</code> in <code>app/build.gradle.kts</code>, so the two installs would
+collide on one <code>applicationId</code>. The second GNSS consumer therefore has to be someone
+else's app — see <a href="#42-which-second-consumer">§4.2</a>.</p>
+<p><em>If the parallel code session lands a RIDER_TAP button or a debug suffix before you leave,
+use it and ignore the workarounds. Check the build stamp, not this page.</em></p>
+</div>
+
+<hr>
+
+<h2 id="0-before-you-leave">0 — Before you leave the house</h2>
+
+<p><strong>Connect one phone at a time</strong>, so these work as typed.</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; git pull --rebase &amp;&amp; git lfs pull</code></pre>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./gradlew :app:assembleDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
+
+<table>
+<thead>
+<tr><th></th><th>What to check</th><th>What it would mean if it failed</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><strong>The same <code>versionName</code> on both phones</strong>, and no <code>-dirty</code> suffix you cannot account for</td><td>Two different builds is two different experiments. The stamp hashes the uncommitted diff, so matching strings really do mean matching code (<a href="../15-android-build-and-install.html#did-the-new-build-actually-install">15</a>).</td></tr>
+<tr><td>2</td><td><strong>Record 60 seconds on each phone, walking</strong>, and open <strong>Check last session</strong></td><td>If the Pixel cannot record at all, the whole ride is a Note&nbsp;10 ride. Find out now, not at the kerb. Location permission has never been granted on that phone.</td></tr>
+<tr><td>3</td><td>Both phones <strong>charged above 80&nbsp;%</strong>, battery saver <strong>off</strong></td><td>Battery saver throttles location on both vendors. A power-managed fix stream would look exactly like the fault we are hunting.</td></tr>
+<tr><td>4</td><td><strong>Mobile data on, on both</strong></td><td>Keep it the same as 2026-11-06 so this ride is comparable to that one. It is a variable; hold it constant rather than changing it today.</td></tr>
+<tr><td>5</td><td><strong>GNSSLogger installed on the Note&nbsp;10</strong> (Play Store, free) — see <a href="#42-which-second-consumer">§4.2</a></td><td>Without it there is no second consumer and §4 does not happen. The rest of the ride still does.</td></tr>
+<tr><td>6</td><td><strong>Pen and paper, or a notes app</strong>, for the odometer and the toggle times</td><td><strong>This is the actual instrument for half the ride.</strong> Nothing in the log records either one.</td></tr>
+</tbody>
+</table>
+
+<hr>
+
+<h2 id="1-the-route">1 — The route: one loop, ridden twice</h2>
+
+<p><strong>Pick a loop you can ride twice identically</strong>, 5–10&nbsp;km, and ride it twice.
+Not two different routes, and not one long wander.</p>
+
+<p><strong>Why twice matters more than the odometer does.</strong> The odometer gives you one
+absolute comparison of uncertain quality. <strong>Two laps of the same loop give you
+repeatability</strong> — the same distance measured twice by the same device over the same ground
+— and that is the cleaner number, because it has no reference error in it at all. If our two
+measurements of one loop disagree by 4&nbsp;%, that is our noise floor, and it bounds how much of
+any odometer gap we can even claim to have measured.</p>
+
+<p><strong>Stop the recording at the end of lap&nbsp;1 and start a fresh one for lap&nbsp;2</strong>,
+on both phones, so the two laps are separate files and can be compared directly.</p>
+
+<hr>
+
+<h2 id="2-the-carry">2 — Where the phones go, and why it is the easiest thing to get wrong</h2>
+
+<p><strong>Two phones in one breast pocket is a mount comparison, not a device comparison.</strong>
+The inner and outer phone do not see the same sky, and body shadowing is a known confound in this
+project already — pocket position changed between 2026-11-01 and 2026-11-07 and is the reason
+<a href="../19-second-trackday.html#33-c-median-satellites-used-and-the-confound">19 §3.3</a> is
+suggestive rather than conclusive.</p>
+
+<table>
+<thead>
+<tr><th></th><th>What to do</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>7</td><td><strong>Preferred: swap them between the two laps.</strong> Note&nbsp;10 in the breast pocket and Pixel wherever the second one goes for lap&nbsp;1, then <strong>swap both position and phone</strong> for lap&nbsp;2</td><td><strong>This is what makes it a device comparison.</strong> Each phone rides each position once, so position cancels when you average the two laps, and the difference that is left is the phone.</td></tr>
+<tr><td>8</td><td>Acceptable: <strong>both phones genuinely side by side</strong> in the same pocket, same orientation, neither behind the other</td><td>Only if they really sit flat beside each other. If one is in front of the other against your chest, do row 7 instead.</td></tr>
+<tr><td>9</td><td><strong>Write down which phone was where, for each lap</strong></td><td>You will not remember, and the log does not know. Also set the <strong>mount field</strong> in the app each session — it is a deliberate choice every time, never pre-filled (A5).</td></tr>
+<tr><td>10</td><td>Same jacket, zipped the same way, both laps</td><td>Leathers over the pocket is an untested variable and today is not the day to add it.</td></tr>
+</tbody>
+</table>
+
+<hr>
+
+<h2 id="3-the-odometer">3 — The odometer</h2>
+
+<table>
+<thead>
+<tr><th></th><th>What to do</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>11</td><td><strong>Read the trip meter at the start and at the end of each lap, and write it down.</strong> Photograph it if that is faster</td><td><strong>C2.</strong> Per lap, not per ride — two readings give you two comparisons and a consistency check between them.</td></tr>
+<tr><td>12</td><td>Reset the trip meter at the start of lap&nbsp;1 if you can</td><td>Removes the subtraction, and removes the arithmetic slip with it.</td></tr>
+<tr><td>13</td><td>Note the <strong>tyre</strong> you are on, if it is not the usual one</td><td>Odometer scale follows rolling radius. Worth one line in case a figure has to be revisited.</td></tr>
+</tbody>
+</table>
+
+<div class="status-card">
+<p><strong>How much to trust the odometer, stated before the data arrives so the answer cannot be
+chosen afterwards.</strong> Motorcycle speedometers and odometers are commonly built to
+<strong>read 3–10&nbsp;% optimistic</strong> — regulations permit over-reading and forbid
+under-reading, so manufacturers bias the margin one way. <strong>That is a general fact about
+motorcycles, not a measurement of this bike</strong>, and nobody has calibrated this one.</p>
+<p><strong>So treat it as a consistency reference and a rough absolute one, not as truth.</strong>
+If we read 3–10&nbsp;% <em>under</em> the odometer, that is consistent with a correct app and a
+normally optimistic odometer, and it does <strong>not</strong> demonstrate a shortfall. If we read
+<strong>30–40&nbsp;% under</strong>, that is the Aruani failure reproducing on a road and it is a
+very big deal (<a href="../17-first-trackday-rca.html#f8--our-distance-under-reads-by-3040--and-the-odometer-was-right-confirmed">17 F8</a>).
+If we read <em>over</em> it, something is wrong with us.</p>
+<p>At Aruani the odometer and RaceChrono agreed to 1–4&nbsp;%, which is the one piece of evidence
+that this bike's odometer is not wildly out.</p>
+</div>
+
+<hr>
+
+<h2 id="4-the-toggle">4 — The second-consumer toggle, on the Note 10 only</h2>
+
+<p><strong>The Pixel runs our app alone for the whole ride. It is the control, and nothing is
+toggled on it.</strong> Everything in this section happens on the Note&nbsp;10.</p>
+
+<h3 id="41-the-blocks">4.1 The blocks</h3>
+
+<p><strong>Roughly six minutes each, alternating.</strong> Start with the second app
+<strong>off</strong>, and end with it off.</p>
+
+<table>
+<thead>
+<tr><th>block</th><th>second app on the Note 10</th></tr>
+</thead>
+<tbody>
+<tr><td>A1</td><td><strong>off</strong> — baseline</td></tr>
+<tr><td>B1</td><td><strong>on</strong></td></tr>
+<tr><td>A2</td><td><strong>off</strong></td></tr>
+<tr><td>B2</td><td><strong>on</strong></td></tr>
+<tr><td>A3</td><td><strong>off</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The A blocks are not padding.</strong> An A block either side of each B block is what
+separates a step from a drift. If A2 does not come back to A1, the receiver was changing on its
+own and B1 says nothing.</p>
+
+<h3 id="42-which-second-consumer">4.2 Which second consumer — and it cannot be the one we wanted</h3>
+
+<p>A second copy of our own app would have been the right probe: an identical request profile,
+raw measurements included, the heaviest possible case. <strong>It cannot be installed on the
+current build</strong> (no <code>applicationIdSuffix</code>). So:</p>
+
+<table>
+<thead>
+<tr><th></th><th>Use</th><th>What it probes</th></tr>
+</thead>
+<tbody>
+<tr><td>14</td><td><strong>Google's GNSSLogger</strong>, recording</td><td><strong>The one to use.</strong> Third-party, free, no track concept, and it requests <strong>raw measurements</strong> — the same heavy channel our app asks for. The closest available thing to the real case.</td></tr>
+<tr><td>15</td><td>Fallback: <strong>Google Maps, navigating</strong></td><td>A light, location-only consumer. Weaker evidence: if it shows nothing, that tells you little about an app requesting raw measurements. Use only if GNSSLogger will not install.</td></tr>
+<tr><td>16</td><td><strong>Not RaceChrono, not LapTrophy</strong></td><td>Both require a track to be selected before recording, and RaceChrono will not place a start/finish on a road. This is the same constraint that forced the stationary test's redesign.</td></tr>
+</tbody>
+</table>
+
+<h3 id="43-marking-the-boundaries">4.3 Marking the boundaries, with no button to press</h3>
+
+<p>There is no rider-tap marker in this build. <strong>Do both of these at every toggle</strong>
+— belt and braces, because an unmarked boundary makes the whole section unreadable:</p>
+
+<table>
+<thead>
+<tr><th></th><th>What to do</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>17</td><td><strong>Come to a complete stop for about 30 seconds</strong> at each toggle, somewhere safe, and do the toggling while stopped</td><td><strong>This is the marker.</strong> A 30-second standstill is unmistakable in the speed trace, so the block boundaries can be recovered from the log alone. You have to stop to reach the phone anyway.</td></tr>
+<tr><td>18</td><td><strong>Write down the wall-clock time</strong> of each toggle, to the minute</td><td>The log carries absolute GPS time, recoverable from <code>fullBiasNanos</code> and checked against a session manifest to the second on the Aruani fixtures. So written times really can be aligned to the log — they are the backup if a stop is ambiguous.</td></tr>
+<tr><td>19</td><td><strong>Do not stop and restart our recording at a toggle</strong></td><td>A new session is a new receiver warm-up, and the comparison depends on one continuous stream through all five blocks. The lap&nbsp;1 / lap&nbsp;2 split in <a href="#1-the-route">§1</a> is the only place to start a new file.</td></tr>
+</tbody>
+</table>
+
+<hr>
+
+<h2 id="5-what-would-invalidate-it">5 — What would invalidate the ride</h2>
+
+<p><strong>If one of these happens, say so when you hand the data over.</strong> A ride with a
+known flaw that is stated is still useful; one whose flaw is discovered during analysis costs a
+day.</p>
+
+<ul>
+<li><strong>The two laps were not the same route.</strong> Repeatability is the cleanest number
+this ride produces and a changed route destroys it.</li>
+<li><strong>The phones were not swapped and were not genuinely side by side.</strong> Then it is a
+mount comparison and the device question is untouched.</li>
+<li><strong>A recording stopped mid-lap</strong>, on either phone. Check <strong>Check last
+session</strong> after each lap rather than at the end of the ride.</li>
+<li><strong>Either phone throttled or dropped below about 20&nbsp;% battery.</strong>
+<code>tdb inspect</code> prints the thermal histogram, so this is checkable afterwards — but it
+would confound the later blocks against the earlier ones.</li>
+<li><strong>You lost track of which block you were in</strong>, or forgot a toggle. Then §4 is
+void and §1–§3 still stand. <strong>Say which, rather than reconstructing it from memory.</strong></li>
+<li><strong>Heavy rain, or a route change forced by traffic.</strong> Note it; do not try to
+correct for it.</li>
+</ul>
+
+<hr>
+
+<h2 id="6-after-the-ride">6 — After the ride</h2>
+
+<p>Pull each phone in turn, with only that phone connected
+(<a href="../15-android-build-and-install.html">15</a>):</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p pulled &amp;&amp; adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/ &amp;&amp; ls -lt pulled/sessions/</code></pre>
+
+<p>Then read whichever file that listing names, for example:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb inspect "$(ls -t pulled/sessions/*.tdblog | head -1)"</code></pre>
+
+<div class="status-card">
+<p><strong>Session logs are no longer gitignored, as of 2026-11-08.</strong> A pulled
+<code>.tdblog</code> now shows up in <code>git status</code> <strong>on purpose</strong>, and
+<code>.gitattributes</code> LFS-tracks every <code>.tdblog</code> anywhere in the tree, not only
+those under <code>tests/fixtures/</code>. <strong>Commit it or move it; do not let it sit in an
+untracked directory</strong> — a log git hides is a log that gets deleted, which is how the four
+2026-11-07 sessions spent a day one <code>rm</code> from gone with no copy but the phone. Note
+that <code>git add -A</code> will now sweep them up: they land in LFS rather than git, so the
+repository stays small and the LFS quota does not.</p>
+</div>
+
+<table>
+<thead>
+<tr><th></th><th>What to read</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td>20</td><td><strong>Distance, each lap, each phone, against the trip meter</strong></td><td>The headline. Read it with the card in <a href="#3-the-odometer">§3</a>, not as a pass/fail.</td></tr>
+<tr><td>21</td><td><strong>Lap 1 distance against lap 2 distance, same phone</strong></td><td><strong>The repeatability number, and the best one here.</strong> No reference error in it.</td></tr>
+<tr><td>22</td><td><strong>Note 10 against Pixel, same lap</strong></td><td>First ever. If they agree, our code is not the variable and the Note&nbsp;10 is simply healthy on roads. If they disagree <em>on a road</em>, that is new and important.</td></tr>
+<tr><td>23</td><td><strong>Fix gaps and median satellites used, per six-minute block</strong></td><td>The toggle readout. <strong>Never distance</strong> — distance is the symptom, the fix stream is the thing.</td></tr>
+<tr><td>24</td><td><strong>Raw measurement rate and gaps, per block</strong></td><td><strong>The control.</strong> 1.00&nbsp;Hz with zero gaps on every session of both trackdays. If it finally breaks here, that is contention, and <a href="../19-second-trackday.html#34-d-the-mechanism">19 §3.4</a>'s mechanism argument is wrong.</td></tr>
+<tr><td>25</td><td>Check A1, A2 and A3 agree with each other <strong>before</strong> reading any B block</td><td>If the baseline drifts, nothing in §4 is interpretable.</td></tr>
+</tbody>
+</table>
+
+<div class="status-card">
+<p><strong>One thing to know about the number <code>tdb ride</code> prints.</strong> It reports
+the <strong>chord</strong> sum, while its own footnote still says <em>"Distance and speed come
+from the receiver's Doppler channel, not from differencing positions."</em> <strong>The footnote
+is stale and the number is the chord</strong> — on
+<code>road-bangalore-pocket-r3-20261106</code> the chord reads 7.270&nbsp;km where the Doppler
+figure for the same ride is 6.684&nbsp;km, a <strong>9&nbsp;%</strong> gap with the wrong method
+named. A fix is in hand separately. <strong>If the footnote still says Doppler when you run it,
+the figure above it is the chord.</strong></p>
+</div>
+
+<hr>
+
+<h2 id="7-what-this-cannot-settle">7 — What this ride cannot settle</h2>
+
+<ul>
+<li><strong>Whether a second app harms the fix stream at a track.</strong> The failure only
+appears under track riding and the Note&nbsp;10 is healthy on roads. A flat result here is the
+expected one. The track half is part 2 of
+<a href="second-gnss-consumer-ab.html#part-2--the-cell-that-needs-a-track">the stationary
+checklist</a>.</li>
+<li><strong>Why the position engine collapses.</strong> Still unknown, and this ride does not go
+anywhere it collapses.</li>
+<li><strong>Which phone should be primary.</strong> It gives the first evidence — our code on a
+Pixel at last — but on roads both phones are expected to be fine, so agreement here would not
+argue for either.</li>
+<li><strong>Whether the odometer is accurate.</strong> It is a reference of unknown bias, and this
+ride does not calibrate it.</li>
+</ul>
+</main>
+</body>
+</html>

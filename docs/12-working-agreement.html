@@ -65,6 +65,30 @@ Phase N — &lt;what is being built&gt;
 - &lt;decisions deferred, with the options&gt;</code></pre>
 <p><strong>"In flight" is the important section.</strong> Being honest that the smoother is half-written and currently fails the closed-loop drift gate saves an hour of rediscovery on the other machine.</p>
 <hr>
+<h2 id="25-recorded-sessions">2.5 Recorded sessions, and why none of them is gitignored</h2>
+
+<p><code>.gitattributes</code> points here, so this is the explanation it means.</p>
+
+<p><strong>Every <code>.tdblog</code> anywhere in the tree is tracked by Git LFS</strong> — not
+only those under <code>tests/fixtures/</code>. <strong>None of them is gitignored.</strong>
+Changed 2026-11-08.</p>
+
+<p><strong>Why they are not ignored.</strong> The old rule kept pulled sessions out of
+<code>git status</code>, which was tidy and cost more than it was worth: the four sessions of
+2026-11-07 — the first with ephemeris, the first with an independent reference beside them
+— sat in an ignored <code>pulled/</code> directory for a day, one <code>rm</code> from gone,
+with no other copy but the phone. <strong>A log git hides is a log that gets deleted.</strong> A
+pulled session is now visible and has to be dealt with deliberately: commit it as a fixture, or
+move it off the machine.</p>
+
+<p><strong>Why the LFS rule is tree-wide.</strong> Without it, the first log committed from a
+scratch directory goes into the object store as a 40&nbsp;MB blob that cannot be removed from
+history. The rule has to cover the places a log lands by accident, not only the place it belongs.</p>
+
+<p><strong>The consequence to know before you type it:</strong> <code>git add -A</code> will sweep
+up any session log in the tree. They go into LFS rather than git, so <strong>the repository stays
+small and the LFS quota does not.</strong> Check what you are staging.</p>
+
 <h2 id="3-adrs">3. ADRs</h2>
 <p>One file per decision that a future reader would otherwise question. <code>docs/decisions/0001-kotlin-core-over-python-analyser.html</code>, and so on.</p>
 <pre><code class="language-markdown"># NNNN — &lt;title&gt;

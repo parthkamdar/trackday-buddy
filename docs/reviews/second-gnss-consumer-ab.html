@@ -19,6 +19,18 @@ but nothing yet rules out a second app adding a smaller harm on top of it.</p>
 <p><strong>Not yet run.</strong> Nothing in this document has been done.</p>
 
 <div class="status-card">
+<p><strong>A road variant of part 1 is being ridden first —
+<a href="road-ride-2026-11-09.html">2026-11-09</a>.</strong> The toggle folds into a ride that was
+happening anyway, which works on a road because no track selection is involved. Two things that
+page found by reading the code apply here too: <strong>there is no rider-tap button</strong> in
+this build (<code>MarkerKind.RIDER_TAP</code> exists in the format; nothing writes one), and
+<strong>a second copy of our own app cannot be installed</strong> (no
+<code>applicationIdSuffix</code>), so the second consumer has to be GNSSLogger. The stationary
+version below is still the cleaner experiment — it holds position and sky constant, which a
+ride cannot — and <a href="#part-2--the-cell-that-needs-a-track">part 2</a> is unaffected.</p>
+</div>
+
+<div class="status-card">
 <p><strong>Why RaceChrono and LapTrophy cannot be the second app.</strong> Both require a nearby
 track to be selected before recording starts, and you have checked that RaceChrono will not let
 a start/finish be placed on a road. A driveway is not a track, so the toggle experiment below
@@ -79,7 +91,7 @@ its own and the B block above it says nothing.</p>
 <tr><th></th><th>what it probes</th><th>how to get it</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>A second build of our own app</strong></td><td>The <strong>worst case</strong>. An identical request profile, raw measurements included — the heaviest second consumer that could exist on this phone. If even this does nothing, nothing does.</td><td><code>applicationIdSuffix</code> on a debug variant, so both installs coexist. See <a href="../15-android-build-and-install.html">15</a>.</td></tr>
+<tr><td><strong>A second build of our own app</strong></td><td>The <strong>worst case</strong>. An identical request profile, raw measurements included — the heaviest second consumer that could exist on this phone. If even this does nothing, nothing does.</td><td><strong>Needs a build change that does not exist yet</strong> — there is no <code>applicationIdSuffix</code> in <code>app/build.gradle.kts</code> (checked 2026-11-08), so today the two installs collide on one <code>applicationId</code>. Until it is added, use GNSSLogger.</td></tr>
 <tr><td><strong>Google's GNSSLogger</strong></td><td>Whether "<strong>a second app</strong>" matters as distinct from "a second request". Third-party, and it also requests raw measurements.</td><td>Play Store, free, no track concept.</td></tr>
 <tr><td><strong>Google Maps, navigating</strong></td><td>A <strong>light, location-only</strong> consumer. If even this moves the fix stream, the effect is about any second consumer rather than about raw measurements.</td><td>Already on the phone.</td></tr>
 </tbody>

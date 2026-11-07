@@ -801,6 +801,41 @@ signature of a fully complemented word.</p>
 subframe builder and the decoder shared the same wrong assumption. A synthetic round trip cannot
 establish a wire convention; see <a href="11-engineering.html#5-accuracy-gates">11 §5</a>.</p>
 
+<h3 id="what-the-doppler-solve-is-checked-against">What the Doppler solve is checked against in CI</h3>
+
+<p>The claims the raw-Doppler work asserts as tests, with how each one is established. Kept here
+because <a href="00-principles.html">P4</a> makes an accuracy claim a test rather than prose, and
+this is the ledger of what those tests actually prove.</p>
+
+<table>
+<thead>
+<tr><th>claim</th><th>how</th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td>the orbit model is right</td><td>two independent control-segment fits for GPS 5, two hours apart, sharing no parameter, evaluated at the instant between them</td><td>agree to <strong>0.62 m</strong> and <strong>0.17 mm/s</strong></td></tr>
+<tr><td>earth-rotation and angle handling are right</td><td>vis-viva, <code>v = sqrt(GM(2/r − 1/a))</code>, in an inertial frame across the fit interval</td><td>closes to <strong>0.13 m/s out of 3868</strong> — the residual is the harmonic correction terms, by design</td></tr>
+<tr><td>velocity is the derivative of position</td><td>analytic against a five-point difference</td><td><strong>&lt; 1e−6 m/s</strong></td></tr>
+<tr><td>the solve inverts the observation equation</td><td>range rates generated from <strong>light-time geometry</strong> — not from the solver's own expression, so a sign error cannot cancel</td><td>known velocity and clock drift recovered to <strong>&lt; 1 mm/s</strong>, 1 to 60 m/s</td></tr>
+<tr><td>the stated uncertainty means something</td><td>200 noisy trials at σ = 0.15, 0.978 (the measured Aruani median) and 2.0 m/s</td><td>≥ <strong>97 %</strong> inside 3σ; σ scales 10× with 10× the noise</td></tr>
+<tr><td>it fails honestly</td><td>0–4 satellites, a degenerate sky, a 20 m/s outlier, an all-placeholder epoch</td><td>each <code>Suppressed</code> with a rider-readable reason, and the outlier's satellite named</td></tr>
+<tr><td>the parity code is a code</td><td>single- and double-bit flips over all 435 pairs</td><td>all detected</td></tr>
+<tr><td>GPS time recovery is right</td><td>the three 2026-11-01 logs' own <code>fullBiasNanos</code></td><td><strong>week 2443</strong>, 07:25 / 08:04 / 08:52 IST; session 2's manifest says 08:04:40</td></tr>
+<tr><td>the solved velocity points the right way</td><td>against the independent <em>position</em> channel, Aruani's bearing channel having collapsed (<a href="17-first-trackday-rca.html">17</a> F5)</td><td>&gt; <strong>70 %</strong> within 45° of the chord heading above 8 m/s</td></tr>
+</tbody>
+</table>
+
+<p><strong>What is still not validated, and it is the one that matters.</strong> <strong>No solved
+speed has ever been compared to a speed reference.</strong> There is now a <em>distance</em>
+reference for two sessions and it gave a negative answer
+(<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>); nothing has
+measured the motorcycle's instantaneous speed. So the solved speed is known to be self-consistent
+with the receiver's own clock and its own stated accuracies, and nothing more.
+<code>tdb doppler</code> ends every run under a <code>NOT VALIDATED</code> banner, and should
+keep doing so. Two smaller gaps: the residual gate's calibration is untuned (it rejects
+74&nbsp;/&nbsp;75&nbsp;/&nbsp;12&nbsp;/&nbsp;13 epochs on the v4 sessions, which is working as
+designed but whose rate nobody has judged), and coverage at 4–32&nbsp;% is now the main
+limit.</p>
+
 <h3 id="the-uncertainty-sentinel-is-the-binding-constraint">The uncertainty sentinel, not ephemeris, is why coverage is thin</h3>
 
 <p><strong>57–63&nbsp;% of GPS measurements report

@@ -105,6 +105,21 @@ version and the manifest fields, and those come from the code that actually ran.
 <pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/20261029-215558.tdblog tests/fixtures/sessions/</code></pre>
 <p>Pull everything at once:</p>
 <pre><code class="language-bash">adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/</code></pre>
+<div class="status-card">
+<p><strong>A pulled log now shows up in <code>git status</code>, on purpose. Changed
+2026-11-08.</strong> <code>*.tdblog</code> was removed from <code>.gitignore</code> entirely, and
+<code>.gitattributes</code> LFS-tracks every <code>.tdblog</code> <strong>anywhere in the
+tree</strong> rather than only those under <code>tests/fixtures/</code>.</p>
+<p><strong>So <code>./pulled/</code> is no longer a quiet place to leave a session.</strong>
+Commit it as a fixture or move it off; do not let it sit untracked. The rule changed because
+<strong>a log git hides is a log that gets deleted</strong>: the four sessions of 2026-11-07 spent
+a day in an ignored directory, one <code>rm</code> from gone, with no other copy but the phone.</p>
+<p>Two consequences worth knowing. <code>git add -A</code> will now sweep up any session log in
+the tree — they land in <strong>LFS</strong> rather than git, so the repository stays small
+and the <strong>LFS quota does not</strong>. And a log committed from a scratch directory before
+this change would have gone into the object store as a 40&nbsp;MB blob that history could never
+lose; the tree-wide LFS rule is what prevents that.</p>
+</div>
 <p>Then read it:</p>
 <pre><code class="language-bash">./tdb inspect tests/fixtures/sessions/20261029-215558.tdblog</code></pre>
 <p><strong>Zero-byte files are normal in the old sessions</strong> and are the wreckage of the <code>SecurityException</code> crash from 2026-10-28. A new session should never be zero bytes.</p>

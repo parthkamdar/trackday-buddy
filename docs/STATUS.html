@@ -109,14 +109,11 @@ stream reads 101–104&nbsp;% of the trip meter, on <em>our</em> stream 62–82&
 <strong>Confirmed directly on 2026-11-07</strong> (<a href="19-second-trackday.html#21-the-tables">19
 §2.1</a>).</li>
 <li><strong>Two phones, not one, at Aruani on 2026-11-01.</strong> Nine places said “same
-phone” and all nine were wrong; it withdrew 17 §3’s elimination of our own
+phone” and all nine were wrong; it withdrew 17 §3's elimination of our own
 <code>LocationRequest</code> (<strong>B6</strong>). <strong>Never a reason to move to the
-Pixel</strong> — a device difference is a diagnosis, not a resolution
-(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, proposed;
-00-principles untouched).</li>
-<li><strong>Smaller, all fixed:</strong> A6 (<code>RawProcessingReadiness</code> declared a
-capability it never checked), A7 (a dirty build now hashes its own diff; both the original
-problem and its diagnosed cause were wrong), and the
+Pixel</strong>: a device difference is a diagnosis, not a resolution
+(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>).</li>
+<li><strong>Smaller, all fixed:</strong> A6, A7, and the
 <code>providers</code>&nbsp;/&nbsp;<code>inspect</code> h-accuracy disagreement — neither
 tool was wrong, and each now names its population.</li>
 </ul>
@@ -134,7 +131,7 @@ tripped over by whoever works next in that area.</strong> Ordered by what they w
 <tbody>
 <tr><td><code>format/…/LogFormat.kt</code>, <code>FORMAT_VERSION</code> KDoc</td><td>It says <em>“we already log the line of sight (GNSS_STATUS azimuth and elevation)”</em>. <strong>The arithmetic in the same paragraph rules it out:</strong> 0.1° is 1.75&nbsp;mrad, about <strong>4.9&nbsp;m/s</strong> into the modelled range rate — a third of a motorcycle’s speed. The line of sight must come from the ephemeris; logged azimuth and elevation are diagnostic only. Two smaller errors in the same paragraph, and the full arithmetic, in <a href="16-what-we-measured.html#the-line-of-sight-cannot-come-from-gnss-status">16</a></td></tr>
 <tr><td><code>core/…/session/</code></td><td><strong>Three different values exist for “the vendor’s Doppler distance” on the same sessions</strong> — 3.254/6.062&nbsp;km, 3.555/6.129&nbsp;km, and <code>tdb ride</code>’s 2.850/4.744 — differing in fix filtering and standstill gating. <strong>A quantity with three values should not be quoted anywhere until one is chosen.</strong> This is the exact defect <code>PathLength</code>’s KDoc exists to prevent, one level up.</td></tr>
-<tr><td><code>SessionDigest.kt</code> (line ~243)</td><td><code>tdb ride</code> still prints <em>“Distance and speed come from the receiver’s Doppler channel”</em>. <code>PathLength.between</code> has summed chords since the 2026-11-06 reversal, so <strong>the note is stale and tells the rider the wrong thing about the number above it.</strong></td></tr>
+<tr><td><code>SessionDigest.kt</code> (line ~243)</td><td><code>tdb ride</code> still prints <em>“Distance and speed come from the receiver’s Doppler channel”</em> and then reports the <strong>chord</strong>. <code>PathLength.between</code> has summed chords since the 2026-11-06 reversal, so <strong>the note is stale and names the wrong method for the number directly above it.</strong> Measured on <code>road-bangalore-pocket-r3-20261106</code>: the chord reads <strong>7.270&nbsp;km</strong> where the Doppler figure for the same ride is <strong>6.684&nbsp;km</strong> — a <strong>9&nbsp;% gap with the wrong method named</strong>. Being fixed separately, so the 2026-11-09 odometer comparison is unambiguous.</td></tr>
 <tr><td><code>app/src/main/assets/tracks/aruani-grid.tdbtrack</code></td><td><strong>Zero sectors</strong> — an empty <code>sectors</code> list. <strong>Checked 2026-11-08, and it is smaller than it looks:</strong> sector <em>timing</em> does not read it. <code>DebriefPipeline</code> calls <code>SectorTiming.analyse(trace, AutoSectors.sectors(segmentation))</code>, so sectors are <strong>derived from the curvature segmentation at debrief time</strong> and sector times and sector-wise deviation are unaffected. The stored list is read only by <code>MapScene</code> and <code>BackdropFrame</code>, so what is actually missing is <strong>sector markers drawn on the map</strong> — which <em>Next</em> already lists as waiting.</td></tr>
 <tr><td><code>tdb inspect</code></td><td>The <code>gnss_nav</code> channel reports <strong>“535.0 Hz, 53502&nbsp;% jitter”</strong>. Navigation messages arrive in bursts and the rate column assumes periodicity, so <strong>the line is meaningless rather than alarming</strong> — but it reads as a fault and will cost somebody an hour.</td></tr>
 <tr><td>on the phone</td><td>A degenerate backdrop: <code>satellite-v9_12.98307_77.63911_z22_64x64.jpg</code>, <strong>1116 bytes, 64×64</strong>, written 2026-11-06 11:09. It looks like a download that failed and left a stub behind.</td></tr>
@@ -149,9 +146,10 @@ page. The one that changes how you read the code: <strong>0016</strong> —
 produced <code>0 clean of 2</code> on 2026-11-07. <strong>0017, 0018 and 0020 are all
 <em>proposed</em> and all Parth’s to take</strong>; 0018 depends on 0017, and 0020 bears on
 both.</p>
-<p>The three 2026-11-01 sessions and RaceChrono’s exports are <strong>committed as LFS
-fixtures</strong>, as are the three road rides of 2026-11-06. <strong>The four 2026-11-07
-sessions are not</strong> — undecided, see <a href="#open-questions">Open questions</a>.</p>
+<p><strong>Every session this project has recorded is now an LFS fixture</strong> — the
+three of 2026-11-01, the three road rides of 2026-11-06 and the four of 2026-11-07 — and
+<code>.tdblog</code> is no longer gitignored anywhere
+(<a href="12-working-agreement.html#25-recorded-sessions">12 §2.5</a>).</p>
 <h3 id="what-the-app-does-today">What the app does today</h3>
 <p>Record → debrief → map, offline. Two debrief tabs, a page per lap, a satellite backdrop
 framed on the track, a 24-item checklist. <strong>A session opens with how far it may be
@@ -167,7 +165,7 @@ against a reference — one corroborated lap is a start and not a gate.</p>
 <tbody>
 <tr><td>A1</td><td><code>SessionTrust</code> — a session says how far it may be believed before anything else; above the thresholds laps are suppressed, not shown unclean</td><td><code>core/session/SessionTrust.kt</code>, ADR 0016</td></tr>
 <tr><td>A2</td><td><code>hasSpeed()</code> / <code>hasBearing()</code> checked; an absent channel reaches <code>:core</code> as <code>NaN</code>, not <code>0.0</code></td><td><code>CaptureService</code>, ADR 0014</td></tr>
-<tr><td>A3</td><td>Lateral acceleration out of <code>OBSERVATIONS</code>, and a 1.5 g ceiling on every acceleration printed</td><td><code>MetricValidation</code>, <code>SessionDigest</code>, ADR 0016</td></tr>
+<tr><td>A3</td><td>Lateral acceleration out of <code>OBSERVATIONS</code>; a 1.5 g ceiling on every acceleration printed</td><td><code>MetricValidation</code>, ADR 0016</td></tr>
 <tr><td>A4</td><td>The lap re-trigger floor comes from <code>TrackFrame.lengthM</code>. <strong>Does not fix lap detection</strong> — see <em>Now</em></td><td><code>LapDetector</code>, ADR 0015</td></tr>
 <tr><td>A5</td><td>The mount field is a deliberate choice every session, never pre-filled</td><td><code>MainActivity</code></td></tr>
 <tr><td>D1</td><td>Backdrop zoom capped at 17, where Mapbox's Aruani imagery actually ends</td><td><code>core/map/MercatorView.kt</code></td></tr>
@@ -221,8 +219,8 @@ on a trackday except the last two.</strong></p>
 <ol>
 <li><strong>Three decisions for Parth, and they block the order rather than any one item.</strong>
 Which phone is primary; ADR 0018 superseded or amended; ADR 0017 adopted or not.
-<a href="#open-questions">Open questions</a> has each one. <em>(A fourth — whether the
-2026-11-07 logs become fixtures — was taken on 2026-11-08: they are committed.)</em></li>
+<a href="#open-questions">Open questions</a> has each one. <em>(A fourth, whether the 2026-11-07
+logs become fixtures, was taken on 2026-11-08: they are committed.)</em></li>
 <li><strong>B2 — lap detection from path shape. Still the live lap-timing item, and now the
 only one.</strong> Correlating the ridden path against itself finds the lap period without
 needing a gate to be crossed, so an offset common to both passes cancels. <strong>0 and 2 laps
@@ -261,9 +259,9 @@ ridden on the day is that loop at all — and the Pixel’s nine laps at 0.860�
 are the first evidence bearing on it.)</li>
 </ol>
 
-<p><strong>Still waiting:</strong> sector markers, the progress view, the fixture-completeness CI
-test (11 §7 says why its specification needs changing), a braking model in
-<code>tdb synth --track</code>, and <a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
+<p><strong>Still waiting:</strong> sector markers, the progress view, the fixture-completeness
+CI test, a braking model in <code>tdb synth --track</code>, and
+<a href="reviews/phase8-screens.html">reviews/phase8-screens.html</a>.</p>
 
 <div class="status-card">
 <p><strong>The ride as ridden was not the ride as planned.</strong> C4 was designed here as
