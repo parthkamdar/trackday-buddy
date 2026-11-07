@@ -1,11 +1,14 @@
 # Raw-Doppler velocity: what was built and what it establishes
 
-Branch `claude/doppler-velocity-1588a6`, two commits on top of `integration/pre-ride`
-(`a80502c`). Nothing merged to `main`, nothing pushed.
+Branch `claude/doppler-velocity-1588a6`, on top of `integration/pre-ride` (`a80502c`).
+Nothing merged to `main`, nothing pushed.
 
 ```
-c30a4b4  Compute our own velocity from raw Doppler          (:core, 58 new tests)
+c30a4b4  Compute our own velocity from raw Doppler          (:core)
 7fdeabf  Add tdb doppler, and run it over the Aruani day    (:replay + ephemeris fixture)
+1506a33  RESULT.md
+83db769  Fix the framing: the Note 10 complements the whole word, not the data bits
+<this>   RESULT.md: the framing fix, and the distance answer
 ```
 
 **The gate is green with all four modules present.**
@@ -15,15 +18,117 @@ export JAVA_HOME="$HOME/.local/opt/jdk-17.0.21+9"
 ./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll
 ```
 
-`BUILD SUCCESSFUL`, 611 tests, **0 skipped, 0 failures** — `:core` 394, `:format` 88,
+`BUILD SUCCESSFUL`, 619 tests, **0 skipped, 0 failures** — `:core` 402, `:format` 88,
 `:replay` 73, `:app` 56. `checkNoAndroidAll` covers `:core`, `:format`, `:replay`.
 
 ---
 
-## 1. The headline
+## 0. Read this first: the two answers from the real v4 logs
 
-Two numbers out of the Aruani day. The first says the code is right; the second says
-what it found.
+Four log-format-v4 sessions from Aruani Grid on 2026-11-07, Galaxy Note 10, with the
+phone's **own** recorded ephemeris. No `--ephemeris` file.
+
+### The decode is fixed, and it was a real defect
+
+It failed on **every** real subframe: parity held on 0 of 436, and not one element set
+was built. It now holds on all of them.
+
+`GpsSubframe` assumed the platform hands over the air interface unchanged. It does not —
+it complements the **whole thirty-bit word**, parity included, which undoes IS-GPS-200
+§20.3.5's data-bit inversion and takes the parity bits with it. The data bits therefore
+arrive already true, and checking parity needs the complement put back first.
+
+Settled by measurement, not by reading the standard again: a **GF(2) linear fit over
+3 915 real navigation words** recovered all six parity equations exactly. The data-bit
+terms came back identical to the Table 20-XIV lists already in the code — so the table
+was right — and only the seeds differed, by exactly `D30*` in all six, which is the
+signature of a fully complemented word.
+
+| | result |
+|---|---|
+| parity, four sessions | **0 of 436 → 436 of 436** |
+| subframe ID vs the platform's own `getSubmessageId()` | **435 of 435** as given; **0 of 435** after the wire-form de-inversion |
+| element sets built | **0 → 7–9 per session**, zero IODE mismatches |
+| decoded orbits | A ≈ 26 560 km, i₀ 53–57°, e < 0.02 — textbook GPS |
+
+The failure was quiet because subframe 2's ID inverts to 5 and 3's to 4, both valid. A
+decoder wrong about the inversion still frames the message and still reports a plausible
+ID. `GpsSubframeRealDataTest` now decodes committed real payloads and would have caught
+it; the synthetic round trip could not, because `SubframeBuilder` and `GpsSubframe`
+*shared* the assumption.
+
+### The solve does NOT close the distance gap. This is a negative result.
+
+This is the question ADR 0018 exists to answer, and the answer is no.
+
+| session | epochs solved | coverage | **raw Doppler / vendor chord** | raw / vendor Doppler |
+|---|---|---|---|---|
+| 073919 | 334 / 713 (46.8 %) | **32 %** | **1.039** | 1.189 |
+| 080237 | 205 / 564 (36.3 %) | 18 % | 1.131 | 1.252 |
+| 095351 | 61 / 523 (11.7 %) | 6 % | 1.269 | 1.664 |
+| 101830 | 68 / 813 (8.4 %) | 4 % | 1.005 | 1.144 |
+
+On the best-covered session — 226 paired intervals, 32 % of the ride — the raw-Doppler
+distance is **1.039 times the vendor chord, 95 % bootstrap CI [0.989, 1.094]** (20 000
+resamples of the intervals).
+
+Against the Pixel running RaceChrono beside it, the Note 10 would need a uniform uplift
+of **1.627** (095351: 5.500 km vs a 3.380 km chord) or **1.620** (101830: 8.836 km vs
+5.456 km). The measured 1.039 with that CI is **far outside** either.
+
+**So the raw-Doppler velocity agrees with the vendor chord to within 4 %, and both are
+about 62 % of the Pixel.** Whatever the Note 10 is losing, it is not the Doppler velocity
+solution. ADR 0018's premise — that computing the velocity ourselves would recover the
+missing distance — is not supported by these logs.
+
+What *is* supported, and it is the smaller claim: the raw solve reads **14–66 % above the
+vendor's own Doppler integration** on all four sessions. The vendor speed channel is
+attenuated. But chord-summing already recovers most of that, which is exactly what
+`PathLength` concluded on 2026-11-06, so fixing the speed channel buys little.
+
+Two caveats, stated because the number is a negative result and negative results get
+over-read:
+
+- Coverage is 4–32 %, and the solved epochs are selected by satellite availability. The
+  ratio is *paired* — numerator and denominator cover the same intervals — so selection
+  changes which intervals are sampled, not the comparison within them. For 1.039 to be
+  misleading, the uplift would have to differ systematically between covered and
+  uncovered intervals.
+- The Pixel figure is RaceChrono's lap total; the Note 10 figures are whole-session.
+  They are not exactly the same stretch of riding. The direction and rough size are
+  right; the third digit is not meaningful. A separate discrepancy worth reconciling:
+  this report measures 3.254 / 6.062 km of vendor Doppler where the brief quoted
+  3.555 / 6.129 km, and `tdb ride` says 2.850 / 4.744 km. Three definitions, three
+  answers — see §9.
+
+### Why coverage is so thin, and the one lever that would change it
+
+Measured per epoch on the two sessions with a truth reference:
+
+| | GPS, σ≤2, with ephemeris | GPS, σ≤2, any satellite | **all constellations, σ≤2** |
+|---|---|---|---|
+| 095351 | ≥5 in 36.3 % | 41.1 % | **80.3 %** |
+| 101830 | ≥5 in 28.2 % | 36.7 % | **73.7 %** |
+
+Missing ephemeris costs only about 5 points. **The binding constraint is the uncertainty
+sentinel**: 57.5 % of GPS measurements on 095351 report σ above 1 000 m/s, plus 5.9 % at
+about 300. Multi-constellation roughly doubles the usable epochs, and the logs already
+carry the messages — session 073919 holds **258 BeiDou D1** navigation messages against
+134 GPS, and BeiDou D1 has the same ten-30-bit-word, 40-byte structure.
+
+So the next packet on this path is BeiDou D1 and Galileo I/NAV. But note what the
+negative result above means for how much that is worth: it would make the *same*
+comparison on 74–80 % of epochs instead of 4–32 %, which is worth having precisely
+because it would confirm or overturn 1.039 on a full session. It is not, on this
+evidence, a route to the missing distance.
+
+---
+
+## 1. The arithmetic is right: the clock-drift closure
+
+This was established before the v4 logs existed, using IGS ephemeris over the 2026-11-01
+(day 305) sessions, and it still holds. It is the evidence that the *solve* is correct,
+as distinct from §0's finding about what the solve is worth.
 
 ### The solve agrees with the receiver's own clock, which nothing in it ever reads
 
@@ -48,10 +153,18 @@ means the model closes to within the receiver's own stated Doppler accuracies. I
 satellite velocity were wrong by even 1 m/s the residuals would be at that scale and this
 would be enormous.
 
-### Raw Doppler reads 19–20 % above the vendor chord, consistently
+### The day-305 distance figures, and why they are superseded
 
-Over the intervals the solve covers, measured interval by interval so the three figures
-cover the same riding:
+**Superseded by §0.** They were computed with a chord that this round found to be wrong:
+`tdb doppler` paired its comparison against *raw* fix records rather than the ingested,
+quality-filtered ones, and hand-rolled a chord that zeroed on a NaN speed where
+`PathLength` keeps it — a second definition of distance, which is the exact defect
+`PathLength`'s own KDoc exists to prevent. Both are fixed; the v4 numbers in §0 use
+`PathLength` over `SessionIngest`'s output throughout.
+
+The day-305 logs are format v2 and write 0 rather than NaN for an absent speed, so the
+two definitions mostly agreed there and these figures are roughly right. They are left
+here because they were reported, not because they should be relied on:
 
 | | s1 | s2 | s3 |
 |---|---|---|---|
@@ -75,6 +188,10 @@ epochs solved and nothing about distance.
 ---
 
 ## 2. Two things measured along the way that change the plan
+
+Measured first on the day-305 fixtures and since confirmed on the v4 logs (§0), on a
+different day and with the phone's own ephemeris. They are the reason coverage is the
+limiting factor rather than anything in the maths.
 
 ### Half to two thirds of the Note 10's Doppler uncertainties are the speed of light
 
@@ -101,12 +218,13 @@ Observations per epoch surviving that bound:
 | s3 | median 4, **5+ in 45.9 %** | 6, 70.1 % | 10, **94.4 %** |
 
 **A GPS-only Doppler solve gets a speed on under half the epochs of two of the three
-sessions.** Galileo I/NAV and BeiDou D1 ephemeris decode therefore move from "if it comes
-cheaply" (the brief) to required. This is the single most actionable thing in this report.
+sessions.** The v4 logs are worse: 28–36 % with the phone's own ephemeris, against 74–80 %
+for all constellations (§0). Galileo I/NAV and BeiDou D1 ephemeris decode therefore move
+from "if it comes cheaply" (the brief) to required *if this path continues at all* — which
+§0 and §7 argue is now the open question.
 
 The brief anticipated this differently — it set GPS LNAV first and Galileo as optional. I
-built GPS LNAV only, as asked, and these numbers are why the next packet should be the
-other constellations rather than anything else on this path.
+built GPS LNAV only, as asked, and these numbers are why.
 
 ---
 
@@ -224,53 +342,58 @@ should be right in a document people cite.
 | the RINEX reader agrees with the hand-transcribed integers | same element set from both paths | agree; closes the scale-factor loop |
 | the solved velocity points the right way | against the independent **position** channel (Aruani's bearing channel collapsed, `docs/17` F5) | > 70 % within 45° of the chord heading above 8 m/s |
 
-### Not validated, and the first one matters
+### Now settled by the v4 logs — these were the open items
 
-**1. The IS-GPS-200 bit offsets are unproven.** `SubframeBuilder` and `GpsLnavDecoder`
-read the same table in this repository, so a round trip cannot catch an offset that is
-wrong in both, and **no committed log carries a single subframe to check against**.
-`GpsSubframe` refuses any field that would cross a 30-bit parity group, which catches the
-most likely class of slip, and the orbit from a wrong offset would almost certainly fail
-vis-viva — but offsets wrong by a few bits *within* a word are not excluded. The first v4
-log settles it.
+**1. The IS-GPS-200 bit offsets are established.** They were unproven while no log
+carried a subframe. The 2026-11-07 captures decode to 34 complete element sets with zero
+IODE mismatches, and every one is a GPS orbit to its semi-major axis, inclination and
+eccentricity. An offset wrong by a few bits inside a word does not produce that.
 
-**2. The data-bit inversion question is open.** Whether Android de-inverts before
-`getData()` is not in its documentation. `GpsSubframe` applies the standard's
-de-inversion, reports `parityValid`, and does not reject on it — rejecting on an
-unvalidated parity table would silently discard a whole session.
-`GpsEphemerisStore.Counts.parityFailed` carries the tally, and `tdb doppler` prints a
-pointed warning when it equals the message count. **On the first v4 log, read that
-counter first.** Parity holding is positive confirmation the payload is raw and this
-decode reads it correctly — 54 bits of Hamming check.
+**2. The data-bit inversion question is answered, and the first answer was wrong.** The
+platform does not hand over the wire form; it complements the whole word. See §0. The
+counter that was put there to catch this did catch it — `parityFailed` read 436 of 436 —
+which is the one part of the original design that worked as intended.
 
-**3. The Aruani numbers prove the arithmetic, not the product path.** The ephemeris came
+Parity is now a precondition rather than a reported flag, which it could not be while
+the table was unvalidated and can be now that a GF(2) fit over 3 915 real words has
+recovered it exactly.
+
+**3. The day-305 numbers prove the arithmetic, not the product path.** The ephemeris came
 from IGS over the internet after the ride. No subframe in that run was framed, no
 inversion resolved, no issue of data matched. The shipped app will use navigation messages
 the phone recorded. `tdb doppler` says this in its own output whenever `--ephemeris` is
 used, and `tests/fixtures/ephemeris/README.md` says it again.
 
-**4. No speed here has been compared to a reference.** Nothing measured the motorcycle's
-actual speed at Aruani. Every number is self-consistent with the receiver's own clock and
-its own stated accuracies; none is known to be *correct*. The command ends every run under
-a `NOT VALIDATED` banner.
+### Still not validated
 
-**5. The residual gate's calibration is untested on real nav data.** It rejects 138 / 94 /
-52 epochs — about a quarter of those with enough satellites. Working as designed (the
-observed max normalised RMS, 1.53, is exactly the gate at dof 4), but whether a quarter is
-the right rate is unknown.
+**4. No speed has been compared to a speed reference.** There is now a *distance*
+reference for two sessions (§0) and it gives a negative answer. Nothing has measured the
+motorcycle's instantaneous speed, so the solved speed is still only known to be
+self-consistent with the receiver's own clock and its own stated accuracies. Every run
+ends under a `NOT VALIDATED` banner.
+
+**5. The residual gate's calibration is still untuned.** It rejects 74 / 75 / 12 / 13
+epochs on the v4 sessions. Working as designed — the observed maximum normalised RMS,
+1.53, is exactly the gate at four degrees of freedom — but whether that rate is right is
+unknown, and a single-outlier screen has not been attempted.
+
+**6. Coverage, which is now the main limit.** 4–32 % of epochs produce a speed, so every
+distance figure here is a sample. §0 says what that does and does not permit.
 
 ---
 
 ## 6. Assumptions I had to make
 
-1. **Android's GPS L1 C/A payload is ten 30-bit words right-aligned in big-endian 4-byte
-   groups, 40 bytes.** From the platform documentation, not from data — no log here
-   carries one.
+1. ~~**Android's GPS L1 C/A payload is ten 30-bit words right-aligned in big-endian
+   4-byte groups, 40 bytes.**~~ **Now confirmed** against real payloads: every 4-byte
+   group has its top two bits clear except where the receiver lost the word, and the
+   preamble and subframe ID fall exactly where that layout puts them.
 2. **`pseudorangeRateMps` is uncorrected and positive means receding.** Platform
-   documented. The Aruani clock-drift agreement is indirect confirmation: a flipped sign
-   would not produce a drift matching the receiver's own to 0.2 %.
+   documented. The clock-drift agreement is indirect confirmation: a flipped sign would
+   not produce a drift matching the receiver's own to 0.2 %.
 3. **The ~300 m/s and light-speed uncertainty values are placeholders, not measurements.**
-   Inferred from the distribution; the cause is not established.
+   Inferred from the distribution; the cause is not established. This is now the single
+   biggest limit on the whole path — it removes 57–63 % of GPS observations.
 4. **Measurement epochs group by `tNanos`.** Verified: clock `tNanos` matches a
    measurement epoch for 1042/1042, 1074/1074 and 929/929 epochs.
 5. **`timeOffsetNanos` is not logged and was not needed.** Sub-millisecond, and a
@@ -285,33 +408,64 @@ the right rate is unknown.
 
 ## 7. What I would do next, in this order
 
-1. **Galileo I/NAV and BeiDou D1 ephemeris decode.** §2 is the measured case. GPS alone
-   solves under half the epochs of two of three sessions; all constellations would reach
-   93–99 %.
-2. **Record a v4 log and read `parityFailed` and `setsInconsistent` first.** That single
-   readout settles the inversion question, the bit offsets and the on-device path at once.
-   It needs a ride, not a trackday.
-3. **A single-outlier screen in the solve.** A quarter of otherwise-good epochs fail the
-   residual test. Deliberately absent — there is no real nav data to tune a rejection rule
-   against, and an untuned one would be a number nobody checked.
-4. **Something that measures speed.** Everything in §5 is self-consistency. The 19–20 %
-   uplift needs a reference before it is a finding rather than a direction.
-
----
+1. **Decide whether this path is still worth pursuing, in light of §0.** The raw-Doppler
+   distance agrees with the vendor chord to 4 % and both are 62 % of the Pixel. That is
+   an argument for looking at the *position* channel and the fix rate rather than at the
+   velocity solution. It is a product decision, not an engineering one, and it belongs on
+   the board rather than in this file.
+2. **BeiDou D1 and Galileo I/NAV ephemeris decode**, if the answer to 1 is yes. BeiDou D1
+   has the same ten-30-bit-word structure as GPS and there are more of its messages in
+   these logs than GPS's (258 against 134 in session 073919). It would take coverage from
+   4–32 % to 74–80 %, which is what would turn 1.039 from a sample into a measurement.
+3. **Ask the receiver why 57–63 % of its Doppler uncertainties are the speed of light.**
+   Not answerable from a log. It may be a `GnssMeasurement` field we are not reading, a
+   per-signal condition, or a HAL quirk. It is the binding constraint and nobody has
+   looked at it.
+4. **A single-outlier screen in the solve**, now that there is real nav data to tune one
+   against. It would recover perhaps a quarter of the epochs that currently fail the
+   residual test.
+5. **Reconcile the three vendor-distance definitions** in §9 before any of them is quoted
+   again.
 
 ## 8. Files touched
 
 Within the allowlist, and nothing outside it.
 
 ```
-core/src/main/kotlin/com/trackdaybuddy/core/gnss/   8 new files
-core/src/test/kotlin/com/trackdaybuddy/core/gnss/  10 new files
+core/src/main/kotlin/com/trackdaybuddy/core/gnss/   8 files  (GpsSubframe, GpsSubframeParity,
+                                                     GpsEphemerisStore rewritten this round)
+core/src/test/kotlin/com/trackdaybuddy/core/gnss/  11 files  (+ GpsSubframeRealDataTest)
 replay/src/main/kotlin/com/trackdaybuddy/replay/   Doppler.kt, RinexNav.kt, Main.kt (+2 lines)
-replay/src/test/kotlin/com/trackdaybuddy/replay/   3 new files
-tests/fixtures/ephemeris/                          the nav file (git LFS), README.md, .gitattributes
+replay/src/test/kotlin/com/trackdaybuddy/replay/   3 files
+tests/fixtures/ephemeris/                          IGS nav file (git LFS), the real-subframe
+                                                   fixture, README.md, .gitattributes
 RESULT.md                                          this file
 ```
 
-`Main.kt` gained the command registration and its usage line. `tests/fixtures/ephemeris/`
-has its own `.gitattributes` for the LFS rule, so the root one was not touched. Nothing
-under `docs/`, `format/`, `app/` or `core/.../session/` was changed.
+`tests/fixtures/ephemeris/` has its own `.gitattributes` for the LFS rule, so the root one
+was not touched. Nothing under `docs/`, `format/`, `app/` or `core/.../session/` was
+changed. The `format/.../LogFormat.kt` finding in §4 is reported, not edited.
+
+---
+
+## 9. One thing I could not reconcile
+
+The vendor's Doppler-integrated distance has three different values depending on who asks:
+
+| session | this report | the brief | `tdb ride` |
+|---|---|---|---|
+| 095351 | 3.254 km | 3.555 km | 2.850 km |
+| 101830 | 6.062 km | 6.129 km | 4.744 km |
+
+All three are "the vendor's own speed channel, integrated". The differences are in which
+fixes are admitted and whether a standstill gate applies: this report uses
+`PathLength.dopplerBetween` over `SessionIngest`'s quality-filtered samples, which drops
+fixes with no reported speed and zeroes pairs under 1 m/s. `tdb ride` goes through
+`SessionDigest`, which gates differently again — and its printed note still says
+"Distance and speed come from the receiver's Doppler channel", which the 2026-11-06
+`PathLength` reversal appears to have made stale.
+
+None of this changes §0's conclusion: that comparison is chord-against-chord over paired
+intervals, and the chord figures agree. But a baseline with three values is a baseline
+nobody should quote, and I have not touched `core/.../session/` to fix it because it is
+not mine this round.
