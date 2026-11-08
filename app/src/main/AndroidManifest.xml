@@ -35,8 +35,13 @@
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
 
+    <!--
+        android:label is a manifest placeholder, not a fixed resource reference, so the
+        `probe` build type can install a visibly different copy of this app beside the
+        normal one for the GNSS interference test. app/build.gradle.kts says why.
+    -->
     <application
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:icon="@android:drawable/ic_menu_compass"
         android:allowBackup="false"
         android:supportsRtl="true">

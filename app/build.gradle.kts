@@ -98,6 +98,12 @@ android {
 
         // Quoted, because buildConfigField writes the literal into generated Java.
         buildConfigField("String", "MAPBOX_TOKEN", "\"$mapboxToken\"")
+
+        // The launcher label, substituted into the manifest's android:label. It is a
+        // placeholder rather than a fixed resource reference so the `probe` build type
+        // below can carry a different one without a second source set; see that block
+        // for why a second installable copy of this app exists at all.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     lint {
@@ -130,6 +136,54 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+        }
+
+        /**
+         * A second installable copy of this app, for the GNSS interference test.
+         *
+         * **Why a copy of ourselves and not a third-party app.** The open question is
+         * whether two apps consuming GNSS at once degrade each other's fixes: Parth
+         * once ran RaceChrono and LapTrophy together on a Pixel and both produced
+         * garbage, while LapTrophy alone was correct. Testing that with RaceChrono as
+         * the second consumer answers a different question, because RaceChrono asks the
+         * subsystem for whatever RaceChrono asks for. This build asks for *exactly*
+         * what we ask for — same `CaptureService`, same location request, same raw
+         * measurement and navigation-message registrations — because it is the same
+         * code. The only difference between the two installs is the package id and the
+         * label.
+         *
+         * It is also the only second consumer that can be toggled on a road. Both
+         * third-party apps require selecting a nearby track before they will record,
+         * which is why the obvious version of this test was blocked.
+         *
+         * `applicationIdSuffix` is what makes it install *alongside* the normal build
+         * rather than replacing it, so one phone can run both at once. The label is
+         * visibly different because the two are started with gloves on and a screenshot
+         * has to say which one wrote a session.
+         *
+         * A diagnostic, not a product surface: no icon of its own, no settings, nothing
+         * else. Delete it when the interference question is answered.
+         *
+         * Built with `./gradlew :app:assembleProbe`, and it installs over adb beside
+         * `assembleDebug`'s APK.
+         */
+        create("probe") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".probe"
+            // So a session manifest written by this build names it. CaptureService
+            // stamps BuildConfig.VERSION_NAME into every log, and a probe log that
+            // claimed to come from the normal build would be worse than no stamp.
+            versionNameSuffix = "-probe"
+            manifestPlaceholders["appLabel"] = "tdb probe"
+            // Debug-signed on purpose: this never leaves a development phone, and a
+            // release key would make it one more thing to have configured before a
+            // ride. initWith copies the signing config, but it is set explicitly
+            // because "the APK would not install" is a bad thing to discover in a
+            // car park.
+            signingConfig = signingConfigs.getByName("debug")
+            // :core is a plain Kotlin/JVM module and has no build types to match, but
+            // this keeps the variant resolvable if an Android library is ever added.
+            matchingFallbacks += listOf("debug")
         }
     }
 

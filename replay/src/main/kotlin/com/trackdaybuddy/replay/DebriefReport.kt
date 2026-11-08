@@ -3,9 +3,10 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.core.debrief.Debrief
 import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.Metric
-import com.trackdaybuddy.core.session.SessionDigest
+import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionTrust
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import java.io.File
@@ -51,7 +52,7 @@ internal object DebriefReport {
         val debrief = result.debrief
 
         print(render(debrief, track.name, file.name, result.trust))
-        print(renderRide(result.digest))
+        print(renderRide(session))
         return 0
     }
 
@@ -137,11 +138,12 @@ internal object DebriefReport {
      * The lap-free half of the debrief.
      *
      * Printed after the findings because at a circuit it is context, not the headline.
-     * It is the same [SessionDigest] `tdb ride` prints on its own for a road session,
-     * so the two cannot disagree about one ride.
+     * It is literally the report `tdb ride` prints on its own for a road session — the
+     * whole [Session], not a pre-computed digest, so the two cannot disagree about one
+     * ride and the distance block names its method in both places.
      */
-    fun renderRide(digest: SessionDigest): String =
-        "\n" + RideReport.render(digest, "").trimStart('\n')
+    fun renderRide(session: Session): String =
+        "\n" + RideReport.render(session, FixProvider.GNSS, "").trimStart('\n')
 
     /** A metric as a rider would see it: the number, or the sentence saying why not. */
     private fun describe(metric: Metric, unit: String): String = when (metric) {
