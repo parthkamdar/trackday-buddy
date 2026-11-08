@@ -11,6 +11,7 @@ import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.SpeedScale
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.map.WebMercator
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogRecord
 import com.trackdaybuddy.format.track.TrackDefinition
@@ -39,6 +40,24 @@ import kotlin.math.roundToInt
  * image. Without it, the same data is drawn in the session's ENU frame. Both paths are
  * supported on purpose: the backdrop is a presentation layer that may be absent, and
  * nothing may depend on it (ADR 0006).
+ *
+ * **One provider, named on the picture.** This reads raw [LogRecord.GnssFix] records
+ * rather than building a `Session`, and until 2026-11-08 it ignored
+ * [LogRecord.GnssFix.provider] entirely — so on a v3 log, which carries one record per
+ * epoch *per registered provider*, it drew all of them as a single polyline. Measured on
+ * `track-aruani-s1-20261107`: 2006 records over 682 epochs, 662 `gps` + 662 `gps/legacy`
+ * + 682 `FUSED_PROVIDER`, of which 122 epochs held coordinates more than 0.10 m apart
+ * and 21 more than 1 m. On `road-bangalore-pocket-r3-20261106` it is far worse — 129
+ * epochs spread by over 5 m and one by 34 m. The drawn line was an interleave of up to
+ * three streams: three times the points, plus a jump to another receiver's answer and
+ * back, at every epoch where they disagreed. It was not any one receiver's trajectory
+ * and no stated method produced it, which is the one thing a map must never be
+ * (docs/10-product-spec.html §2.6). `GnssFix.provider`'s own KDoc says it: *"Nothing
+ * downstream may assume one provider again."*
+ *
+ * So `--provider` picks the stream, defaulting to `gps` — the same spelling and the same
+ * default as `tdb versus` and `tdb ride`, so the fix count printed here reconciles with
+ * theirs on the same log, and `MapOverlayTest` pins that.
  */
 internal object MapSvg {
 
@@ -110,6 +129,20 @@ internal object MapSvg {
         val outPath = args.indexOf("--out").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
         val wantSatellite = "--satellite" in args
 
+        val providerName = args.indexOf("--provider").takeIf { it >= 0 }
+            ?.let { args.getOrNull(it + 1) }
+        val provider = if (providerName == null) {
+            FixProvider.GNSS
+        } else {
+            ProviderLabel.parse(providerName) ?: run {
+                System.err.println(
+                    "unknown provider: $providerName (want ${ProviderLabel.OPTION_NAMES})",
+                )
+                return 2
+            }
+        }
+        val providerLabel = ProviderLabel.of(provider)
+
         // A second ride, drawn over the first in the first's frame. This is what a
         // two-phone ride is opened to look at: `tdb versus` says the totals differ and
         // this says whether the two receivers put the rider on the same road.
@@ -124,16 +157,21 @@ internal object MapSvg {
             f
         }
 
-        val fixes = readFixes(session)
-        if (fixes.isEmpty()) {
-            System.err.println("no GNSS fixes in ${session.name} — nothing to draw")
+        val read = readFixes(session, provider)
+        if (read.chosen.isEmpty()) {
+            reportNoFixes(session, provider, read)
             return 1
         }
-        val overlayFixes = overlayFile?.let { readFixes(it) }
-        if (overlayFile != null && overlayFixes!!.isEmpty()) {
-            System.err.println("no GNSS fixes in ${overlayFile.name} — nothing to overlay")
+        val fixes = read.chosen
+        // The same provider on both sides, for the reason `tdb versus` gives: drawing
+        // one phone's gps stream over the other's FUSED_PROVIDER would show a
+        // difference that is entirely an artefact of the choice.
+        val overlayRead = overlayFile?.let { readFixes(it, provider) }
+        if (overlayFile != null && overlayRead!!.chosen.isEmpty()) {
+            reportNoFixes(overlayFile, provider, overlayRead)
             return 1
         }
+        val overlayFixes = overlayRead?.chosen
 
         val frame = EnuFrame(GeoPoint(fixes[0].latDeg, fixes[0].lonDeg))
         val geoPoints = fixes.map { GeoPoint(it.latDeg, it.lonDeg) }
@@ -200,18 +238,29 @@ internal object MapSvg {
         val svg = if (satellite != null) {
             renderOverSatellite(
                 session.name, scene, fixes.size, frame, satellite, overlayScene, overlayName,
+                providerLabel,
             )
         } else {
-            renderGeometry(session.name, scene, fixes.size, overlayScene, overlayName)
+            renderGeometry(session.name, scene, fixes.size, overlayScene, overlayName, providerLabel)
         }
 
         if (outPath != null) {
             File(outPath).writeText(svg)
             println("wrote $outPath")
-            println("  ${fixes.size} fixes, ${dopplerKm(fixes)}")
+            // The count is AFTER filtering, and the provider is named beside it, so
+            // this line reconciles with `tdb versus` on the same log. It did not
+            // before: map said 2006 where versus said 662 for the same session,
+            // because map was counting three streams as one.
+            println("  ${fixes.size} $providerLabel fixes of ${read.total}, ${dopplerKm(fixes)}")
             if (overlayScene != null) {
-                println("  overlay ${overlayFile!!.name}: ${overlayFixes!!.size} fixes, ${dopplerKm(overlayFixes)}")
+                println(
+                    "  overlay ${overlayFile!!.name}: ${overlayFixes!!.size} $providerLabel " +
+                        "fixes of ${overlayRead!!.total}, ${dopplerKm(overlayFixes)}",
+                )
                 println("  colour is which log, not speed — see the legend")
+            }
+            if (read.census.size > 1 || overlayRead?.census?.size ?: 0 > 1) {
+                println("  other streams in these logs were not drawn — see --provider")
             }
             satellite?.let {
                 println("  satellite: zoom %d, %dx%d @2x, %d KB embedded".format(
@@ -240,10 +289,53 @@ internal object MapSvg {
         return File(System.getProperty("user.dir"))
     }
 
-    private fun readFixes(file: File): List<LogRecord.GnssFix> =
-        LogReader.open(file).use { reader ->
+    /**
+     * One provider's fixes, and a census of every provider the log held.
+     *
+     * The census is carried rather than recomputed because both things that need it —
+     * the console line and the "no fixes for that provider" message — need it on paths
+     * where the filtered list is the wrong population to count.
+     */
+    private data class ProviderFixes(
+        val chosen: List<LogRecord.GnssFix>,
+        val census: Map<FixProvider, Int>,
+    ) {
+        /** Every fix record in the log, across all providers. */
+        val total: Int get() = census.values.sum()
+    }
+
+    private fun readFixes(file: File, provider: FixProvider): ProviderFixes {
+        val all = LogReader.open(file).use { reader ->
             reader.records().filterIsInstance<LogRecord.GnssFix>().toList()
         }
+        return ProviderFixes(
+            chosen = all.filter { it.provider == provider },
+            census = all.groupingBy { it.provider }.eachCount(),
+        )
+    }
+
+    /**
+     * Why nothing was drawn, and what the log does hold.
+     *
+     * "no fixes" on its own sends the reader to look for a broken log when the real
+     * answer is usually that they asked for a stream this session never registered.
+     * A log written before format v3 carries no provider byte and reads back as `gps`,
+     * so `--provider fused` on an October session lands here legitimately.
+     */
+    private fun reportNoFixes(file: File, provider: FixProvider, read: ProviderFixes) {
+        System.err.println(
+            "no ${ProviderLabel.of(provider)} fixes in ${file.name} — nothing to draw",
+        )
+        if (read.census.isEmpty()) {
+            System.err.println("  the log holds no GNSS fixes at all.")
+            return
+        }
+        val held = read.census.entries
+            .sortedByDescending { it.value }
+            .joinToString(", ") { "${ProviderLabel.of(it.key)} ${it.value}" }
+        System.err.println("  it holds: $held")
+        System.err.println("  pick one with --provider ${ProviderLabel.OPTION_NAMES}")
+    }
 
     private fun renderOverSatellite(
         sessionName: String,
@@ -258,6 +350,7 @@ internal object MapSvg {
         image: Satellite.Image,
         overlay: MapScene?,
         overlayName: String?,
+        providerLabel: String,
     ): String = buildString {
         val r = image.request
         val w = r.widthPx.toDouble()
@@ -275,7 +368,7 @@ internal object MapSvg {
         drawRides(scene, overlay) { project(it) }
         timingLines(scene.timingLines) { project(it) }
         scaleBar(mpp, w, h)
-        legend(sessionName, scene, fixCount, w, h, satellite = true)
+        legend(sessionName, scene, fixCount, w, h, satellite = true, providerLabel = providerLabel)
         overlayLegend(sessionName, overlayName, overlay, h)
         noSpeedNote(scene, overlay, h)
         appendLine("</svg>")
@@ -287,6 +380,7 @@ internal object MapSvg {
         fixCount: Int,
         overlay: MapScene?,
         overlayName: String?,
+        providerLabel: String,
     ): String =
         buildString {
             val w = VIEW_WIDTH - 2 * MARGIN
@@ -305,7 +399,7 @@ internal object MapSvg {
             timingLines(scene.timingLines) { project(it) }
 
             scaleBar(scene.bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
-            legend(sessionName, scene, fixCount, VIEW_WIDTH, VIEW_HEIGHT, satellite = false)
+            legend(sessionName, scene, fixCount, VIEW_WIDTH, VIEW_HEIGHT, satellite = false, providerLabel = providerLabel)
             overlayLegend(sessionName, overlayName, overlay, VIEW_HEIGHT)
             noSpeedNote(scene, overlay, VIEW_HEIGHT)
             appendLine("</svg>")
@@ -475,10 +569,20 @@ internal object MapSvg {
         w: Double,
         h: Double,
         satellite: Boolean,
+        /**
+         * Which stream was drawn. On the picture and not only on the console, because
+         * the SVG is the artefact that gets looked at a week later, and a trajectory
+         * that does not say which receiver produced it is a trajectory nobody can
+         * reconcile with a number.
+         */
+        providerLabel: String,
     ) {
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(26.0)}" font-size="14" fill="#ffffff" stroke="#000" stroke-width="3" paint-order="stroke">${escape(sessionName)}</text>""")
         val detail = buildString {
-            append("%d fixes at 1 Hz · top %.0f km/h".format(fixCount, scene.topSpeedMps * 3.6))
+            append(
+                "%d %s fixes at 1 Hz · top %.0f km/h"
+                    .format(fixCount, providerLabel, scene.topSpeedMps * 3.6),
+            )
             scene.trackName?.let { append(" · track: $it") }
             if (scene.attribution.isNotBlank()) append(" · ${scene.attribution}")
             // Required when attribution=false is sent to the static-images endpoint.

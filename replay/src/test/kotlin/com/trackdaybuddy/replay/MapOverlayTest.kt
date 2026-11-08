@@ -1,5 +1,8 @@
 package com.trackdaybuddy.replay
 
+import com.trackdaybuddy.core.session.SessionIngest
+import com.trackdaybuddy.format.FixProvider
+import com.trackdaybuddy.format.LogReader
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -86,6 +89,128 @@ class MapOverlayTest {
             Regex("""stroke="#[0-9a-f]{6}"""").findAll(svg).map { it.value }.distinct().count() > 3,
             "a single ride is no longer coloured by speed:\n${svg.take(600)}",
         )
+    }
+
+    /**
+     * `tdb map` and `tdb versus` must count the same fixes for the same provider.
+     *
+     * This is the regression that mattered. `MapSvg` reads raw `LogRecord.GnssFix`
+     * records and ignored `GnssFix.provider` entirely, so on a v3 log — which holds one
+     * record per epoch *per registered provider* — it drew all of them as one polyline.
+     * On `track-aruani-s1-20261107` that was 2006 records over 682 epochs, 662 `gps` +
+     * 662 `gps/legacy` + 682 `FUSED_PROVIDER`: three times the points, plus a jump to
+     * another receiver's answer and back wherever they disagreed (122 epochs by more
+     * than 0.10 m, 21 by more than 1 m; on `road-bangalore-pocket-r3-20261106`, 129
+     * epochs by more than 5 m and one by 34 m). `tdb map` said 2006 where `tdb versus`
+     * said 662 for the same session, and the two numbers describing one ride could not
+     * be reconciled by a reader.
+     *
+     * So the count is pinned across the two commands rather than to a literal: a
+     * literal would have to be updated whenever the fixture changed, and the thing that
+     * actually matters is that the two agree.
+     *
+     * Skips when git-lfs has not been pulled, like `AruaniDopplerClosureTest`.
+     */
+    @Test
+    fun `map draws one provider, and counts it the same way versus does`(@TempDir dir: Path) {
+        val log = findUp("tests/fixtures/sessions/track-aruani-s1-20261107.tdblog") ?: return
+
+        for (provider in listOf(FixProvider.GNSS, FixProvider.FUSED, FixProvider.GNSS_LEGACY_REQUEST)) {
+            val label = ProviderLabel.of(provider)
+            val session = LogReader.open(log).use { SessionIngest.ingest(it.records(), provider) }
+            val expected = Versus.Side.of(log.name, session, provider).totalFixes
+
+            val out = File(dir.toFile(), "map-${provider.name}.svg")
+            assertEquals(
+                0,
+                MapSvg.run(listOf(log.path, "--provider", optionName(provider), "--out", out.path)),
+                "tdb map --provider ${optionName(provider)} did not succeed",
+            )
+
+            // The legend states the count and the stream, which is where a reader
+            // reconciles the picture with the numbers.
+            val legend = Regex("""(\d+) ${Regex.escape(label)} fixes at 1 Hz""")
+                .find(out.readText())
+            assertTrue(legend != null, "the legend does not name $label and its fix count")
+            assertEquals(
+                expected,
+                legend!!.groupValues[1].toInt(),
+                "map drew a different number of $label fixes than versus counts",
+            )
+        }
+    }
+
+    /**
+     * A log holds the three streams in different sizes, so drawing the wrong one is a
+     * different picture — not merely a differently labelled one.
+     */
+    @Test
+    fun `the three streams of one log are different sizes`() {
+        val log = findUp("tests/fixtures/sessions/track-aruani-s1-20261107.tdblog") ?: return
+        val counts = listOf(FixProvider.GNSS, FixProvider.FUSED).map { p ->
+            LogReader.open(log).use { SessionIngest.ingest(it.records(), p) }.fixes.size
+        }
+        assertTrue(
+            counts.distinct().size > 1,
+            "this fixture no longer distinguishes providers ($counts); the filter is untested",
+        )
+    }
+
+    /**
+     * Asking for a stream a log does not hold says what it does hold.
+     *
+     * "no fixes" alone sends the reader to look for a broken log, when the usual answer
+     * is that the session never registered that provider — every log before format v3
+     * carries no provider byte and reads back as `gps`.
+     */
+    @Test
+    fun `a provider the log does not carry is refused, naming what it has`(@TempDir dir: Path) {
+        val log = findUp("tests/fixtures/sessions/road-bangalore-pocket-20261028.tdblog") ?: return
+
+        val err = java.io.ByteArrayOutputStream()
+        val saved = System.err
+        val code = try {
+            System.setErr(java.io.PrintStream(err, true))
+            MapSvg.run(
+                listOf(log.path, "--provider", "fused", "--out", File(dir.toFile(), "x.svg").path),
+            )
+        } finally {
+            System.setErr(saved)
+        }
+
+        assertEquals(1, code, "expected a non-zero exit when nothing could be drawn")
+        val text = err.toString()
+        assertTrue(
+            text.contains(ProviderLabel.of(FixProvider.FUSED)),
+            "the refusal does not name the provider that was asked for:\n$text",
+        )
+        assertTrue(
+            text.contains(ProviderLabel.of(FixProvider.GNSS)),
+            "the refusal does not say which streams the log does hold:\n$text",
+        )
+    }
+
+    /** An unknown `--provider` is a usage error, not a silently ignored flag. */
+    @Test
+    fun `an unknown provider name is rejected`() {
+        assertEquals(2, MapSvg.run(listOf("ignored.tdblog", "--provider", "satnav")))
+    }
+
+    private fun optionName(provider: FixProvider): String = when (provider) {
+        FixProvider.GNSS -> "gps"
+        FixProvider.FUSED -> "fused"
+        FixProvider.GNSS_LEGACY_REQUEST -> "gps-legacy"
+        FixProvider.UNKNOWN -> "unknown"
+    }
+
+    private fun findUp(relative: String): File? {
+        var dir: File? = File(System.getProperty("user.dir"))
+        while (dir != null) {
+            val candidate = File(dir, relative)
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        return null
     }
 
     private fun renderOverlay(dir: Path, overlaySelf: Boolean): String {
