@@ -234,3 +234,113 @@ it has no ENU positions and no standstill gate to apply. What was wrong was the 
 - `--satellite` untested, with or without an overlay.
 - No per-sample alignment in `tdb versus`, for the reason above.
 - Nothing in `docs/`, `core/`, `format/` or `tests/fixtures/`.
+
+---
+
+# Addendum, 2026-11-08: `tdb map` drew every provider stream as one line
+
+Asked for by the integrating session after it ran the gate on this branch. One commit on
+the same branch. Gate re-run with `local.properties` present: green, all four modules
+named, **640 tests, 0 failures** (core 402 / format 88 / replay 94 / app 56 — the 4 new
+ones are in `MapOverlayTest`).
+
+## The report was right. I measured it myself before changing anything
+
+`MapSvg` reads raw `LogRecord.GnssFix` records and had no mention of `provider` anywhere.
+On a v3+ log that is one record per epoch **per registered provider**. Counted directly
+off the committed fixtures:
+
+| fixture | raw records | epochs | per provider |
+|---|---|---|---|
+| `track-aruani-s1-20261107` | 2006 | 682 | gps 662, gps/legacy 662, FUSED 682 |
+| `road-bangalore-pocket-r3-20261106` | 2907 | 1589 | gps 1444, FUSED 1463 |
+| `road-bangalore-pocket-r1-20261106` | 1482 | 792 | gps 695, FUSED 787 |
+| `track-aruani-s1-20261101` | 1012 | 1012 | gps 1012 (single-provider) |
+| `road-bangalore-pocket-20261028` | 305 | 305 | gps 305 (single-provider) |
+
+So `tdb map` said 2006 where `tdb versus` said 662 for the same session, and the drawn
+line was an interleave of up to three streams.
+
+**One correction to the reported magnitudes.** Measuring the within-epoch spread as a
+distance in metres rather than by coordinate equality:
+
+| fixture | multi-record epochs | >0.10 m | >0.50 m | >1 m | >5 m | max |
+|---|---|---|---|---|---|---|
+| `track-aruani-s1-20261107` | 662 | 122 | 60 | 21 | 0 | **2.1 m** |
+| `road-bangalore-pocket-r3-20261106` | 1318 | 229 | 227 | 222 | 129 | **34.3 m** |
+| `road-bangalore-pocket-r1-20261106` | 690 | 61 | 59 | 55 | 36 | **59.1 m** |
+
+The "123 epochs" count was almost exactly right (122 above 0.10 m), but "roughly 1–2 m"
+holds only for the Aruani log — only 21 of those epochs exceed 1 m there. **On the road
+logs it is much worse than reported:** 129 epochs on r3 spread by over 5 m and one by
+34 m; r1 reaches 59 m. Those are the logs most like what two phones produce on a road,
+which is tomorrow.
+
+## What changed, in `replay/` only
+
+[MapSvg.kt](replay/src/main/kotlin/com/trackdaybuddy/replay/MapSvg.kt):
+
+1. `--provider gps|fused|gps-legacy`, **defaulting to `gps`** — the same spelling, the
+   same parser (`ProviderLabel`) and the same default as `tdb versus` and `tdb ride`. An
+   unknown name exits 2 rather than being ignored.
+2. The console line prints the count **after** filtering with the provider named, and the
+   raw total beside it, so it reconciles with `tdb versus`:
+   `662 gps/LocReq fixes of 2006, …`. It also says when other streams went undrawn.
+3. The provider is in the **SVG legend** too — `1444 gps/LocReq fixes at 1 Hz · top 74
+   km/h` — because the picture is the artefact looked at a week later, and a trajectory
+   that does not name its receiver cannot be reconciled with any number.
+4. `--overlay` filters both sides to the same provider, for the reason `versus` gives.
+5. A log with no fix for the chosen provider exits 1 and names what it does hold:
+   `no FUSED_PROVIDER fixes in road-bangalore-pocket-20261028.tdblog` / `it holds:
+   gps/LocReq 305` / `pick one with --provider gps|fused|gps-legacy`. Every log before
+   format v3 carries no provider byte and reads back as `gps`, so this path is ordinary.
+
+Four tests in [MapOverlayTest.kt](replay/src/test/kotlin/com/trackdaybuddy/replay/MapOverlayTest.kt).
+The important one pins map's drawn count, read back out of the SVG legend, to the count
+`Versus.Side.of` reports for the same provider, **for all three providers** on
+`track-aruani-s1-20261107` — pinned across the two commands rather than to a literal, so
+the thing asserted is that they agree rather than that a fixture has a particular size.
+It skips when git-lfs has not been pulled, like `AruaniDopplerClosureTest`; verified it
+really runs here (662 / 682 / 662 of 2006).
+
+## The NaN-speed question — answered, not fixed
+
+**It does not fall to a third. On the road logs it falls to zero, because every
+non-finite speed is a `FUSED_PROVIDER` record.**
+
+| fixture | gps | gps/legacy | FUSED | total |
+|---|---|---|---|---|
+| `road-bangalore-pocket-r3-20261106` | **0** | — | **49** | 49 |
+| `road-bangalore-pocket-r1-20261106` | **0** | — | **32** | 32 |
+| `track-aruani-s1-20261107` | **1** | 1 | 1 | 3 |
+
+So the `49 of 2907` on r3 is entirely one stream, and it is not the stream we consume.
+
+What that already changes, today, with no further work: `tdb map` on
+`road-bangalore-pocket-r3` now draws a **proper speed-coloured trajectory** — 310
+distinct stroke colours, no grey fallback, Doppler distance 6.75 km instead of `NaN km`.
+Filtering fixed the symptom the grey fallback existed for, on every road log.
+
+On the Aruani v3 log it does not: the `gps` stream carries 1 non-finite speed out of 662,
+and one bad fix still turns the whole map grey. That is the `:core` bug unchanged —
+`MapScene.topSpeedMps` is `fixes.maxOfOrNull { it.speedMps }` and one `NaN` poisons it —
+and it is a stronger argument for fixing it in core than before, because the fallback is
+now triggered by a single fix rather than by a stream that should never have been there.
+
+**I did not change the grey-fallback legend wording.** It already states the count it is
+reacting to (`no speed reported for N of M fixes`), which after filtering is the honest
+and much more informative number — 1 of 662, rather than 49 of 2907 across three
+interleaved streams. If core stops poisoning the ramp on one bad fix, the fallback stops
+firing on that log at all and the wording question goes away.
+
+## One more instance of the same blind spot — reporting, not fixing
+
+`tdb fixes` (`replay/.../Fixes.kt`) dumps a CSV of every `LogRecord.GnssFix` with no
+provider column and no filtering, so on a v3 log its CSV is the same three-stream
+interleave with nothing in it to separate them. Same defect class, same file tree, not in
+what I was asked for — flagging rather than widening the change.
+
+Also note: `tdb map`'s Doppler figure (6.75 km on r3) still differs from `tdb ride`'s
+(6.684 km) by ~1 %. That is expected and documented in the function's KDoc — `MapSvg`
+never builds a `Session`, so it has no standstill gate and no ingest rejection. Not a
+disagreement about method; a disagreement about population.

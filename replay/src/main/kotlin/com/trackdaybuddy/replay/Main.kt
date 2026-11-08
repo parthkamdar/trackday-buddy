@@ -30,6 +30,9 @@ usage:
                                   [--track <t.tdbtrack>] [--out <map.svg>]
                                   [--overlay <b.tdblog>]  draw a second ride over the
                                                  first, in its own colour
+                                  [--provider gps|fused|gps-legacy]  default gps; a v3
+                                                 log holds one stream per provider and
+                                                 only one of them is drawn
                                   [--satellite]  Mapbox backdrop; needs MAPBOX_TOKEN
                                                  or a .mapbox-token file
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
