@@ -5,6 +5,7 @@ import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.map.MapFix
+import com.trackdaybuddy.core.map.MapBounds
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.SpeedScale
@@ -45,6 +46,42 @@ internal object MapSvg {
     private const val VIEW_HEIGHT = 700.0
     private const val MARGIN = 40.0
 
+    /**
+     * The two colours an overlay draws its rides in.
+     *
+     * **Colour stops meaning speed as soon as there are two rides.** A single
+     * trajectory is coloured by speed through [SpeedScale], which is the right thing
+     * when there is one line. Two speed-coloured lines over each other are two lines
+     * nobody can tell apart, and the question an overlay is opened to answer — did the
+     * two phones see the same route — is a question about identity, not speed. So in
+     * overlay mode colour means which log, the legend says so, and the speed ramp is
+     * not drawn at all rather than drawn and meaning something else.
+     */
+    private const val OVERLAY_A = "#4ec9ff"
+    private const val OVERLAY_B = "#ffb14e"
+
+    /**
+     * The colour a ride is drawn in when its speed channel cannot colour it.
+     *
+     * **`tdb map` throws on every one of this project's real fixtures**, and has since
+     * before this change: `MapScene` takes the session's top speed as
+     * `fixes.maxOfOrNull { it.speedMps }`, a single non-finite speed makes that NaN,
+     * every `speedFraction` becomes NaN, and `SpeedScale.rgb` calls `roundToInt()` on
+     * it and throws *"Cannot round NaN value"*. A fix whose speed the receiver never
+     * reported is exactly what the Aruani sessions are full of
+     * (docs/17-first-trackday-rca.html §F5), so the one command that would have shown
+     * the speed collapse as a picture could not open the sessions that had it.
+     *
+     * The real fix is in `:core` — either `MapScene` must not let a non-finite speed
+     * reach the ramp, or `SpeedScale` must not round a NaN — and this session was not
+     * allowed to change `core/`. So the renderer here checks before it draws and falls
+     * back to one flat colour, with a line in the legend saying the colour means
+     * nothing. **It invents no speed**: drawing an unreported speed as "slowest" would
+     * be a measurement nobody made, and that is the failure this whole project is
+     * organised against. See RESULT.md.
+     */
+    private const val NO_SPEED_COLOUR = "#9aa4b4"
+
 
     fun run(args: List<String>): Int {
         val positional = args.filterIndexed { i, a ->
@@ -73,9 +110,28 @@ internal object MapSvg {
         val outPath = args.indexOf("--out").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
         val wantSatellite = "--satellite" in args
 
+        // A second ride, drawn over the first in the first's frame. This is what a
+        // two-phone ride is opened to look at: `tdb versus` says the totals differ and
+        // this says whether the two receivers put the rider on the same road.
+        val overlayPath = args.indexOf("--overlay").takeIf { it >= 0 }
+            ?.let { args.getOrNull(it + 1) }
+        val overlayFile = overlayPath?.let {
+            val f = File(it)
+            if (!f.isFile) {
+                System.err.println("not a file: $it")
+                return 2
+            }
+            f
+        }
+
         val fixes = readFixes(session)
         if (fixes.isEmpty()) {
             System.err.println("no GNSS fixes in ${session.name} — nothing to draw")
+            return 1
+        }
+        val overlayFixes = overlayFile?.let { readFixes(it) }
+        if (overlayFile != null && overlayFixes!!.isEmpty()) {
+            System.err.println("no GNSS fixes in ${overlayFile.name} — nothing to overlay")
             return 1
         }
 
@@ -101,7 +157,10 @@ internal object MapSvg {
                 // bounds otherwise (BackdropFrame).
                 val centrelineGeo = track?.centerline.orEmpty()
                     .map { GeoPoint(it.latDeg, it.lonDeg) }
-                val bounds = BackdropFrame.of(geoPoints + lineGeo + centrelineGeo, track)
+                val overlayGeo = overlayFixes.orEmpty().map { GeoPoint(it.latDeg, it.lonDeg) }
+                val bounds = BackdropFrame.of(
+                    geoPoints + overlayGeo + lineGeo + centrelineGeo, track,
+                )
                 val req = Satellite.request(bounds, token)
                 Satellite.fetch(req)
                     .onSuccess { satellite = it }
@@ -113,22 +172,47 @@ internal object MapSvg {
         // MapView. The decisions — projection, track width, what counts as fast — are
         // made once in :core, because renderers that each decide for themselves are
         // maps that will eventually disagree (docs/10-product-spec.html §2.6).
-        val scene = MapScene.of(
+        val baseScene = MapScene.of(
             fixes.map { MapFix(it.latDeg, it.lonDeg, it.speedMps.toDouble()) },
             track,
             frame,
         )
-        val svg = if (satellite != null) {
-            renderOverSatellite(session.name, scene, fixes.size, frame, satellite)
+        // The overlay is built in the FIRST session's frame, not its own. A frame is
+        // anchored at its first fix, so a second scene with its own frame would place
+        // the second ride relative to where *it* started — which on two phones that
+        // began recording a few metres apart shifts the whole overlay by that offset
+        // and makes the two lines look like they diverge when they do not.
+        val overlayScene = overlayFixes?.let {
+            MapScene.of(
+                it.map { f -> MapFix(f.latDeg, f.lonDeg, f.speedMps.toDouble()) },
+                track = null,
+                frame = frame,
+            )
+        }
+        // Both rides framed together, so neither is cropped and both are at one scale.
+        val scene = if (overlayScene == null) {
+            baseScene
         } else {
-            renderGeometry(session.name, scene, fixes.size)
+            baseScene.copy(bounds = union(baseScene.bounds, overlayScene.bounds))
+        }
+
+        val overlayName = overlayFile?.name
+        val svg = if (satellite != null) {
+            renderOverSatellite(
+                session.name, scene, fixes.size, frame, satellite, overlayScene, overlayName,
+            )
+        } else {
+            renderGeometry(session.name, scene, fixes.size, overlayScene, overlayName)
         }
 
         if (outPath != null) {
             File(outPath).writeText(svg)
             println("wrote $outPath")
-            val km = pathLengthM(fixes) / 1000.0
-            println("  %d fixes, %.2f km ridden".format(fixes.size, km))
+            println("  ${fixes.size} fixes, ${dopplerKm(fixes)}")
+            if (overlayScene != null) {
+                println("  overlay ${overlayFile!!.name}: ${overlayFixes!!.size} fixes, ${dopplerKm(overlayFixes)}")
+                println("  colour is which log, not speed — see the legend")
+            }
             satellite?.let {
                 println("  satellite: zoom %d, %dx%d @2x, %d KB embedded".format(
                     it.request.zoom, it.request.widthPx, it.request.heightPx, it.bytes / 1024,
@@ -172,6 +256,8 @@ internal object MapSvg {
          */
         frame: EnuFrame,
         image: Satellite.Image,
+        overlay: MapScene?,
+        overlayName: String?,
     ): String = buildString {
         val r = image.request
         val w = r.widthPx.toDouble()
@@ -186,17 +272,22 @@ internal object MapSvg {
 
         val mpp = WebMercator.metresPerPixel(r.center.latDeg, r.zoom)
         centerline(scene, mpp) { project(it) }
-        trajectory(
-            scene.trajectory.map { project(it.enu) },
-            scene.trajectory.map { it.speedFraction },
-        )
+        drawRides(scene, overlay) { project(it) }
         timingLines(scene.timingLines) { project(it) }
         scaleBar(mpp, w, h)
         legend(sessionName, scene, fixCount, w, h, satellite = true)
+        overlayLegend(sessionName, overlayName, overlay, h)
+        noSpeedNote(scene, overlay, h)
         appendLine("</svg>")
     }
 
-    private fun renderGeometry(sessionName: String, scene: MapScene, fixCount: Int): String =
+    private fun renderGeometry(
+        sessionName: String,
+        scene: MapScene,
+        fixCount: Int,
+        overlay: MapScene?,
+        overlayName: String?,
+    ): String =
         buildString {
             val w = VIEW_WIDTH - 2 * MARGIN
             val h = VIEW_HEIGHT - 2 * MARGIN
@@ -210,14 +301,13 @@ internal object MapSvg {
             appendLine("""<style>text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:#c8ccd4}</style>""")
 
             centerline(scene, scene.bounds.metresPerUnit(w, h)) { project(it) }
-            trajectory(
-                scene.trajectory.map { project(it.enu) },
-                scene.trajectory.map { it.speedFraction },
-            )
+            drawRides(scene, overlay) { project(it) }
             timingLines(scene.timingLines) { project(it) }
 
             scaleBar(scene.bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
             legend(sessionName, scene, fixCount, VIEW_WIDTH, VIEW_HEIGHT, satellite = false)
+            overlayLegend(sessionName, overlayName, overlay, VIEW_HEIGHT)
+            noSpeedNote(scene, overlay, VIEW_HEIGHT)
             appendLine("</svg>")
         }
 
@@ -241,6 +331,89 @@ internal object MapSvg {
         val strokeUnits = scene.trackWidthM / metresPerUnit
         appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${fmt(strokeUnits)}" stroke-linejoin="round" stroke-linecap="round"/>""")
         appendLine("""<path d="$path" fill="none" stroke="#ffffff" stroke-opacity="0.30" stroke-width="1" stroke-dasharray="3 9"/>""")
+    }
+
+    /**
+     * One ride coloured by speed, or two coloured by which ride they are.
+     *
+     * The switch is here rather than at each call site so both renderers — SVG on
+     * geometry and SVG over satellite — cannot end up disagreeing about what the
+     * colours mean.
+     */
+    private fun StringBuilder.drawRides(
+        scene: MapScene,
+        overlay: MapScene?,
+        project: (Vec3) -> Pair<Double, Double>,
+    ) {
+        if (overlay == null) {
+            val fractions = scene.trajectory.map { it.speedFraction }
+            if (fractions.any { !it.isFinite() }) {
+                flatTrajectory(scene.trajectory.map { project(it.enu) }, NO_SPEED_COLOUR)
+            } else {
+                trajectory(scene.trajectory.map { project(it.enu) }, fractions)
+            }
+            return
+        }
+        // B first, A on top: A is the session named in the title, so it is the one
+        // that must not be hidden where the two coincide.
+        flatTrajectory(overlay.trajectory.map { project(it.enu) }, OVERLAY_B)
+        flatTrajectory(scene.trajectory.map { project(it.enu) }, OVERLAY_A)
+    }
+
+    /** One ride in a single colour, for an overlay. Same dots-are-the-data rule. */
+    private fun StringBuilder.flatTrajectory(pts: List<Pair<Double, Double>>, colour: String) {
+        appendLine("""<g stroke="$colour" stroke-width="2.6" stroke-linecap="round" fill="none" stroke-opacity="0.85">""")
+        for (i in 0 until pts.size - 1) {
+            val (x1, y1) = pts[i]
+            val (x2, y2) = pts[i + 1]
+            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}"/>""")
+        }
+        appendLine("</g>")
+        appendLine("""<g fill="$colour" fill-opacity="0.9">""")
+        for ((x, y) in pts) {
+            appendLine("""<circle cx="${fmt(x)}" cy="${fmt(y)}" r="1.6"/>""")
+        }
+        appendLine("</g>")
+    }
+
+    /**
+     * Which colour is which log, and the sentence that keeps the picture honest.
+     *
+     * Without the "colour is which log, not speed" line the overlay is a map that looks
+     * exactly like the speed-coloured one and means something else, which is the
+     * failure mode docs/10-product-spec.html §2.6 is about: a map that looks
+     * authoritative and is not.
+     */
+    /**
+     * The caveat for a ride whose speed channel could not colour it.
+     *
+     * Next to the picture and not only on the console, because the SVG is the thing
+     * that gets looked at later and a grey trajectory with no explanation reads as a
+     * style choice.
+     */
+    private fun StringBuilder.noSpeedNote(scene: MapScene, overlay: MapScene?, h: Double) {
+        if (overlay != null) return
+        val missing = scene.trajectory.count { !it.speedFraction.isFinite() }
+        if (missing == 0) return
+        appendLine("""<line x1="${fmt(MARGIN)}" y1="${fmt(h - 92.0)}" x2="${fmt(MARGIN + 22)}" y2="${fmt(h - 92.0)}" stroke="$NO_SPEED_COLOUR" stroke-width="3"/>""")
+        appendLine("""<text x="${fmt(MARGIN + 28)}" y="${fmt(h - 88.0)}" font-size="10.5" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">no speed reported for $missing of ${scene.trajectory.size} fixes, so colour means nothing</text>""")
+    }
+
+    private fun StringBuilder.overlayLegend(
+        sessionName: String,
+        overlayName: String?,
+        overlay: MapScene?,
+        h: Double,
+    ) {
+        if (overlay == null || overlayName == null) return
+        val y = h - 92.0
+        for ((i, pair) in listOf(OVERLAY_A to sessionName, OVERLAY_B to overlayName).withIndex()) {
+            val (colour, name) = pair
+            val rowY = y + i * 15.0
+            appendLine("""<line x1="${fmt(MARGIN)}" y1="${fmt(rowY)}" x2="${fmt(MARGIN + 22)}" y2="${fmt(rowY)}" stroke="$colour" stroke-width="3"/>""")
+            appendLine("""<text x="${fmt(MARGIN + 28)}" y="${fmt(rowY + 4)}" font-size="11" fill="$colour" stroke="#000" stroke-width="2.5" paint-order="stroke">${escape(name)}</text>""")
+        }
+        appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(y - 10.0)}" font-size="10.5" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">colour is which log, not speed</text>""")
     }
 
     private fun StringBuilder.trajectory(
@@ -326,13 +499,49 @@ internal object MapSvg {
     }
 
     /**
-     * Distance ridden, from speed rather than from summing the gaps between fixes.
+     * The Doppler distance as a sentence, or why there is not one.
      *
-     * Summing positions looks obvious and is badly wrong once they are noisy: at the
-     * 8 m accuracy the Note 10 reports while moving, it overstates the distance by about
-     * a third. See [com.trackdaybuddy.core.lap.LapDetector].
+     * It printed "NaN km" on every Aruani fixture before this, which is a number-shaped
+     * way of saying nothing. A fix with no reported speed cannot be integrated, so the
+     * count is given instead.
      */
-    private fun pathLengthM(fixes: List<LogRecord.GnssFix>): Double {
+    private fun dopplerKm(fixes: List<LogRecord.GnssFix>): String {
+        val missing = fixes.count { !it.speedMps.isFinite() }
+        if (missing > 0) {
+            return "no Doppler distance: $missing of ${fixes.size} fixes carry no speed " +
+                "(`tdb ride` prints the chord sum, which does not need one)"
+        }
+        return "%.2f km by Doppler integration (`tdb ride` prints both methods)"
+            .format(dopplerPathLengthM(fixes) / 1000.0)
+    }
+
+    /** The smallest box holding both, so two rides are framed together at one scale. */
+    private fun union(a: MapBounds, b: MapBounds): MapBounds = MapBounds(
+        minEastM = kotlin.math.min(a.minEastM, b.minEastM),
+        maxEastM = kotlin.math.max(a.maxEastM, b.maxEastM),
+        minNorthM = kotlin.math.min(a.minNorthM, b.minNorthM),
+        maxNorthM = kotlin.math.max(a.maxNorthM, b.maxNorthM),
+    )
+
+    /**
+     * Distance ridden by integrating the receiver's speed channel. **Doppler, and only
+     * Doppler** — it is named that way wherever it is printed.
+     *
+     * This used to be called `pathLengthM` and its KDoc claimed that summing positions
+     * "overstates the distance by about a third" at the Note 10's 8 m accuracy. That
+     * claim came from a white-noise simulation and does not survive contact with the
+     * phone: [com.trackdaybuddy.core.session.PathLength] records the three measured
+     * road trips where chord-summing beat Doppler every time, and the chord sum has
+     * been the pipeline's primary distance since 2026-11-06.
+     *
+     * It is kept rather than switched because it is the one thing in this file that
+     * does not go through `:core` — `MapSvg` reads raw [LogRecord.GnssFix] records and
+     * never builds a `Session`, so it has no ENU positions and no standstill gate to
+     * apply. What was wrong was the label, not the arithmetic. `tdb ride` and
+     * `tdb versus` print both methods properly; this line is a sanity check beside a
+     * picture and now says which method it is.
+     */
+    private fun dopplerPathLengthM(fixes: List<LogRecord.GnssFix>): Double {
         var total = 0.0
         for (i in 0 until fixes.size - 1) {
             val dt = (fixes[i + 1].tNanos - fixes[i].tNanos) / 1e9

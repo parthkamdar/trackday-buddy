@@ -22,8 +22,14 @@ usage:
   tdb laps    <session.tdblog>    ingest and time laps   --track <t.tdbtrack>
   tdb compare <session.tdblog>    our lap times against another system's
                                   --track <t.tdbtrack> --reference <export.csv>
+  tdb versus  <a.tdblog> <b.tdblog>
+                                  two of our own logs of one ride, side by side -
+                                  usually one phone each. Whole-session totals only
+                                  [--provider gps|fused|gps-legacy]  default gps
   tdb map     <session.tdblog>    draw the ridden trajectory as SVG
                                   [--track <t.tdbtrack>] [--out <map.svg>]
+                                  [--overlay <b.tdblog>]  draw a second ride over the
+                                                 first, in its own colour
                                   [--satellite]  Mapbox backdrop; needs MAPBOX_TOKEN
                                                  or a .mapbox-token file
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
@@ -70,6 +76,7 @@ public fun main(args: Array<String>) {
         "imu" -> exitProcess(Imu.run(args.drop(1)))
         "laps" -> exitProcess(Laps.run(args.drop(1)))
         "compare" -> exitProcess(Compare.run(args.drop(1)))
+        "versus" -> exitProcess(Versus.run(args.drop(1)))
         "map" -> exitProcess(MapSvg.run(args.drop(1)))
         "synth" -> exitProcess(synth(args.drop(1)))
         "import-track" -> exitProcess(ImportTrack.run(args.drop(1)))
