@@ -135,12 +135,15 @@ internal object Providers {
         return 0
     }
 
-    private fun label(provider: FixProvider) = when (provider) {
-        FixProvider.GNSS -> "gps/LocReq"
-        FixProvider.FUSED -> "FUSED_PROVIDER"
-        FixProvider.GNSS_LEGACY_REQUEST -> "gps/legacy"
-        FixProvider.UNKNOWN -> "unknown"
-    }
+    /**
+     * One spelling, shared with `tdb ride` and `tdb versus`.
+     *
+     * It lived here until 2026-11-08 and three commands now name the stream their
+     * figures came from, so it lives in [ProviderLabel]: two reports calling
+     * `FixProvider.GNSS` different things are two reports that look like they measured
+     * different quantities.
+     */
+    private fun label(provider: FixProvider) = ProviderLabel.of(provider)
 
     private fun row(label: String, values: List<String>) {
         print("  %-18s".format(label))
