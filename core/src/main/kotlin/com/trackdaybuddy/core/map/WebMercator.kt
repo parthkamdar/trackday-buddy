@@ -108,6 +108,29 @@ public data class GeoBounds(
     public val centerLonDeg: Double get() = (minLonDeg + maxLonDeg) / 2.0
     public val center: GeoPoint get() = GeoPoint(centerLatDeg, centerLonDeg)
 
+    /**
+     * Whether every edge is a real coordinate.
+     *
+     * A NaN anywhere here does not fail: `zoomToFit` falls through to its maximum zoom
+     * and `MercatorView.cover` to its minimum size, and the result is a 64-pixel
+     * request centred on NaN that the provider rejects or, worse, a stub that gets
+     * cached. So it is checked before anything is fetched.
+     */
+    public val isFinite: Boolean
+        get() = minLatDeg.isFinite() && minLonDeg.isFinite() &&
+            maxLatDeg.isFinite() && maxLonDeg.isFinite() &&
+            minLatDeg in -90.0..90.0 && maxLatDeg in -90.0..90.0 &&
+            minLonDeg in -180.0..180.0 && maxLonDeg in -180.0..180.0
+
+    /** North-south extent in metres, on the sphere. Good to well under a percent at ride scale. */
+    public val heightM: Double
+        get() = Math.toRadians(maxLatDeg - minLatDeg) * WebMercator.EARTH_RADIUS_M
+
+    /** East-west extent in metres at the box's middle latitude. */
+    public val widthM: Double
+        get() = Math.toRadians(maxLonDeg - minLonDeg) * WebMercator.EARTH_RADIUS_M *
+            kotlin.math.cos(Math.toRadians(centerLatDeg))
+
     /** Whether [point] is inside the box. Used to decide whether an image still frames a ride. */
     public fun contains(point: GeoPoint): Boolean =
         point.latDeg in minLatDeg..maxLatDeg && point.lonDeg in minLonDeg..maxLonDeg

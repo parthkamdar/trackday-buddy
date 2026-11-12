@@ -297,6 +297,69 @@ class MapSceneTest {
 
     // ---- fixtures -----------------------------------------------------------------------
 
+    // ── fixes the receiver reported no speed for ─────────────────────────────────────
+
+    /**
+     * One missing speed used to make the whole scene unusable: `maxOfOrNull` returns
+     * NaN if any element is NaN, every fraction became NaN, and `SpeedScale.rgb` threw
+     * "Cannot round NaN value" on the first fix. 49 of 2907 records on
+     * road-bangalore-pocket-r3 and 9 of 800 on the Pixel walk carry no speed, so this
+     * is what an ordinary session looks like.
+     */
+    @Test
+    fun `one missing speed does not poison the top speed or the colours`() {
+        val scene = scene(speeds = listOf(10.0, Double.NaN, 30.0))
+
+        assertEquals(30.0, scene.topSpeedMps, 1e-9)
+        assertTrue(scene.topSpeedKnown)
+        assertEquals(1.0 / 3.0, scene.trajectory[0].speedFraction, 1e-9)
+        assertEquals(1.0, scene.trajectory[2].speedFraction, 1e-9)
+        // Every fix is coloured without throwing.
+        scene.trajectory.forEach { SpeedScale.rgb(it.speedFraction) }
+    }
+
+    @Test
+    fun `a fix with no speed is not given one`() {
+        val missing = scene(speeds = listOf(10.0, Double.NaN, 30.0)).trajectory[1]
+
+        assertFalse(missing.speedKnown)
+        // Not 0 ("slowest") and not 1: a number here would be a measurement nobody made.
+        assertTrue(missing.speedFraction.isNaN())
+        assertEquals(SpeedScale.NO_SPEED_RGB, SpeedScale.rgb(missing.speedFraction))
+    }
+
+    @Test
+    fun `grey is outside the ramp, so it cannot be read as a speed`() {
+        val ramp = (0..100).map { SpeedScale.rgb(it / 100.0) }.toSet()
+        assertFalse(SpeedScale.NO_SPEED_RGB in ramp)
+        assertEquals(SpeedScale.NO_SPEED_RGB, SpeedScale.rgb(Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `missing speeds are counted and said next to the picture`() {
+        val scene = scene(speeds = listOf(10.0, Double.NaN, Double.NaN, 30.0))
+
+        assertEquals(2, scene.fixesWithoutSpeed)
+        assertTrue(scene.notes.any { it.contains("no speed reported for 2 of 4 fixes") }, "${scene.notes}")
+    }
+
+    @Test
+    fun `a scene with every speed present says nothing about missing ones`() {
+        val scene = scene()
+        assertEquals(0, scene.fixesWithoutSpeed)
+        assertFalse(scene.notes.any { it.contains("no speed") })
+    }
+
+    @Test
+    fun `a session with no speed at all does not claim a top speed`() {
+        // It used to print "top 0 km/h": the ramp's floor, presented as a measurement.
+        val scene = scene(speeds = listOf(Double.NaN, Double.NaN, Double.NaN))
+
+        assertFalse(scene.topSpeedKnown)
+        assertTrue(scene.topSpeedMps.isFinite())
+        assertTrue(scene.trajectory.all { it.speedFraction.isNaN() })
+    }
+
     private fun scene(
         speeds: List<Double> = listOf(10.0, 20.0, 30.0),
         rideMetres: List<Pair<Double, Double>>? = null,

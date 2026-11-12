@@ -3,7 +3,9 @@ package com.trackdaybuddy.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
 import android.util.Log
+import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.map.GeoBounds
 import com.trackdaybuddy.core.map.MercatorView
 import java.io.File
@@ -35,14 +37,20 @@ import java.util.Locale
  *
  * **The token never appears in anything that leaves the phone.** It is compiled in
  * from a gitignored file, never logged, and never written into the cache's filename.
+ *
+ * **Away from a circuit the image is fetched when the map is opened**, framed on the
+ * ride rather than a track, because there is no track to have fetched it for in
+ * advance. That needs a connection at the moment the map is opened, so what happens on
+ * mobile data is a decision, made in [com.trackdaybuddy.app.ui.Backdrops]: a rider is
+ * asked before their data is spent, and nothing is fetched behind their back.
  */
 internal object Backdrop {
 
     /** Raster-only style; returns JPEG. */
     private const val STYLE = "mapbox/satellite-v9"
 
-    /** The API's hard ceiling per side, before the @2x density multiplier. */
-    private const val MAX_SIDE_PX = 1280
+    /** The API's hard ceiling per side, before the @2x density multiplier. Shared with `tdb map`. */
+    private const val MAX_SIDE_PX = BackdropFrame.MAX_SIDE_PX
 
     private const val TAG = "tdb.backdrop"
 
@@ -79,9 +87,18 @@ internal object Backdrop {
      *
      * Blocking. Call it off the main thread.
      */
-    fun fetch(context: Context, bounds: GeoBounds): Result<Image> {
-        val view = MercatorView.cover(bounds, MAX_SIDE_PX)
+    fun fetch(context: Context, bounds: GeoBounds): Result<Image> =
+        fetch(context, MercatorView.cover(bounds, MAX_SIDE_PX))
 
+    /**
+     * The image for exactly [view], from disk if it is there.
+     *
+     * The form a map screen uses: the view comes from [BackdropFrame.plan], which is
+     * the same call `tdb map --satellite` makes, so the two ask for the same file.
+     *
+     * Blocking. Call it off the main thread.
+     */
+    fun fetch(context: Context, view: MercatorView): Result<Image> {
         val cached = cacheFile(context, view)
         if (cached.isFile && System.currentTimeMillis() - cached.lastModified() < MAX_AGE_MS) {
             BitmapFactory.decodeFile(cached.path, decodeOptions())?.let {
@@ -110,6 +127,13 @@ internal object Backdrop {
             if (!tmp.renameTo(cached)) tmp.delete()
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions())
                 ?: error("Mapbox returned ${bytes.size} bytes that are not an image")
+            // What was asked for, never the URL. Enough to compare against
+            // `tdb map --satellite` on the same session, or to spot an upsampled zoom.
+            Log.i(
+                TAG,
+                "fetched z${view.zoom} ${view.widthPx}x${view.heightPx}@${BackdropFrame.IMAGE_DENSITY}x, " +
+                    "${bytes.size / 1024} KB, ${bitmap.width}x${bitmap.height} decoded",
+            )
             Image(bitmap, view, fromCache = false)
         }.onFailure {
             // The message, never the URL: the URL carries the token.
@@ -124,7 +148,26 @@ internal object Backdrop {
      * seconds in a connect timeout before saying the same thing.
      */
     fun isCached(context: Context, bounds: GeoBounds): Boolean =
-        cacheFile(context, MercatorView.cover(bounds, MAX_SIDE_PX)).isFile
+        isCached(context, MercatorView.cover(bounds, MAX_SIDE_PX))
+
+    fun isCached(context: Context, view: MercatorView): Boolean = cacheFile(context, view).isFile
+
+    /** What kind of connection a fetch would go over right now. */
+    enum class Network { NONE, METERED, UNMETERED }
+
+    /**
+     * Read once, when the map opens, and not watched: a rider who walks into wifi can
+     * reopen the map.
+     *
+     * `isActiveNetworkMetered` rather than "is this cellular": a phone tethered to
+     * another phone's hotspot is on wifi and still metered, and that is the case where
+     * someone else's data plan is being spent.
+     */
+    fun network(context: Context): Network {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return Network.NONE
+        if (cm.activeNetwork == null) return Network.NONE
+        return if (cm.isActiveNetworkMetered) Network.METERED else Network.UNMETERED
+    }
 
     /**
      * RGB_565, which halves what a backdrop costs in memory.
@@ -164,7 +207,8 @@ internal object Backdrop {
     private fun url(view: MercatorView, token: String): String = buildString {
         append("https://api.mapbox.com/styles/v1/").append(STYLE).append("/static/")
         append("%.6f,%.6f,%d".format(Locale.ROOT, view.center.lonDeg, view.center.latDeg, view.zoom))
-        append("/").append(view.widthPx).append("x").append(view.heightPx).append("@2x")
+        append("/").append(view.widthPx).append("x").append(view.heightPx)
+        append("@").append(BackdropFrame.IMAGE_DENSITY).append("x")
         // attribution=false is only lawful because the credit is drawn in the map's
         // footer on every frame. See MapActivity.
         append("?attribution=false&logo=false&access_token=").append(token)

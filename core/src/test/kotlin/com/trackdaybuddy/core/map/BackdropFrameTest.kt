@@ -183,4 +183,155 @@ class BackdropFrameTest {
         assertEquals(point.latDeg, back.latDeg, 1e-9)
         assertEquals(point.lonDeg, back.lonDeg, 1e-9)
     }
+
+    // ── the plan: what a map anywhere asks for ───────────────────────────────────────
+
+    /** A straight line of fixes from [from], [northM] metres north and [eastM] east. */
+    private fun line(from: GeoPoint, northM: Double, eastM: Double, n: Int = 200): List<GeoPoint> {
+        val latPerM = 1.0 / 110_574.0
+        val lonPerM = 1.0 / (111_320.0 * Math.cos(Math.toRadians(from.latDeg)))
+        return (0 until n).map { k ->
+            val f = k / (n - 1.0)
+            GeoPoint(from.latDeg + f * northM * latPerM, from.lonDeg + f * eastM * lonPerM)
+        }
+    }
+
+    private val indiranagar = GeoPoint(12.9785, 77.6367)
+
+    private fun fetch(plan: BackdropFrame.Plan): BackdropFrame.Plan.Fetch {
+        assertTrue(plan is BackdropFrame.Plan.Fetch, "expected a fetch, got $plan")
+        return plan as BackdropFrame.Plan.Fetch
+    }
+
+    @Test
+    fun `a ride far from any track is framed on itself, anywhere`() {
+        val plan = fetch(BackdropFrame.plan(line(indiranagar, 500.0, 250.0), track))
+
+        assertTrue(!plan.trackFramed)
+        assertTrue(plan.bounds.contains(indiranagar))
+        assertEquals(MercatorView.SATELLITE_MAX_ZOOM, plan.view.zoom)
+    }
+
+    @Test
+    fun `a lap of the circuit is still framed on the circuit`() {
+        val plan = fetch(BackdropFrame.plan(lapOfAruani(), track))
+        assertTrue(plan.trackFramed)
+        assertEquals(BackdropFrame.trackBounds(track), plan.bounds)
+    }
+
+    @Test
+    fun `a city ride of a few kilometres is fetched`() {
+        // About the size of road-bangalore-pocket-r3: 4.8 km north-south.
+        val plan = fetch(BackdropFrame.plan(line(indiranagar, 4_800.0, 1_400.0), null))
+        assertTrue(plan.view.metresPerPixel / BackdropFrame.IMAGE_DENSITY <= BackdropFrame.MAX_DELIVERED_METRES_PER_PIXEL)
+    }
+
+    /**
+     * Past the span where one image can show a road, no image is fetched, and the
+     * sentence the rider reads says how big the ride was and why.
+     */
+    @Test
+    fun `a ride too large for one image to show a road is suppressed with its size`() {
+        val plan = BackdropFrame.plan(line(indiranagar, 20_000.0, 2_000.0), null)
+
+        assertTrue(plan is BackdropFrame.Plan.Suppressed, "$plan")
+        val reason = (plan as BackdropFrame.Plan.Suppressed).reason
+        assertTrue(reason.contains("wider than a road"), reason)
+        assertTrue(Regex("""by 2\d\.\d km""").containsMatchIn(reason), reason)
+    }
+
+    @Test
+    fun `the suppression edge is the zoom where a delivered pixel outgrows the road`() {
+        // Largest frame that still fetches, and the smallest that does not, at 13 N:
+        // zoom 14 holds about 11.9 km in 1280 px.
+        assertTrue(BackdropFrame.plan(line(indiranagar, 10_000.0, 100.0), null) is BackdropFrame.Plan.Fetch)
+        assertTrue(BackdropFrame.plan(line(indiranagar, 12_500.0, 100.0), null) is BackdropFrame.Plan.Suppressed)
+    }
+
+    /**
+     * A long thin out-and-back must not be squared off. The short side may be widened
+     * to [MercatorView.MIN_SIDE_PX], which only shows more ground either side — the
+     * view is centre, zoom and size, so nothing is stretched — but the long side must
+     * be the ground's own length at that zoom.
+     */
+    @Test
+    fun `a long thin ride keeps its shape`() {
+        val plan = fetch(BackdropFrame.plan(line(indiranagar, 5_000.0, 0.0), null))
+        val view = plan.view
+
+        assertEquals(MercatorView.MIN_SIDE_PX, view.widthPx)
+        val worldPx = WebMercator.worldPixels(view.zoom)
+        val groundHeightPx = (WebMercator.yFraction(plan.bounds.minLatDeg) -
+            WebMercator.yFraction(plan.bounds.maxLatDeg)) * worldPx
+        assertEquals(kotlin.math.ceil(groundHeightPx).toInt(), view.heightPx)
+        assertTrue(view.heightPx > 4 * view.widthPx)
+        // Both ends of the ride land inside the image.
+        val (_, yStart) = view.project(plan.bounds.let { GeoPoint(it.minLatDeg, it.centerLonDeg) })
+        val (_, yEnd) = view.project(plan.bounds.let { GeoPoint(it.maxLatDeg, it.centerLonDeg) })
+        assertTrue(yStart in 0.0..view.heightPx.toDouble() && yEnd in 0.0..view.heightPx.toDouble())
+    }
+
+    @Test
+    fun `nothing requested exceeds what the API serves`() {
+        for (north in listOf(50.0, 500.0, 3_000.0, 6_000.0, 11_000.0)) {
+            val plan = BackdropFrame.plan(line(indiranagar, north, north / 3), null)
+            if (plan is BackdropFrame.Plan.Fetch) {
+                assertTrue(plan.view.widthPx in MercatorView.MIN_SIDE_PX..BackdropFrame.MAX_SIDE_PX, "$plan")
+                assertTrue(plan.view.heightPx in MercatorView.MIN_SIDE_PX..BackdropFrame.MAX_SIDE_PX, "$plan")
+                assertTrue(plan.view.zoom <= MercatorView.SATELLITE_MAX_ZOOM)
+            }
+        }
+    }
+
+    /**
+     * The 64x64 stub found on the Note 10 on 2026-11-06 was zoom 22: a frame with no
+     * extent, from a build before the zoom-17 ceiling. A single fix now asks for the
+     * smallest image at the imagery's own ceiling — about 75 m of ground around the
+     * point — and never above it.
+     */
+    @Test
+    fun `a single fix asks for a small honest image, not a zoom-22 stub`() {
+        val plan = fetch(BackdropFrame.plan(listOf(indiranagar), null))
+
+        assertEquals(MercatorView.SATELLITE_MAX_ZOOM, plan.view.zoom)
+        assertEquals(MercatorView.MIN_SIDE_PX, plan.view.widthPx)
+        assertEquals(MercatorView.MIN_SIDE_PX, plan.view.heightPx)
+        assertEquals(indiranagar.latDeg, plan.view.center.latDeg, 1e-9)
+    }
+
+    /**
+     * The brief for this work asked whether a NaN could reach the bounds and produce
+     * the 64x64 stub. It cannot from a position: GeoPoint refuses one at construction.
+     * (A log with a NaN latitude therefore fails in SessionIngest, before any map.)
+     */
+    @Test
+    fun `a non-finite position cannot reach the framing at all`() {
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { GeoPoint(Double.NaN, 77.6) }
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { GeoPoint(12.9, Double.NaN) }
+    }
+
+    @Test
+    fun `bounds that are not finite are refused before anything is fetched`() {
+        assertTrue(!GeoBounds(Double.NaN, 77.0, 13.0, 78.0).isFinite)
+        assertTrue(!GeoBounds(-95.0, 77.0, 13.0, 78.0).isFinite)
+        assertTrue(GeoBounds(12.0, 77.0, 13.0, 78.0).isFinite)
+    }
+
+    @Test
+    fun `an empty ride is suppressed, not fetched`() {
+        assertTrue(BackdropFrame.plan(emptyList(), null) is BackdropFrame.Plan.Suppressed)
+    }
+
+    @Test
+    fun `a scene that dropped a distant track frames the ride alone`() {
+        // MapScene drops a track more than TRACK_TOO_FAR_M away. Framing it anyway would
+        // put Aruani and a ride 16 km off in one image, the ride a few pixels wide.
+        val ride = line(indiranagar, 500.0, 250.0)
+        val frame = com.trackdaybuddy.core.geo.EnuFrame(ride.first())
+        val scene = MapScene.of(ride.map { MapFix(it.latDeg, it.lonDeg, 5.0) }, track, frame)
+
+        val plan = fetch(BackdropFrame.plan(scene, frame, track))
+        assertTrue(scene.centreline.isEmpty())
+        assertTrue(plan.bounds.heightM < 1_000.0, "${plan.bounds}")
+    }
 }
