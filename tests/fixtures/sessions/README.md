@@ -88,3 +88,65 @@ None of the five road sessions contains a lap. **No session here has been ridden
 where it is supposed to live**, which is the inside breast pocket of a racing suit — the
 three Aruani ones were all recorded from a trouser pocket, and
 [17 §F1](../../../docs/17-first-trackday-rca.html) is what that cost.
+
+## 2026-11-08 — two phones, two app instances, one walk
+
+Four logs recorded **simultaneously**: the Note 10 and the Pixel 10, each running two
+installs of the same build (`0.1.0-phase0+650b61d`, and `…-probe` for the second copy —
+the `probe` build type exists so a second GNSS consumer can be our own app rather than
+somebody else's). A 700 m walk, about four minutes, mount recorded as `tank bag`.
+
+**This is a plumbing fixture and a device comparison, not a ride.** It was the
+before-you-leave check for a road ride that did not happen. Nothing here supports a
+claim about riding, and at 700 m the distance figures carry no reference of any kind —
+there is no odometer reading for this walk.
+
+**What it settles.** Two instances of our app recording at once do not disturb each
+other. On both phones the pair agree to three decimal places on chord distance, Doppler
+distance, top speed, moving seconds, dropouts, median satellites and median accuracy —
+every row within +0.0 %. The fix counts differ only because the sessions started 40 s
+apart.
+
+**What it shows about the two receivers**, over the same minutes and the same sky:
+
+| | Note 10 | Pixel 10 |
+|---|---|---|
+| raw GNSS measurements | **0 in both logs** | 10,892 and 12,563 at 1.00 Hz, zero jitter, no gaps |
+| satellites the capability probe saw | 0 | 43 and 46 |
+| bands | single (1575.42 MHz) | dual, L5 present |
+| carrier phase (ADR) | absent | present, 57.2 % of measurements valid |
+| receiver clock | absent | present |
+| TDCP verdict | not ready | **`READY`** |
+| fix rate | 1.00 Hz | 2.13 Hz |
+| median horizontal accuracy | 8.0 m | 6.80 m |
+| GNSS hardware | Broadcom BCM4775, 2016 | S.LSI K042, 2023 |
+| chord / Doppler | **1.208** | **0.981** |
+
+The last row is the one to come back to. Our two distance methods disagree by 21 % on
+the Note 10 and by 2 % on the Pixel, on one walk at one time. That is the first evidence
+that the chord-over-Doppler excess this project has been chasing is a receiver artefact
+rather than a property of chord summing. One 700 m walk does not settle it.
+
+**What it does not settle.** Why the Note 10 returned no raw measurements at all. Our
+code did not change — between the build that recorded 30,596 raw measurements on
+2026-11-07 and this one, the only `app/` changes are the `probe` build type and a
+manifest label placeholder, and `CaptureService` registration is byte-identical and
+unconditional. Neither log records a capture error, so nothing threw. Two candidates
+remain: the BCM4775 serving only one full-tracking measurement client, or the raw path
+having stopped working on that phone. **A single-instance recording on the Note 10
+decides between them and has not been made.**
+
+| File | What it is | Why it is kept |
+|---|---|---|
+| `walk-twoapp-pixel-main-20261108.tdblog` | 4.1 min, Pixel 10, Android 17, 800 fixes over 547 epochs, 10,892 raw measurements, 6.80 m median accuracy | The first log our code has written on any phone but the Note 10, and the first session anywhere in this set to report `READY — this session can support TDCP` from a receiver that also carries dual-band measurements. Any carrier-phase work is built against this. |
+| `walk-twoapp-pixel-probe-20261108.tdblog` | 4.9 min, second install on the same phone, overlapping 247 s, 938 fixes, 12,563 raw measurements | The interference control. Two full-tracking raw clients on one receiver, both served completely. |
+| `walk-twoapp-note10-main-20261108.tdblog` | 3.6 min, Note 10, 609 fixes over 229 epochs, **0 raw measurements**, 8.0 m median accuracy | The negative case. Fixes, status and 191 navigation messages all arrived; the per-satellite channel delivered nothing. Three of four GNSS channels working is a harder failure to explain than none. |
+| `walk-twoapp-note10-probe-20261108.tdblog` | 4.4 min, second install, overlapping 217 s, 754 fixes, **0 raw measurements** | Kept with its pair: the zero is reproduced in both instances at once, so it is not one unlucky registration. |
+| `pixel-main-device-profile-20261108.json`, `pixel-probe-device-profile-20261108.json` | capability probe output, 29.3 s and 30.0 s observation windows | Clean runs with empty `notes`. Record what the Pixel can do, and are what any Pixel accuracy target has to be derived from. |
+| `note10-main-device-profile-20261108.json`, `note10-probe-device-profile-20261108.json` | same probe, same phone, same minutes | `satellitesSeen: 0`, `observationWindowSeconds: 0.0`, and `notes` reading "Raw GNSS registered but produced nothing in 0s." The capability probe saw the same failure the capture did, which is why a short probe run is not the explanation. |
+
+**Both Pixel logs report `INTEGRITY NOT CLEAN` — 10 out-of-order timestamps each**, where
+both Note 10 logs are clean. The 2026-11-06 note above attributes such steps to provider
+interleave, and these logs also hold more than one provider, but that has not been
+checked here and the count does not scale with length the way it did there. It is ours,
+not the phone's, and it is unexplained.
