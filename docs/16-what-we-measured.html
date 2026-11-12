@@ -1041,7 +1041,7 @@ zero below, which is the unexplained part of this day.</p>
 <tr><td>carrier phase (ADR)</td><td>absent</td><td>present — <strong>6,229 of 10,892 valid (57.2&nbsp;%)</strong>, 25.1 valid of 43.9 per epoch</td></tr>
 <tr><td>receiver clock</td><td>absent</td><td>present</td></tr>
 <tr><td>TDCP verdict</td><td><code>NOT READY — missing carrier phase (ADR), receiver clock</code></td><td><strong><code>READY — this session can support TDCP</code></strong></td></tr>
-<tr><td>fix rate</td><td>1.00&nbsp;Hz, 609 and 754 fixes</td><td><strong>2.13&nbsp;Hz</strong>, 800 and 938 fixes</td></tr>
+<tr><td>fix rate, <strong>per provider</strong> (<code>tdb providers</code>)</td><td><code>gps</code> <strong>0.87&nbsp;Hz</strong>, FUSED 1.05&nbsp;Hz; 609 and 754 records across three streams</td><td><code>gps</code> <strong>1.00&nbsp;Hz</strong>, <code>gps/legacy</code> 1.00&nbsp;Hz, FUSED 1.23&nbsp;Hz; 800 and 938 records</td></tr>
 <tr><td>median h-accuracy, <strong>all fixes</strong></td><td>8.00&nbsp;m</td><td>6.80 and 7.14&nbsp;m</td></tr>
 <tr><td>median h-accuracy, <strong><code>gps</code> stream only</strong></td><td>8.0&nbsp;m</td><td>8.2&nbsp;m</td></tr>
 <tr><td>median satellites used, <code>gps</code> stream</td><td>24.0</td><td>24.0</td></tr>
@@ -1053,6 +1053,28 @@ zero below, which is the unexplained part of this day.</p>
 <tr><td>max C/N0 the probe saw</td><td><code>null</code></td><td>45.9 and 45.2&nbsp;dB-Hz</td></tr>
 </tbody>
 </table>
+
+<div class="status-card">
+<p><strong>The fix-rate row was wrong until 2026-11-13, and it is worth knowing how.</strong> It
+read <em>"1.00&nbsp;Hz against 2.13&nbsp;Hz"</em> and credited the Pixel with twice the fix rate.
+<strong>2.13&nbsp;Hz is the merged stream across three location providers, not what the receiver
+delivers.</strong> Measured per provider, the Pixel's <code>gps</code> and legacy requests share
+timestamps and collapse to one epoch, so the merged stream is roughly <code>gps</code> plus
+<code>FUSED</code> — about 2.1 distinct fix timestamps per second, which is an artefact of
+merging.</p>
+<p><strong>Both receivers are nominally 1&nbsp;Hz.</strong> The Pixel's <code>gps</code> runs at
+exactly that; the Note&nbsp;10's reads <strong>0.87&nbsp;Hz</strong>, which is <em>below</em>
+nominal because of this walk's three fix gaps — the dropout finding below, not a rate
+difference. <strong>The Note&nbsp;10's merged figure reads ~1.00&nbsp;Hz only because its three
+providers happen to share timestamps</strong>, so the two merged numbers are not measuring the
+same thing and must never be compared across devices. That comparison is the defect, and it is
+on the <a href="STATUS.html#defects-found-and-not-yet-fixed">defect list</a>: <code>tdb
+inspect</code>'s channel statistics and <code>GnssObservations.medianFixRateHz</code> both run
+over the merged stream, so on a log whose providers do not align they describe merging rather
+than the receiver. The <strong>46.1&nbsp;% jitter</strong> <code>inspect</code> reports on the
+Pixel's <code>gnss_fix</code> channel has the same cause and <strong>is not a fault in the
+Pixel</strong>.</p>
+</div>
 
 <p><strong>Two rows deserve their populations named</strong>, because this document has already
 been caught once on exactly that (the <code>providers</code>&nbsp;/&nbsp;<code>inspect</code>

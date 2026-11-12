@@ -89,7 +89,7 @@ position channel</strong>, and it comes back clean.</p>
 <tr><td>carrier phase (ADR)</td><td>absent</td><td>present, <strong>57.2&nbsp;%</strong> of measurements valid</td></tr>
 <tr><td>receiver clock</td><td>absent</td><td>present</td></tr>
 <tr><td>TDCP verdict</td><td>not ready</td><td><strong><code>READY — this session can support TDCP</code></strong></td></tr>
-<tr><td>fix rate, as recorded</td><td>1.00&nbsp;Hz</td><td><strong>2.13&nbsp;Hz</strong></td></tr>
+<tr><td>fix rate, <strong>per provider</strong></td><td><code>gps</code> 0.87&nbsp;Hz, FUSED 1.05&nbsp;Hz</td><td><code>gps</code> 1.00&nbsp;Hz, FUSED 1.23&nbsp;Hz</td></tr>
 <tr><td>median horizontal accuracy</td><td>8.0&nbsp;m</td><td>6.80&nbsp;m</td></tr>
 <tr><td>GNSS hardware</td><td>Broadcom BCM4775, year 2016</td><td>S.LSI K042, year 2023</td></tr>
 <tr><td>IMU</td><td><strong>500&nbsp;Hz</strong>, gyro has <strong>no FIFO</strong>, no <code>SensorDirectChannel</code></td><td>400&nbsp;Hz rated / 402&nbsp;Hz measured, 3000-event FIFO, <code>SensorDirectChannel</code> at rate level 3</td></tr>
@@ -101,6 +101,30 @@ has ever recorded that reports <code>READY</code> for TDCP from a receiver also 
 dual-band measurements</strong>. Its caveats belong with it: <strong>687 ADR resets and 1,813
 cycle slips</strong>, and only 57&nbsp;% of measurements carrying valid accumulated delta range.
 <code>READY</code> means a session could support the attempt, not that TDCP works.</p>
+
+<div class="status-card">
+<p><strong>Correction, 2026-11-13, before anyone leans on the fix-rate row: the two phones
+deliver the same fix rate, and an earlier draft of this table credited the Pixel with
+2.13&nbsp;Hz.</strong> That figure is the <strong>merged</strong> stream across three location
+providers, not what the receiver delivers. Per provider, with <code>tdb providers</code>:</p>
+<ul>
+<li><strong>Pixel</strong> — <code>gps</code> 1.00&nbsp;Hz, <code>gps/legacy</code>
+1.00&nbsp;Hz, <code>FUSED</code> 1.23&nbsp;Hz. <code>gps</code> and the legacy request share
+timestamps and collapse to one epoch, so the merged stream is roughly <code>gps</code> plus
+<code>FUSED</code> — about 2.1 distinct fix timestamps per second, which is an artefact of
+merging.</li>
+<li><strong>Note&nbsp;10</strong> — <code>gps</code> 0.87&nbsp;Hz, <code>FUSED</code>
+1.05&nbsp;Hz. The 0.87 is <em>below</em> its nominal 1&nbsp;Hz because of this walk's three fix
+gaps, which is the dropout finding below and not a rate difference.</li>
+</ul>
+<p><strong>Both receivers are nominally 1&nbsp;Hz, and the merged figures are not comparable
+across devices</strong> — the Note&nbsp;10's merged rate reads ~1.00&nbsp;Hz only because its
+providers happen to share timestamps. <strong>The decision does not rest on fix rate</strong>, and
+nothing else in it changes: it rests on raw measurements present against absent, dual band
+against single, carrier phase present against absent, and 0.981 against 1.208. What this does
+remove is the claim under <a href="#what-the-pixel-unlocks">what it unlocks</a> that the Pixel
+halves the spacing between fixes. It does not.</p>
+</div>
 
 <p><strong>Finding 3 — and this is the one to put in front of a reader.</strong> Our two distance
 methods, on the same walk:</p>
@@ -179,11 +203,13 @@ receiver with dual-band measurements, a receiver clock, 57&nbsp;% valid ADR and 
 <code>READY</code> verdict. Every previous TDCP discussion in this repo rested on a phone that
 reported 6.2–15.4&nbsp;% valid ADR at a track and, on this walk, reported no raw measurements at
 all.</li>
-<li><strong>A 2.13&nbsp;Hz fix rate</strong> against the Note&nbsp;10's 1.00&nbsp;Hz, which bears
-directly on the complaint in <a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html#consequences">ADR
-0018's consequences</a> that fix spacing, not the maths, limits three of Parth's metrics. At
-Aruani's mean speed, doubling the rate halves the ~10.6–11.5&nbsp;m median spacing between
-moving fixes.</li>
+<li><strong><del>A faster fix rate.</del> Withdrawn 2026-11-13 — there is no fix-rate
+gain.</strong> Both receivers are nominally 1&nbsp;Hz; the 2.13&nbsp;Hz an earlier draft claimed
+was the merged three-provider stream. So
+<a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html#consequences">ADR 0018's</a>
+complaint stands untouched: <strong>fix spacing still limits three of Parth's metrics</strong>,
+the ~10.6–11.5&nbsp;m median spacing between moving fixes at Aruani is unchanged, and
+<strong>changing phones does not buy a single metre of it.</strong></li>
 <li><strong>A hardware FIFO and <code>SensorDirectChannel</code>.</strong> 11 §3.1 recorded both
 as absent on the Note&nbsp;10 and concluded the phase-6 direct-channel idea was "off the table
 here". On the Pixel the profile reports a 3000-event FIFO on accelerometer and gyroscope and
