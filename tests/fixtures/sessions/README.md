@@ -117,10 +117,22 @@ apart.
 | carrier phase (ADR) | absent | present, 57.2 % of measurements valid |
 | receiver clock | absent | present |
 | TDCP verdict | not ready | **`READY`** |
-| fix rate | 1.00 Hz | 2.13 Hz |
+| fix rate, per provider | GNSS 1.00 Hz | GNSS 1.00 Hz |
 | median horizontal accuracy | 8.0 m | 6.80 m |
 | GNSS hardware | Broadcom BCM4775, 2016 | S.LSI K042, 2023 |
 | chord / Doppler | **1.208** | **0.981** |
+
+**The fix-rate row says "per provider" for a reason.** An earlier version of this table
+claimed 1.00 Hz against 2.13 Hz, which was wrong and flattered the Pixel. 2.13 Hz is the
+*merged* rate across three location providers: the Pixel's GNSS and legacy streams share
+timestamps and collapse to one epoch, while FUSED runs at 1.23 Hz and does not align, so
+the merge yields about 2.1 distinct fix timestamps per second. Per provider both phones
+deliver GNSS at 1.00 Hz. The Note 10's merged figure reads ~1.00 Hz only because its
+three providers happen to share timestamps, so **the two merged numbers are not measuring
+the same thing and must never be compared across devices.** The same caution applies to
+the 46 % jitter `tdb inspect` reports on the Pixel's `gnss_fix` channel: both that and
+`GnssObservations.medianFixRateHz` run over the merged stream, so for a log whose
+providers do not align they describe the merge, not the receiver.
 
 The last row is the one to come back to. Our two distance methods disagree by 21 % on
 the Note 10 and by 2 % on the Pixel, on one walk at one time. That is the first evidence
