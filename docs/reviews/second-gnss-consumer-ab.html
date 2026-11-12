@@ -16,18 +16,40 @@ it, and <strong>no trackday is needed for part 1</strong>. It closes the one gap
 <a href="../19-second-trackday.html#3-the-device-question">19 §3</a>: the device fault is proven,
 but nothing yet rules out a second app adding a smaller harm on top of it.</p>
 
-<p><strong>Not yet run.</strong> Nothing in this document has been done.</p>
+<div class="status-card">
+<p><strong>Block B1 has been run, 2026-11-08, and it came back clean — but as a walk, not as the
+A/B/A toggle below.</strong> Two installs of our own app recorded one 700&nbsp;m walk
+simultaneously, on <em>both</em> phones. On the Note&nbsp;10 the pair agree to
+<strong>±0.0&nbsp;%</strong> on every row <code>tdb versus</code> prints: distance both ways,
+top speed, moving seconds, dropouts, median satellites, median h-accuracy
+(<a href="../16-what-we-measured.html#two-instances-of-our-app-do-not-disturb-each-other">16</a>,
+<a href="../decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>).</p>
+<p><strong>Two things that changes here.</strong> (1) <strong>The GNSSLogger workaround below is
+obsolete.</strong> The <code>probe</code> build type exists
+(<a href="../15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a>),
+so the heaviest second consumer — a second install of our own app — is now the <em>easy</em>
+one to run, and it was. (2) The walk is <strong>weaker than the design below</strong>: it is not
+one continuous recording with toggles, so it has no A blocks and separates no step from a drift.
+It answers "do two of our consumers coexist" and not "does a second consumer change the fix
+stream over an hour".</p>
+<p><strong>What it leaves open, and what to run next.</strong> <strong>Block B3 (Google Maps) and
+the A-block discipline</strong> have not been run at all, so the hour below is still worth doing
+once. And the walk produced a new and separate question: on the Note&nbsp;10 the <em>raw</em>
+channel returned <strong>zero measurements to either instance</strong> while fixes kept arriving.
+<strong>A single-instance recording on the Note&nbsp;10 is now the most valuable four minutes
+available</strong> — it decides between "the BCM4775 serves one raw client at a time" and "this
+phone's raw path has stopped working", and nothing else does. Do it before the hour.</p>
+</div>
 
 <div class="status-card">
-<p><strong>A road variant of part 1 is being ridden first —
-<a href="road-ride-2026-11-09.html">2026-11-09</a>.</strong> The toggle folds into a ride that was
-happening anyway, which works on a road because no track selection is involved. Two things that
-page found by reading the code apply here too: <strong>there is no rider-tap button</strong> in
-this build (<code>MarkerKind.RIDER_TAP</code> exists in the format; nothing writes one), and
-<strong>a second copy of our own app cannot be installed</strong> (no
-<code>applicationIdSuffix</code>), so the second consumer has to be GNSSLogger. The stationary
-version below is still the cleaner experiment — it holds position and sky constant, which a
-ride cannot — and <a href="#part-2--the-cell-that-needs-a-track">part 2</a> is unaffected.</p>
+<p><strong>The odometer ride that was going to carry a road variant of part 1 did not happen.</strong>
+It is now <a href="odometer-ride.html">reviews/odometer-ride.html</a>, undated and rewritten for
+the Pixel as the primary device. One thing that page found by reading the code still applies
+here: <strong>there is no rider-tap button</strong> in this build
+(<code>MarkerKind.RIDER_TAP</code> exists in the format; nothing writes one), so a toggle cannot
+be marked from the phone — the 30-second standstill is the marker. The stationary version below
+is still the cleaner experiment, because it holds position and sky constant where a ride cannot,
+and <a href="#part-2--the-cell-that-needs-a-track">part 2</a> is unaffected.</p>
 </div>
 
 <div class="status-card">
@@ -71,7 +93,7 @@ analysis needs the boundaries, and the log has no marker for them.</p>
 </thead>
 <tbody>
 <tr><td>A1</td><td>0–6</td><td><strong>none</strong> — baseline</td></tr>
-<tr><td>B1</td><td>6–12</td><td><strong>second build of our own app</strong>, recording</td></tr>
+<tr><td>B1</td><td>6–12</td><td><strong>second build of our own app</strong>, recording — <code>./gradlew :app:assembleProbe</code>, and <strong>already run as a walk on 2026-11-08 with no effect</strong></td></tr>
 <tr><td>A2</td><td>12–18</td><td><strong>none</strong> — stop the second build</td></tr>
 <tr><td>B2</td><td>18–24</td><td><strong>GNSSLogger</strong>, logging</td></tr>
 <tr><td>A3</td><td>24–30</td><td><strong>none</strong></td></tr>
@@ -91,7 +113,7 @@ its own and the B block above it says nothing.</p>
 <tr><th></th><th>what it probes</th><th>how to get it</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>A second build of our own app</strong></td><td>The <strong>worst case</strong>. An identical request profile, raw measurements included — the heaviest second consumer that could exist on this phone. If even this does nothing, nothing does.</td><td><strong>Needs a build change that does not exist yet</strong> — there is no <code>applicationIdSuffix</code> in <code>app/build.gradle.kts</code> (checked 2026-11-08), so today the two installs collide on one <code>applicationId</code>. Until it is added, use GNSSLogger.</td></tr>
+<tr><td><strong>A second build of our own app</strong></td><td>The <strong>worst case</strong>. An identical request profile, raw measurements included — the heaviest second consumer that could exist on this phone. If even this does nothing, nothing does. <strong>Run as a walk on 2026-11-08: it did nothing to the position channel on either phone.</strong></td><td><strong>Done — the <code>probe</code> build type exists.</strong> <code>./gradlew :app:assembleProbe</code> installs <code>com.trackdaybuddy.app.probe</code> alongside the normal build, labelled <code>tdb probe</code> (<a href="../15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a>). <strong>Grant its location permission and run its own capability probe first</strong> — a new package id means a new permission grant and its own app storage.</td></tr>
 <tr><td><strong>Google's GNSSLogger</strong></td><td>Whether "<strong>a second app</strong>" matters as distinct from "a second request". Third-party, and it also requests raw measurements.</td><td>Play Store, free, no track concept.</td></tr>
 <tr><td><strong>Google Maps, navigating</strong></td><td>A <strong>light, location-only</strong> consumer. If even this moves the fix stream, the effect is about any second consumer rather than about raw measurements.</td><td>Already on the phone.</td></tr>
 </tbody>
@@ -137,7 +159,7 @@ the same leathers:</p>
 <tr><th></th><th>What to do</th><th>Why it has to be this way</th></tr>
 </thead>
 <tbody>
-<tr><td>7</td><td>Session 1 — <strong>our app alone</strong> on the Note 10, <strong>Pixel running RaceChrono</strong> as reference</td><td>The Pixel is the only reference there is (<a href="../19-second-trackday.html#24-the-first-truth-reference-this-project-has">19 §2.4</a>). Without it a single session's distance means nothing.</td></tr>
+<tr><td>7</td><td>Session 1 — <strong>our app alone</strong> on the Note 10, <strong>Pixel running RaceChrono</strong> as reference. <strong>Better now: run <em>our app</em> on the Pixel too</strong>, since it is the primary device and records there</td><td>The Pixel is the only reference there is (<a href="../19-second-trackday.html#24-the-first-truth-reference-this-project-has">19 §2.4</a>). Without it a single session's distance means nothing. Our app on the Pixel as well as RaceChrono would also give this project its <strong>first ridden session on the primary device</strong>, which it does not have.</td></tr>
 <tr><td>8</td><td>Session 2 — <strong>our app <em>and</em> RaceChrono</strong> on the Note 10, Pixel unchanged</td><td>This reproduces 2026-11-07 exactly. The pair is the measurement; neither session alone is.</td></tr>
 <tr><td>9</td><td><strong>Back to back, same morning.</strong> Not two different days</td><td>Two trackdays apart confounds the pocket, the weather and the sky — which is precisely what makes <a href="../19-second-trackday.html#33-c-median-satellites-used-and-the-confound">19 §3.3</a> suggestive rather than conclusive.</td></tr>
 <tr><td>10</td><td><strong>Trip meter photographed at the start and end of each session</strong></td><td><strong>C2.</strong> The only mechanical reference, and the only thing that can tell the Pixel's +9&nbsp;% from the rider's line.</td></tr>
@@ -156,7 +178,16 @@ distance. Distance is the symptom; the fix stream is the thing.</p>
 <li><strong>The Pixel incident.</strong> RaceChrono and LapTrophy together produced garbage on
 both, on the Pixel, with no log kept. Nothing here reproduces it: different phone, different
 pair of apps. If it matters, it needs its own session <em>on the Pixel</em> with our app
-recording beside the two of them.</li>
+recording beside the two of them — which is <strong>now easy</strong>, since our app records on
+the Pixel and the Pixel is the primary device
+(<a href="../decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>). The walk of
+2026-11-08 does <em>not</em> bear on it: two instances of <em>our</em> app on a Pixel coexisting
+says nothing about those two apps.</li>
+<li><strong>Whether two <em>raw</em> clients can share the BCM4775.</strong> On 2026-11-08 the
+Note&nbsp;10 delivered <strong>no raw measurements to either instance</strong>, so that walk
+cannot distinguish contention from a broken raw path — and the Pixel cannot answer it, because
+two raw clients <em>were</em> served completely on its 2023 chipset and the chipsets differ. The
+single-instance Note&nbsp;10 recording is the test.</li>
 <li><strong>Why the position engine collapses.</strong> Still unknown. This asks only whether a
 second app contributes.</li>
 <li><strong>Which of pocket, posture, leathers or sky drives it.</strong> That is

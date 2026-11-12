@@ -3,26 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ride protocol — 2026-11-09, two phones and the odometer</title>
+<title>Ride protocol — the odometer ride, two phones</title>
 <link rel="stylesheet" href="../style.css">
 </head>
 <body>
 <nav class="crumb"><a href="../index.html">docs index</a></nav>
 <main>
-<h1 id="ride-protocol-2026-11-09">Ride protocol — 2026-11-09, Bangalore city: two phones and the odometer</h1>
+<h1 id="ride-protocol-the-odometer-ride">Ride protocol — the odometer ride: two phones, one loop ridden twice</h1>
 
-<p class="lede">For you, on the bike. <strong>Our app on the Note&nbsp;10 <em>and</em> the Pixel at
-the same time</strong>, against the bike's own odometer. This is the first time our own code will
-have run on any phone but the Note&nbsp;10 — every Pixel number this project holds so far is
-RaceChrono's.</p>
+<p class="lede">For you, on the bike. <strong>Our app on the Pixel&nbsp;10 <em>and</em> the
+Note&nbsp;10 at the same time</strong>, against the bike's own odometer. <strong>Undated: it is
+the next ride, whenever it happens.</strong> It is the only thing that discriminates between our
+two distance methods, and it has become more valuable since it was first written, not less.</p>
+
+<div class="status-card">
+<p><strong>This page was written for 2026-11-09 and that ride did not happen. Rewritten
+2026-11-13 and undated.</strong> Two things changed under it, and both make the ride
+<em>more</em> worth doing:</p>
+<p><strong>1. The Pixel&nbsp;10 is now the primary device</strong>
+(<a href="../decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>), so this is no
+longer "the first time our code runs on another phone" — our code recorded a 700&nbsp;m walk on
+the Pixel on 2026-11-08. It is still the <strong>first ridden session on the primary
+device</strong>, and that project has no other.</p>
+<p><strong>2. Our two distance methods behaved differently on the two phones.</strong> On that
+walk, chord ÷ Doppler was <strong>1.208 on the Note&nbsp;10 and 0.981 on the Pixel</strong>
+(<a href="../16-what-we-measured.html#our-two-distance-methods-converge-on-one-phone-and-not-the-other">16</a>).
+That is a 700&nbsp;m walk with no reference of any kind. <strong>This ride, with a trip meter, is
+what turns it into a result or kills it</strong> — and it is now the headline reason to go,
+ahead of the toggle in <a href="#4-the-toggle">§4</a>.</p>
+</div>
 
 <div class="status-card">
 <p><strong>Read this before anything else: what the ride can and cannot answer.</strong></p>
-<p><strong>It can answer two things, and both are new.</strong> <strong>(1) Is our distance right
-against a physical reference?</strong> Never tested. Every distance figure in this project has
-been checked against another app, another phone, or a map estimate. <strong>(2) Do two devices
-running <em>our</em> code agree?</strong> Also never tested, because our code has only ever run
-on one phone.</p>
+<p><strong>It can answer three things, and all three are new.</strong> <strong>(1) Is our distance
+right against a physical reference?</strong> Never tested. Every distance figure in this project
+has been checked against another app, another phone, or a map estimate. <strong>(2) Do two
+devices running <em>our</em> code agree over a ridden distance?</strong> Only a four-minute walk
+has ever compared them. <strong>(3) Is the chord-over-Doppler gap a receiver artefact?</strong>
+The walk says it might be — 1.208 against 0.981 — and only a trip meter can say which of the two
+methods, on which phone, is the one telling the truth. <strong>That third one is now the main
+reason to ride.</strong></p>
 <p><strong>It cannot settle the device question, and a null result means almost nothing.</strong>
 <strong>The Note&nbsp;10 is healthy on roads.</strong> On 2026-11-06 it ran 23&nbsp;/&nbsp;27&nbsp;/&nbsp;25
 median satellites at 8&nbsp;m, 1.00&nbsp;/&nbsp;0.99&nbsp;/&nbsp;0.96&nbsp;Hz, with
@@ -36,19 +56,20 @@ report it, and do not let anyone read it either way.</p>
 </div>
 
 <div class="status-card">
-<p><strong>Two things the current build cannot do, found 2026-11-08 by reading the code. Both
-have workarounds below; neither is a reason to delay the ride.</strong></p>
-<p><strong>1. There is no rider-tap button.</strong> <code>MarkerKind.RIDER_TAP</code> exists in
-the log format, but nothing in <code>:app</code> ever writes one — the only markers the app emits
-are <code>SESSION_START</code> and <code>SESSION_END</code>. So you <strong>cannot mark a toggle
-from the phone</strong>. <a href="#43-marking-the-boundaries">§4.3</a> is the workaround, and it
-is good enough.</p>
-<p><strong>2. A second copy of our own app cannot be installed.</strong> There is no
-<code>applicationIdSuffix</code> in <code>app/build.gradle.kts</code>, so the two installs would
-collide on one <code>applicationId</code>. The second GNSS consumer therefore has to be someone
-else's app — see <a href="#42-which-second-consumer">§4.2</a>.</p>
-<p><em>If the parallel code session lands a RIDER_TAP button or a debug suffix before you leave,
-use it and ignore the workarounds. Check the build stamp, not this page.</em></p>
+<p><strong>One build limitation left of the two found on 2026-11-08.</strong></p>
+<p><strong>Still true: there is no rider-tap button.</strong> <code>MarkerKind.RIDER_TAP</code>
+exists in the log format, but nothing in <code>:app</code> ever writes one — the only markers the
+app emits are <code>SESSION_START</code> and <code>SESSION_END</code>. So you <strong>cannot mark
+a toggle from the phone</strong>. <a href="#43-marking-the-boundaries">§4.3</a> is the
+workaround, and it is good enough.</p>
+<p><strong>Fixed: a second copy of our own app can now be installed.</strong> The
+<code>probe</code> build type adds <code>applicationIdSuffix ".probe"</code>, so
+<code>com.trackdaybuddy.app.probe</code> installs alongside the normal build with its own
+launcher entry labelled <code>tdb probe</code>
+(<a href="../15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a>).
+The second GNSS consumer in <a href="#42-which-second-consumer">§4.2</a> is therefore our own
+app, which is the probe we actually wanted.</p>
+<p><em>Check the build stamp, not this page.</em></p>
 </div>
 
 <hr>
@@ -61,16 +82,21 @@ use it and ignore the workarounds. Check the build stamp, not this page.</em></p
 
 <pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./gradlew :app:assembleDebug &amp;&amp; adb install -r app/build/outputs/apk/debug/app-debug.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app | grep versionName</code></pre>
 
+<p>And, on the Note&nbsp;10 only, the second install that <a href="#4-the-toggle">§4</a> uses:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./gradlew :app:assembleProbe &amp;&amp; adb install -r app/build/outputs/apk/probe/app-probe.apk &amp;&amp; adb shell dumpsys package com.trackdaybuddy.app.probe | grep versionName</code></pre>
+
 <table>
 <thead>
 <tr><th></th><th>What to check</th><th>What it would mean if it failed</th></tr>
 </thead>
 <tbody>
-<tr><td>1</td><td><strong>The same <code>versionName</code> on both phones</strong>, and no <code>-dirty</code> suffix you cannot account for</td><td>Two different builds is two different experiments. The stamp hashes the uncommitted diff, so matching strings really do mean matching code (<a href="../15-android-build-and-install.html#did-the-new-build-actually-install">15</a>).</td></tr>
-<tr><td>2</td><td><strong>Record 60 seconds on each phone, walking</strong>, and open <strong>Check last session</strong></td><td>If the Pixel cannot record at all, the whole ride is a Note&nbsp;10 ride. Find out now, not at the kerb. Location permission has never been granted on that phone.</td></tr>
+<tr><td>1</td><td><strong>The same <code>versionName</code> on both phones</strong>, and no <code>-dirty</code> suffix you cannot account for</td><td>Two different builds is two different experiments. The stamp hashes the uncommitted diff, so matching strings really do mean matching code (<a href="../15-android-build-and-install.html#did-the-new-build-actually-install">15</a>). The probe install's stamp carries <code>-probe</code> and is otherwise the same string.</td></tr>
+<tr><td>2</td><td><strong>Record 60 seconds on each phone, walking</strong>, and open <strong>Check last session</strong></td><td>If a phone cannot record at all, the ride is a one-phone ride. Find out now, not at the kerb. Both phones recorded on 2026-11-08, so this is a check rather than an unknown.</td></tr>
+<tr><td><strong>2b</strong></td><td><strong>Grant the probe install's location permission and run <em>its</em> capability probe</strong>, before it will record anything</td><td><strong>This cost a cycle on 2026-11-08.</strong> A new package id is a new runtime permission grant, and app storage is per-package, so the probe install starts with no permission and no device profile — and capture refuses to start without a profile. <code>adb shell pm grant com.trackdaybuddy.app.probe android.permission.ACCESS_FINE_LOCATION</code> works, or just do it in the app.</td></tr>
 <tr><td>3</td><td>Both phones <strong>charged above 80&nbsp;%</strong>, battery saver <strong>off</strong></td><td>Battery saver throttles location on both vendors. A power-managed fix stream would look exactly like the fault we are hunting.</td></tr>
 <tr><td>4</td><td><strong>Mobile data on, on both</strong></td><td>Keep it the same as 2026-11-06 so this ride is comparable to that one. It is a variable; hold it constant rather than changing it today.</td></tr>
-<tr><td>5</td><td><strong>GNSSLogger installed on the Note&nbsp;10</strong> (Play Store, free) — see <a href="#42-which-second-consumer">§4.2</a></td><td>Without it there is no second consumer and §4 does not happen. The rest of the ride still does.</td></tr>
+<tr><td>5</td><td><strong>Check the Note&nbsp;10's raw channel is alive</strong> — in that 60-second walk recording, <code>tdb inspect</code> must report raw measurements at about 1&nbsp;Hz, not <code>0 at 0.00 Hz</code></td><td><strong>On 2026-11-08 it reported zero</strong>, to both installs and to its own capability probe, and nobody knows why (<a href="../16-what-we-measured.html#why-the-note-10-returned-no-raw-measurements-is-unexplained">16</a>). <strong>Record this one with the probe install <em>not</em> running</strong> — that single-instance recording is itself the open test, and four minutes of it answers a question that has been open since 2026-11-08.</td></tr>
 <tr><td>6</td><td><strong>Pen and paper, or a notes app</strong>, for the odometer and the toggle times</td><td><strong>This is the actual instrument for half the ride.</strong> Nothing in the log records either one.</td></tr>
 </tbody>
 </table>
@@ -174,22 +200,34 @@ toggled on it.</strong> Everything in this section happens on the Note&nbsp;10.<
 separates a step from a drift. If A2 does not come back to A1, the receiver was changing on its
 own and B1 says nothing.</p>
 
-<h3 id="42-which-second-consumer">4.2 Which second consumer — and it cannot be the one we wanted</h3>
+<h3 id="42-which-second-consumer">4.2 Which second consumer — and it is now the one we wanted</h3>
 
-<p>A second copy of our own app would have been the right probe: an identical request profile,
-raw measurements included, the heaviest possible case. <strong>It cannot be installed on the
-current build</strong> (no <code>applicationIdSuffix</code>). So:</p>
+<p>A second copy of our own app is the right probe: an identical request profile, raw
+measurements included, the heaviest possible case. <strong>The <code>probe</code> build type now
+exists</strong>, so that is what to use.</p>
 
 <table>
 <thead>
 <tr><th></th><th>Use</th><th>What it probes</th></tr>
 </thead>
 <tbody>
-<tr><td>14</td><td><strong>Google's GNSSLogger</strong>, recording</td><td><strong>The one to use.</strong> Third-party, free, no track concept, and it requests <strong>raw measurements</strong> — the same heavy channel our app asks for. The closest available thing to the real case.</td></tr>
-<tr><td>15</td><td>Fallback: <strong>Google Maps, navigating</strong></td><td>A light, location-only consumer. Weaker evidence: if it shows nothing, that tells you little about an app requesting raw measurements. Use only if GNSSLogger will not install.</td></tr>
-<tr><td>16</td><td><strong>Not RaceChrono, not LapTrophy</strong></td><td>Both require a track to be selected before recording, and RaceChrono will not place a start/finish on a road. This is the same constraint that forced the stationary test's redesign.</td></tr>
+<tr><td>14</td><td><strong>The <code>probe</code> install of our own app</strong>, recording — <code>tdb probe</code> on the launcher</td><td><strong>The one to use.</strong> An identical request profile, raw measurements included: the heaviest second consumer that could exist on that phone. Its own session files land under <code>com.trackdaybuddy.app.probe</code>, so you get a second log of the same ride for free — compare them with <code>tdb versus</code>. <strong>It must have its own permission grant and its own capability probe run</strong> (§0 row 2b).</td></tr>
+<tr><td>15</td><td>Alternative: <strong>Google's GNSSLogger</strong>, recording</td><td>Third-party, so it tests whether "a second <em>app</em>" matters as distinct from "a second copy of ours". Also requests raw measurements. Worth a block if there is time, not instead of row 14.</td></tr>
+<tr><td>16</td><td>Weaker fallback: <strong>Google Maps, navigating</strong></td><td>A light, location-only consumer. If it shows nothing, that tells you little about an app requesting raw measurements.</td></tr>
+<tr><td>—</td><td><strong>Not RaceChrono, not LapTrophy</strong></td><td>Both require a track to be selected before recording, and RaceChrono will not place a start/finish on a road. This is the same constraint that forced the stationary test's redesign.</td></tr>
 </tbody>
 </table>
+
+<div class="status-card">
+<p><strong>One block of this toggle has already been run, as a walk, and it showed nothing on the
+position channel.</strong> On 2026-11-08 both installs recorded the same 700&nbsp;m walk on each
+phone and agreed to <strong>±0.0&nbsp;%</strong> on every distance, speed and fix-quality row
+(<a href="../16-what-we-measured.html#two-instances-of-our-app-do-not-disturb-each-other">16</a>).
+So a flat result here is now the <em>expected</em> result twice over. <strong>The reason to run
+the toggle anyway is the raw channel</strong>: on that walk the Note&nbsp;10 delivered
+<strong>zero raw measurements to either install</strong>, and whether a single install gets them
+back is the open question (§0 row 5).</p>
+</div>
 
 <h3 id="43-marking-the-boundaries">4.3 Marking the boundaries, with no button to press</h3>
 
@@ -238,11 +276,52 @@ correct for it.</li>
 <p>Pull each phone in turn, with only that phone connected
 (<a href="../15-android-build-and-install.html">15</a>):</p>
 
-<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p pulled &amp;&amp; adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/ &amp;&amp; ls -lt pulled/sessions/</code></pre>
+<p><strong>Pull each phone into its own directory</strong>, or the second pull lands beside the
+first and nothing says which phone a file came from. With the <strong>Pixel</strong> connected:</p>
 
-<p>Then read whichever file that listing names, for example:</p>
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p pulled/pixel &amp;&amp; adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/pixel/ &amp;&amp; ls -lt pulled/pixel/sessions/</code></pre>
 
-<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb inspect "$(ls -t pulled/sessions/*.tdblog | head -1)"</code></pre>
+<p>Then, with only the <strong>Note&nbsp;10</strong> connected:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p pulled/note10 &amp;&amp; adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/ ./pulled/note10/ &amp;&amp; ls -lt pulled/note10/sessions/</code></pre>
+
+<p>And the <code>probe</code> install's own sessions, which live under its own package id — still
+on the Note&nbsp;10:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p pulled/note10-probe &amp;&amp; adb pull /sdcard/Android/data/com.trackdaybuddy.app.probe/files/sessions/ ./pulled/note10-probe/ &amp;&amp; ls -lt pulled/note10-probe/sessions/</code></pre>
+
+<p>These next four read the <strong>newest</strong> log in each directory, which is lap&nbsp;2.
+Run them as they are for lap&nbsp;2; for lap&nbsp;1 change <code>head -1</code> to
+<code>sed -n 2p</code> in each, since two laps means two files per phone.</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb inspect "$(ls -t pulled/pixel/sessions/*.tdblog | head -1)"</code></pre>
+
+<p>For the distance question, <code>tdb ride</code> prints both methods with their uncertainties.
+<strong>This is the number to put against the trip meter:</strong></p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb ride "$(ls -t pulled/pixel/sessions/*.tdblog | head -1)"</code></pre>
+
+<p>And to put the two phones' logs of the same lap side by side, with B as a percentage change
+from A on every row — the Pixel second, since it is the primary device:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb versus "$(ls -t pulled/note10/sessions/*.tdblog | head -1)" "$(ls -t pulled/pixel/sessions/*.tdblog | head -1)"</code></pre>
+
+<p><strong><code>versus</code> aligns nothing sample by sample and says so</strong>:
+<code>elapsedRealtimeNanos</code> counts from each phone's own boot, so the two logs are not on
+one time axis and the log carries no GNSS time to put them on one. A route ridden slightly
+differently by the two phones is therefore indistinguishable here from a receiver measuring it
+differently. It prints each session's wall-clock window and their overlap, which doubles as the
+check that both recorders really were running together — <strong>read that first</strong>. To see
+the two trajectories on one picture, in the first session's ENU frame with the bounds unioned so
+neither is cropped:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; mkdir -p maps &amp;&amp; ./tdb map "$(ls -t pulled/note10/sessions/*.tdblog | head -1)" --overlay "$(ls -t pulled/pixel/sessions/*.tdblog | head -1)" --out maps/both-phones.svg</code></pre>
+
+<p>Colour there means <strong>which log</strong>, not speed — cyan the base, orange the overlay —
+because two speed-coloured lines over each other cannot be told apart. And to compare the two
+installs on the Note&nbsp;10, which is <a href="#4-the-toggle">§4</a>'s readout:</p>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb versus "$(ls -t pulled/note10/sessions/*.tdblog | head -1)" "$(ls -t pulled/note10-probe/sessions/*.tdblog | head -1)"</code></pre>
 
 <div class="status-card">
 <p><strong>Session logs are no longer gitignored, as of 2026-11-08.</strong> A pulled
@@ -270,14 +349,20 @@ repository stays small and the LFS quota does not.</p>
 </table>
 
 <div class="status-card">
-<p><strong>One thing to know about the number <code>tdb ride</code> prints.</strong> It reports
-the <strong>chord</strong> sum, while its own footnote still says <em>"Distance and speed come
-from the receiver's Doppler channel, not from differencing positions."</em> <strong>The footnote
-is stale and the number is the chord</strong> — on
-<code>road-bangalore-pocket-r3-20261106</code> the chord reads 7.270&nbsp;km where the Doppler
-figure for the same ride is 6.684&nbsp;km, a <strong>9&nbsp;%</strong> gap with the wrong method
-named. A fix is in hand separately. <strong>If the footnote still says Doppler when you run it,
-the figure above it is the chord.</strong></p>
+<p><strong><code>tdb ride</code> now prints both methods and names them, so this is the command
+to read the ride with.</strong> Its <code>HOW FAR, BOTH WAYS</code> block gives the chord sum and
+the Doppler integration side by side, each with its uncertainty, the signed difference and the
+ratio, and it says so when the two disagree by more than both uncertainties together. The
+headline <code>distance</code> row is labelled <code>chord sum</code>, which is what the pipeline
+returns today — <strong>not a claim that the chord is the better one.</strong></p>
+<p><strong>The stale footnote is fixed in <code>tdb</code> and <em>not</em> in the app.</strong>
+<code>SessionDigest</code> in <code>:core</code> still appends <em>"Distance and speed come from
+the receiver's Doppler channel, not from differencing positions"</em> unconditionally, and that
+is false — the number is the chord. <code>tdb</code> suppresses it as a labelled workaround;
+<strong>every other caller still prints it, the phone's own debrief included</strong>
+(<a href="../STATUS.html#defects-found-and-not-yet-fixed">STATUS, defect list</a>). So if you
+read the ride on the phone rather than on the laptop, the sentence under the distance names the
+wrong method.</p>
 </div>
 
 <hr>
@@ -292,9 +377,16 @@ expected one. The track half is part 2 of
 checklist</a>.</li>
 <li><strong>Why the position engine collapses.</strong> Still unknown, and this ride does not go
 anywhere it collapses.</li>
-<li><strong>Which phone should be primary.</strong> It gives the first evidence — our code on a
-Pixel at last — but on roads both phones are expected to be fine, so agreement here would not
-argue for either.</li>
+<li><strong><del>Which phone should be primary.</del> Decided 2026-11-13 — the Pixel is
+primary</strong> (<a href="../decisions/0021-the-pixel-10-is-the-primary-device.html">ADR
+0021</a>), on capability evidence rather than on anything a road ride could show. This ride does
+not revisit it. What it <em>can</em> do is give the primary device its <strong>first ridden
+session</strong>, which nothing else has.</li>
+<li><strong>Whether the chord-over-Doppler gap is a receiver artefact — not on its own.</strong>
+The ride gives one trip-meter reading per lap per phone, which is a reference of unknown bias
+(§3). If one phone's two methods bracket the odometer and the other's do not, that is strong;
+if both phones read the same, the walk's 1.208-against-0.981 needs another explanation. Either
+way it is <strong>one bike, one odometer, two laps</strong> — not a calibration.</li>
 <li><strong>Whether the odometer is accurate.</strong> It is a reference of unknown bias, and this
 ride does not calibrate it.</li>
 </ul>

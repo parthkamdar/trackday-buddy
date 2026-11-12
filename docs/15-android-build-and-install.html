@@ -97,6 +97,61 @@ version and the manifest fields, and those come from the code that actually ran.
 <h3 id="uninstalling">Uninstalling</h3>
 <pre><code class="language-bash">adb uninstall com.trackdaybuddy.app</code></pre>
 <p>This deletes the app <strong>and every session recorded with it</strong>. Pull anything you want first.</p>
+<p>The probe install is a separate package with separate storage, so it needs its own:</p>
+<pre><code class="language-bash">adb uninstall com.trackdaybuddy.app.probe</code></pre>
+<hr>
+<h2 id="a-second-install-of-our-own-app-the-probe-build-type">A second install of our own app — the <code>probe</code> build type</h2>
+
+<p>A <strong><code>probe</code> build type</strong> in <code>app/build.gradle.kts</code> installs
+a second copy of this app alongside the normal one, so <strong>one phone can run two of our own
+recorders at once</strong>. That is what made the device comparison of 2026-11-08 possible
+(<a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>): the
+heaviest possible second GNSS consumer is our own app, and until this existed the two installs
+collided on one <code>applicationId</code>.</p>
+
+<pre><code class="language-bash">./gradlew :app:assembleProbe</code></pre>
+
+<pre><code class="language-bash">adb install -r app/build/outputs/apk/probe/app-probe.apk</code></pre>
+
+<table>
+<thead>
+<tr><th></th><th>normal</th><th>probe</th></tr>
+</thead>
+<tbody>
+<tr><td>package</td><td><code>com.trackdaybuddy.app</code></td><td><code>com.trackdaybuddy.app.probe</code></td></tr>
+<tr><td>launcher label</td><td><code>trackday-buddy</code></td><td><strong><code>tdb probe</code></strong></td></tr>
+<tr><td><code>versionName</code></td><td><code>0.1.0-phase0+&lt;sha&gt;</code></td><td>the same, plus <code>-probe</code></td></tr>
+<tr><td>sessions</td><td><code>/sdcard/Android/data/com.trackdaybuddy.app/files/sessions</code></td><td><code>…/com.trackdaybuddy.app.probe/files/sessions</code></td></tr>
+</tbody>
+</table>
+
+<p>It is a <strong>build type, not a product flavour</strong>, deliberately: every existing Gradle
+task name is unchanged, so the gate's <code>:app:testDebugUnitTest</code> still exists.
+<code>initWith(debug)</code>, <code>applicationIdSuffix ".probe"</code>,
+<code>versionNameSuffix "-probe"</code>, debug signing set explicitly, and the label from a
+manifest placeholder — no new source set and no new resource file. The version suffix matters
+more than it looks: <code>CaptureService</code> stamps <code>BuildConfig.VERSION_NAME</code> into
+every log, and a probe log claiming to come from the normal build would be worse than no stamp.</p>
+
+<div class="status-card">
+<p><strong>The trap, and it cost a cycle on 2026-11-08. A new package id means a new app, twice
+over.</strong></p>
+<p><strong>1. Its own runtime permission grant.</strong> The probe install starts with
+<code>ACCESS_FINE_LOCATION: granted=false</code>. Grant it on first launch in the app, or:</p>
+<pre><code class="language-bash">adb shell pm grant com.trackdaybuddy.app.probe android.permission.ACCESS_FINE_LOCATION &amp;&amp; adb shell pm grant com.trackdaybuddy.app.probe android.permission.ACCESS_COARSE_LOCATION</code></pre>
+<p><strong>2. Its own capability probe run.</strong> App storage is per-package, so the probe
+install has no <code>device-profile.json</code> — and <strong>capture refuses to start without
+one</strong>, by design, because a session we cannot interpret later is not worth recording. Run
+the 30-second capability probe inside the <code>tdb probe</code> app before expecting it to
+record anything.</p>
+<p>Both of these are correct Android behaviour and neither produces a useful error at the kerb.
+Check both at home — <a href="reviews/odometer-ride.html#0-before-you-leave">the odometer ride's
+§0</a> has them as rows.</p>
+</div>
+
+<p><strong>A diagnostic, not a product surface.</strong> No icon of its own, no settings, nothing
+else — and its KDoc says to delete it once the interference question is answered.</p>
+
 <hr>
 <h2 id="getting-sessions-off-the-phone">Getting sessions off the phone</h2>
 <p>List what is there:</p>

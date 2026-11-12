@@ -63,20 +63,36 @@
 <hr>
 <h2 id="31-device-profiles">3.1 Device profiles</h2>
 <p>Two target devices, and the pipeline must be explicit about which it is reading.</p>
+
+<div class="status-card">
+<p><strong>The roles reversed on 2026-11-13: the Pixel&nbsp;10 is primary and the Note&nbsp;10 is
+secondary</strong>
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>, Parth's call).
+<strong>The probe has now run on both</strong>, so this section's old claim that targets are
+"provisional until the probe runs on the Note&nbsp;10" was wrong in both halves.</p>
+<p><strong>The Note&nbsp;10 is kept, not retired.</strong> Every fixture and every trackday
+finding in this project comes from it, it is the phone that actually rides in the pocket, and it
+is the <strong>hard case</strong> — a single-band 2016 receiver that drops fixes is the device
+the suppression discipline exists for.</p>
+</div>
+
 <table>
 <thead>
-<tr><th></th><th>Galaxy Note 10 (primary)</th><th>Pixel 10 (fallback)</th></tr>
+<tr><th></th><th>Pixel 10 (primary)</th><th>Galaxy Note 10 (secondary)</th></tr>
 </thead>
 <tbody>
-<tr><td>Role</td><td>the spare phone that actually rides in the pocket</td><td>backup, and the better-case reference</td></tr>
-<tr><td>Android</td><td>12, API 31 — <code>setFullTracking</code> yes, <code>setIntervalMillis</code> <strong>no</strong> (that is API 33)</td><td>current</td></tr>
-<tr><td>GNSS</td><td><strong>measured:</strong> raw measurements yes, full tracking accepted, 1.0 Hz; dual-band L1 (1575.42) + L5 (1176.45); <strong>carrier phase (ADR) available</strong>; GPS/GLONASS/Galileo/BeiDou/QZSS; 44 sats, max C/N0 45 dB-Hz; Broadcom BCM4775</td><td>not yet probed</td></tr>
-<tr><td>IMU</td><td><strong>measured:</strong> accel and gyro <strong>500 Hz</strong> (2000 µs); mag 100 Hz; baro 10 Hz</td><td>not yet probed</td></tr>
-<tr><td>Caveats</td><td>gyro has <strong>no FIFO</strong> (<code>fifoMaxEventCount = 0</code>) so there is no hardware buffer to absorb a scheduling stall; <strong>no <code>SensorDirectChannel</code></strong> on any sensor, so that phase-6 idea is off the table here</td><td>—</td></tr>
-<tr><td>Known risks</td><td>2019 hardware: degraded battery, weaker thermal headroom in 40 °C sun</td><td>none significant</td></tr>
+<tr><td>Role</td><td>what capture work is developed against, and what a metric must be validated on before it ships unsuppressed</td><td>the hard case, the phone that rides in the pocket, and where every existing fixture comes from</td></tr>
+<tr><td>Android</td><td>17, API 37 — <code>setIntervalMillis</code> available</td><td>12, API 31 — <code>setFullTracking</code> yes, <code>setIntervalMillis</code> <strong>no</strong> (that is API 33)</td></tr>
+<tr><td>GNSS</td><td><strong>measured 2026-11-08:</strong> raw measurements at 1.00 Hz with zero jitter and no gaps; <strong>dual band</strong>, nine carriers including L5 (1176.45); <strong>carrier phase (ADR) present and 57 % valid</strong>; receiver clock present; <strong>fixes at 2.13 Hz</strong>; GPS/GLONASS/Galileo/BeiDou/SBAS; 43–46 sats, max C/N0 45.9 dB-Hz; S.LSI K042, year 2023. <strong>First receiver here to report <code>READY</code> for TDCP</strong> — with 687 ADR resets and 1,813 cycle slips</td><td><strong>measured 2026-10-28:</strong> raw measurements yes, full tracking accepted, 1.0 Hz; dual-band L1 (1575.42) + L5 (1176.45); carrier phase (ADR) available; GPS/GLONASS/Galileo/BeiDou/QZSS; 44 sats, max C/N0 45 dB-Hz; Broadcom BCM4775, year 2016. <strong>On 2026-11-08 the same phone returned <em>no raw measurements at all</em></strong> — see the caveat row</td></tr>
+<tr><td>IMU</td><td><strong>measured:</strong> accel and gyro <strong>400 Hz</strong> rated (2500 µs), <strong>402 Hz</strong> as recorded; mag 100 Hz; baro 25 Hz. 3000-event FIFO on accel and gyro; <code>SensorDirectChannel</code> at rate level 3</td><td><strong>measured:</strong> accel and gyro <strong>500 Hz</strong> (2000 µs); mag 100 Hz; baro 10 Hz</td></tr>
+<tr><td>Caveats</td><td><strong>Its logs fail their own integrity check</strong> — 10 out-of-order timestamps in each of the two 2026-11-08 logs, cause unknown and ours. <strong>No session has been ridden on it</strong>: one four-minute walk is all our code has recorded there</td><td>gyro has <strong>no FIFO</strong> (<code>fifoMaxEventCount = 0</code>) so there is no hardware buffer to absorb a scheduling stall; <strong>no <code>SensorDirectChannel</code></strong> on any sensor, so that phase-6 idea is off the table here. <strong>And the raw channel returned nothing on 2026-11-08</strong> to either app instance or to its own probe, while fixes and navigation messages kept arriving — <a href="16-what-we-measured.html#why-the-note-10-returned-no-raw-measurements-is-unexplained">unexplained</a></td></tr>
+<tr><td>Known risks</td><td>a 2025 phone on a brand-new Android release; no field hours at all</td><td>2019 hardware: degraded battery, weaker thermal headroom in 40 °C sun, and a position engine measured to collapse at Aruani (<a href="19-second-trackday.html#3-the-device-question">19 §3</a>)</td></tr>
 </tbody>
 </table>
-<p>Measured on 2026-10-28. Two notes that matter more than the numbers:</p>
+<p>Note&nbsp;10 figures measured 2026-10-28, Pixel figures 2026-11-08; both phones' profiles are
+committed beside the fixtures they describe. Full numbers and how to reproduce them:
+<a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>. Two
+notes that matter more than the numbers:</p>
 <ul>
 <li><strong>The IMU rate depends on a permission.</strong> Android 12+ clamps the <code>minDelay</code> it reports to 5000 µs unless the app holds <code>HIGH_SAMPLING_RATE_SENSORS</code>. The first probe ran without it and reported 200 Hz for a 500 Hz IMU — silently, with no error. The profile now records whether the permission was held, and a profile without it is not to be trusted.</li>
 <li><strong>GNSS stays at 1 Hz even with full tracking accepted.</strong> There is no free high-rate mode to find here. With the phone in the rider's pocket the IMU cannot fill the gaps either — its orientation relative to the bike is unknown (<a href="decisions/0004-no-live-ui-body-carried-phone.html">ADR 0004</a>) — so what bridges one fix to the next is carrier-phase velocity and a backward smoother, not inertial propagation.</li>
@@ -85,7 +101,24 @@
 <p>Its output is a <strong>device profile</strong> committed alongside each fixture, and the pipeline reads it rather than guessing. Two consequences that matter:</p>
 <ul>
 <li><strong>Per-device sensor latency offsets</strong> are calibrated and stored per profile. The Note 10 and the Pixel 10 will not report timestamps the same way, and a 20 ms error is 0.8 m of position error through the filter.</li>
-<li><strong>Accuracy targets in <a href="10-product-spec.html">10-product-spec.html</a> are provisional until the probe runs on the Note 10.</strong> If it turns out to be single-band with aggressive duty cycling, the targets get revised down in writing before any code depends on them. We do not quietly miss a published target.</li>
+<li><strong>Accuracy targets in <a href="10-product-spec.html">10-product-spec.html</a> are
+still provisional — but no longer because the probe has not run.</strong> <em>[Rewritten
+2026-11-13. This bullet said "provisional until the probe runs on the Note&nbsp;10". The probe
+has now run on both phones, so that condition is met and the sentence had to change rather than
+be deleted.]</em> What makes them provisional now is that <strong>no target has been validated
+against a reference on either phone</strong>, and that the primary device changed after every
+measurement in <a href="16-what-we-measured.html">16</a> was taken on the other one
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>). A target
+derived from a 2016 single-band receiver and a target derived from a 2023 dual-band one are not
+the same target, and <strong>the Pixel's profile is what any Pixel target has to be derived
+from</strong>. Where they differ, the targets get revised in writing before any code depends on
+them. We do not quietly miss a published target.</li>
+<li><strong>A target must say which device it was derived on.</strong> New with 0021 and
+cheap to honour: two phones in the set with different chipsets, bands and fix rates means an
+unlabelled accuracy figure is ambiguous. Every metric already ships as
+<code>Value(x, uncertainty)</code> or <code>Suppressed(reason)</code> and every fixture already
+carries its device profile, so the information is present — what was missing is the habit of
+naming it.</li>
 </ul>
 <p>The Note 10's age is a real product risk, not a detail: a phone that thermally throttles or dies 15 minutes into a session fails completely regardless of the maths. Thermal status is logged during capture specifically so we can prove whether a session was affected.</p>
 <h2 id="4-processing-core">4. Processing (<code>:core</code>)</h2>
@@ -220,6 +253,30 @@ refuses a task in a project that is not in the build. <strong>What passes silent
 stated</strong>, and the loud check is a smaller item than it was. Figures in
 <a href="16-what-we-measured.html#the-gate-command-fails-when-app-is-absent-2026-11-08">16</a>.</p>
 </div>
+<div class="status-card">
+<p><strong>What the gates rest on after the device change, 2026-11-13.</strong> The
+Pixel&nbsp;10 is now the primary device
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>) and
+<strong>every fixture these gates run over was recorded on the Note&nbsp;10</strong>, which is
+now the secondary. That is worth stating plainly rather than leaving for somebody to notice.</p>
+<p><strong>It does not invalidate any gate.</strong> Seven of the nine are
+<em>internal-consistency</em> gates — determinism, no-Android, suppression honesty, golden
+regression, lap-time stability, closed-loop drift, speed integration — and what they assert is
+that <code>:core</code> is self-consistent and honest over a given input. A Note&nbsp;10 fixture
+is a perfectly good input for that, and the harder input of the two.</p>
+<p><strong>What it does mean:</strong> no gate currently exercises the primary device's data at
+all, so <strong>nothing that is specific to the Pixel's channels is under test</strong> — the
+2.13&nbsp;Hz fix rate, the dual-band measurements, the carrier phase, Android&nbsp;17's
+delivery. The four 2026-11-08 walk logs are committed and two of them are Pixel logs, so the
+cheapest first step is a gate that reads one; a walk has no laps, so it can carry the
+determinism, no-Android and golden-regression gates and not the timing ones.</p>
+<p><strong>And one gate is blocked on a defect rather than on hardware:</strong>
+<code>tdb inspect</code> exits non-zero on a log that is not clean, and <strong>both Pixel logs
+report <code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code></strong>
+(<a href="16-what-we-measured.html#both-pixel-logs-fail-their-own-integrity-check">16</a>). Any
+script that gates on <code>inspect</code> over primary-device data fails today, for a reason
+nobody has explained.</p>
+</div>
 <p>The reference receiver is a development test instrument only (P2).</p>
 <h3 id="fixtures">Fixtures</h3>
 <p>Real recorded rides, committed via Git LFS under <code>tests/fixtures/</code>. Target set, with where each one comes from:</p>
@@ -234,6 +291,7 @@ stated</strong>, and the loud check is a smaller item than it was. Figures in
 <tr><td>one clean full session at Aruani Grid (short track, 25+ laps), with simultaneous RaceChrono data</td><td>trackday</td></tr>
 <tr><td>one clean session at a full circuit (MMRT or Kari), to prove the parameters really are scale-derived and not tuned to a kart track</td><td>trackday</td></tr>
 <tr><td>one hot-weather session with recorded thermal throttling</td><td>trackday, or a long ride in sun</td></tr>
+<tr><td><strong>one session with laps on the <em>primary</em> device</strong> — added 2026-11-13 with <a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>. All six rows above are satisfied, or will be satisfied, by Note&nbsp;10 data; the primary device has one four-minute walk and no lap</td><td>a road loop via <code>tdb make-track</code>, then a trackday</td></tr>
 </tbody>
 </table>
 <p>Three of the six do not need a track. A fixture is not just data — each one is committed with its expected results.</p>

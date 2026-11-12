@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0021 — The Pixel 10 is the primary device</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0021--the-pixel-10-is-the-primary-device-and-the-note-10-is-kept-as-the-secondary">0021 — The Pixel 10 is the primary device, and the Note 10 is kept as the secondary</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth's call, 2026-11-13</strong></li>
+<li><strong>Date raised:</strong> 2026-11-08, by the four-log two-phone walk</li>
+<li><strong>Decided by:</strong> Parth. This was never engineering's to take — it is which phone the work is developed and validated on, and he owns the phones.</li>
+<li><strong>Answers:</strong> the first of the four decisions
+<a href="../STATUS.html#open-questions">STATUS</a> has carried since 2026-11-06 as
+<em>"which phone is primary"</em>, asked twice and unanswered until now.</li>
+<li><strong>Changes:</strong> <code>CLAUDE.md</code>'s <em>Targets</em> block and
+<a href="../11-engineering.html#31-device-profiles">11 §3.1</a>, both of which named the
+Note&nbsp;10 primary and said the capability probe had not run on the Pixel. Both halves were
+wrong by 2026-11-08.</li>
+<li><strong>Does not touch:</strong> <a href="../00-principles.html">00-principles.html</a>.
+P2 — phone hardware only — is unaffected: this is a choice between two phones, not the addition
+of anything.</li>
+<li><strong>Constrained by:</strong>
+<a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a> — "a device difference is a
+diagnosis, never a resolution". <a href="#the-0017-problem">Below</a> is why this decision is
+not the thing 0017 forbids.</li>
+</ul>
+
+<div class="status-card">
+<p><strong>What this decision is not.</strong> It is <strong>not</strong> an answer to the
+distance gap, and it does not close
+<a href="../19-second-trackday.html#3-the-device-question">19 §3</a>'s question about why the
+Note&nbsp;10's position engine collapses. Changing the development phone leaves both of those
+exactly where they were. What it changes is which receiver the next year of accuracy work is
+built and validated against.</p>
+</div>
+
+<h2 id="context">Context</h2>
+
+<p>Three bodies of evidence, in the order they arrived.</p>
+
+<p><strong>1. Two trackdays said the Note&nbsp;10's position engine fails at Aruani.</strong>
+2026-11-01 and 2026-11-07, both at the same circuit. The fix channel opened holes of up to
+16.02&nbsp;s — the worst of them with a <em>single</em> app recording — while the raw
+measurement channel ran at 1.00&nbsp;Hz with zero gaps through the same seconds. On 2026-11-07
+a Pixel running RaceChrono beside it recorded 5 and 9 clean laps where our Note&nbsp;10 log
+yielded 0 and 2. Full record in <a href="../19-second-trackday.html">19</a>; what is proven and
+what is not is kept apart in <a href="../19-second-trackday.html#35-what-is-proven-and-what-is-not">19
+§3.5</a>.</p>
+
+<p><strong>2. Parth was not convinced, and he was right to ask.</strong> He had previously seen
+RaceChrono and LapTrophy together produce garbage on a Pixel while LapTrophy alone was correct,
+so "two GNSS consumers at once" was a live alternative explanation for everything above, and
+nothing in either trackday separated it from a device fault. He asked for the device question
+to be settled properly rather than assumed, with the stated aim that the app be agnostic of the
+phone it runs on.</p>
+
+<p><strong>3. The walk of 2026-11-08 settled the part that could be settled without a
+trackday.</strong> Four logs recorded simultaneously — the Note&nbsp;10 and the Pixel&nbsp;10,
+each running <em>two</em> installs of the same build (<code>0.1.0-phase0+650b61d</code>, the
+second as <code>…-probe</code>) — over one 700&nbsp;m walk of about four minutes. All four logs
+and all four capability probes are committed fixtures. Numbers and how to reproduce them:
+<a href="../16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>.</p>
+
+<h3 id="the-three-findings">The three findings this decision rests on</h3>
+
+<p><strong>Finding 1 — two instances of our app recording at once do not disturb each
+other.</strong> On both phones the pair agree to three decimal places on chord distance, Doppler
+distance, top speed, moving seconds, dropouts, median satellites and median horizontal accuracy:
+every row within +0.0&nbsp;%. The fix counts differ only because the two sessions were started
+40&nbsp;s apart. This is the <strong>first direct test of the two-consumer hypothesis on the
+position channel</strong>, and it comes back clean.</p>
+
+<p><strong>Finding 2 — the two receivers are not comparable.</strong> Same minutes, same sky:</p>
+
+<table>
+<thead>
+<tr><th></th><th>Note 10</th><th>Pixel 10</th></tr>
+</thead>
+<tbody>
+<tr><td>raw GNSS measurements</td><td><strong>0 in both logs</strong></td><td>10,892 and 12,563 at 1.00&nbsp;Hz, zero jitter, no gaps</td></tr>
+<tr><td>satellites the capability probe saw</td><td>0</td><td>43 and 46</td></tr>
+<tr><td>bands</td><td>single, 1575.42&nbsp;MHz</td><td>dual, L5 (1176.45&nbsp;MHz) present</td></tr>
+<tr><td>carrier phase (ADR)</td><td>absent</td><td>present, <strong>57.2&nbsp;%</strong> of measurements valid</td></tr>
+<tr><td>receiver clock</td><td>absent</td><td>present</td></tr>
+<tr><td>TDCP verdict</td><td>not ready</td><td><strong><code>READY — this session can support TDCP</code></strong></td></tr>
+<tr><td>fix rate, as recorded</td><td>1.00&nbsp;Hz</td><td><strong>2.13&nbsp;Hz</strong></td></tr>
+<tr><td>median horizontal accuracy</td><td>8.0&nbsp;m</td><td>6.80&nbsp;m</td></tr>
+<tr><td>GNSS hardware</td><td>Broadcom BCM4775, year 2016</td><td>S.LSI K042, year 2023</td></tr>
+<tr><td>IMU</td><td><strong>500&nbsp;Hz</strong>, gyro has <strong>no FIFO</strong>, no <code>SensorDirectChannel</code></td><td>400&nbsp;Hz rated / 402&nbsp;Hz measured, 3000-event FIFO, <code>SensorDirectChannel</code> at rate level 3</td></tr>
+</tbody>
+</table>
+
+<p><code>walk-twoapp-pixel-main-20261108.tdblog</code> is the <strong>first session this project
+has ever recorded that reports <code>READY</code> for TDCP from a receiver also carrying
+dual-band measurements</strong>. Its caveats belong with it: <strong>687 ADR resets and 1,813
+cycle slips</strong>, and only 57&nbsp;% of measurements carrying valid accumulated delta range.
+<code>READY</code> means a session could support the attempt, not that TDCP works.</p>
+
+<p><strong>Finding 3 — and this is the one to put in front of a reader.</strong> Our two distance
+methods, on the same walk:</p>
+
+<table>
+<thead>
+<tr><th></th><th>chord sum</th><th>Doppler integration</th><th>chord ÷ Doppler</th></tr>
+</thead>
+<tbody>
+<tr><td>Note 10</td><td>0.682 km</td><td>0.564 km</td><td><strong>1.208</strong></td></tr>
+<tr><td>Pixel 10</td><td>0.706 km</td><td>0.719 km</td><td><strong>0.981</strong></td></tr>
+</tbody>
+</table>
+
+<p>Two independent methods converging on one phone and diverging by a fifth on the other. This is
+the <strong>first evidence that the chord-over-Doppler excess this project has chased for weeks
+is a receiver artefact rather than a property of chord summing</strong> — which is what
+<a href="0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> and
+<a href="../18-what-the-competitors-do.html#12-distance-is-summed-from-positions-not-integrated-from-speed">18
+§1.2</a> have both been reasoning about as though it were a method question.</p>
+
+<p><strong>Its limit, stated before anyone leans on it:</strong> one 700&nbsp;m walk, four
+minutes, no odometer reading, no reference of any kind. At 700&nbsp;m the absolute figures carry
+no reference and the ratio is the only thing worth reading. <strong>It points; it does not
+settle.</strong> The odometer ride in
+<a href="../reviews/odometer-ride.html">reviews/odometer-ride.html</a> is still the only
+thing that discriminates between the two methods, and it has not happened.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>The Pixel&nbsp;10 is the primary device. The Note&nbsp;10 is the secondary, and is
+kept — not retired.</strong></p>
+
+<p>Primary means: the phone new capture work is developed against, the phone a metric must be
+validated on before it ships unsuppressed, and the phone whose capability profile the accuracy
+targets in <a href="../10-product-spec.html">10</a> are derived from.</p>
+
+<p>Secondary means: the phone every existing fixture and every trackday finding in this project
+comes from, kept in the loop because <strong>it is the hard case</strong>. A receiver that drops
+fixes, reports no raw measurements and carries one band is exactly the device the suppression
+discipline exists for. If the app only works on the good phone, it does not work.</p>
+
+<h3 id="the-0017-problem">Why this is not the thing ADR 0017 forbids</h3>
+
+<p><a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a> is explicit that <em>a
+device difference is a diagnosis, never a resolution</em>, and STATUS has repeated since
+2026-11-06 that moving to the Pixel is "never a reason" in that sense. That still holds, and
+this decision does not breach it:</p>
+
+<ul>
+<li><strong>Nothing measured is resolved by this.</strong> The distance gap is still open, the
+collapse mechanism is still unknown, and no number in
+<a href="../16-what-we-measured.html">16</a> is corrected by changing phones. A reader who takes
+this ADR as the answer to either has misread it.</li>
+<li><strong>The app's behaviour does not become device-specific; it becomes device-measured.
+</strong> The mechanism was already chosen and already shipping: the capability probe declares
+what the receiver can do, and <a href="0016-a-session-states-how-far-it-may-be-believed.html">ADR
+0016</a>'s trust verdict suppresses what the session cannot support. That worked on real broken
+data on 2026-11-07. Changing which phone is primary changes which tier is the common case; it
+does not add a device check anywhere in the code.</li>
+<li><strong>Keeping the Note&nbsp;10 as secondary is what enforces 0017.</strong> Two phones with
+different chipsets, different bands, different Android versions and different raw-channel
+behaviour, both exercised, is a stronger device-independence test than one phone ever was. The
+risk this decision creates is the opposite one — quietly building for a 2023 receiver and
+discovering on a 2016 one at a trackday — and the mitigation is that the secondary keeps its
+fixtures in CI.</li>
+</ul>
+
+<h2 id="consequences">Consequences</h2>
+
+<h3 id="what-the-pixel-unlocks">What it unlocks</h3>
+
+<ul>
+<li><strong>Carrier phase is on the table for the first time with real evidence.</strong> A
+receiver with dual-band measurements, a receiver clock, 57&nbsp;% valid ADR and a
+<code>READY</code> verdict. Every previous TDCP discussion in this repo rested on a phone that
+reported 6.2–15.4&nbsp;% valid ADR at a track and, on this walk, reported no raw measurements at
+all.</li>
+<li><strong>A 2.13&nbsp;Hz fix rate</strong> against the Note&nbsp;10's 1.00&nbsp;Hz, which bears
+directly on the complaint in <a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html#consequences">ADR
+0018's consequences</a> that fix spacing, not the maths, limits three of Parth's metrics. At
+Aruani's mean speed, doubling the rate halves the ~10.6–11.5&nbsp;m median spacing between
+moving fixes.</li>
+<li><strong>A hardware FIFO and <code>SensorDirectChannel</code>.</strong> 11 §3.1 recorded both
+as absent on the Note&nbsp;10 and concluded the phase-6 direct-channel idea was "off the table
+here". On the Pixel the profile reports a 3000-event FIFO on accelerometer and gyroscope and
+direct-channel support at rate level 3. <strong>Not used by anything today</strong>, and not a
+reason to build it — recorded so the next person does not re-establish it.</li>
+</ul>
+
+<h3 id="what-it-costs">What it costs, and what is now unvalidated on the primary device</h3>
+
+<p><strong>This is the half of the decision that will be forgotten, so it is listed
+plainly.</strong></p>
+
+<ul>
+<li><strong>Every measured number in <a href="../16-what-we-measured.html">16</a> was taken on
+the other phone.</strong> The accelerometer scale to 0.02&nbsp;%, the garbage first gyro sample,
+the 5–20&nbsp;Hz vibration band, the quantised horizontal-accuracy ladder, the orientation
+stability figures, the 500&nbsp;Hz IMU, the whole Aruani record — all Note&nbsp;10. None of it is
+wrong; none of it is known to transfer.</li>
+<li><strong>A slower IMU.</strong> 400&nbsp;Hz rated against 500&nbsp;Hz. No metric we ship
+depends on the difference, and the phone measures the rider rather than the motorcycle
+(<a href="0004-no-live-ui-body-carried-phone.html">ADR 0004</a>), so this is a real cost and a
+small one.</li>
+<li><strong>The Pixel's logs do not currently pass their own integrity check.</strong> Both
+report <code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code>, where both Note&nbsp;10
+logs are clean. Exactly 10 in each, on sessions of 248&nbsp;s and 294&nbsp;s, so it does not
+scale with length the way the 2026-11-06 steps did. <strong>It is ours — our writer, or how
+Android 17 delivers — and it is unexplained.</strong> The primary device having an open defect
+in its own log integrity is the most uncomfortable consequence of this decision and it is an
+open item on the board.</li>
+<li><strong>No session has been ridden on the Pixel.</strong> Our code has recorded one
+four-minute walk on it. There is no Pixel session with a lap, a corner, a breast pocket or a
+motorcycle in it.</li>
+<li><strong>Android 17 / API 37 is new ground.</strong> The Note&nbsp;10 is API 31, where
+<code>setIntervalMillis</code> does not exist. Code paths gated on API level now have a device
+on each side of the gate, which is better for correctness and new for testing.</li>
+</ul>
+
+<h3 id="what-stays-unexplained">What stays unexplained, and must not be written up as settled</h3>
+
+<p><strong>Why the Note&nbsp;10 returned no raw measurements at all</strong> — to either
+instance, or to its own capability probe, while still delivering fixes, status and navigation
+messages. Three of four GNSS channels working is a harder failure to explain than none.</p>
+
+<p>Our own code is ruled out: between the build that recorded 30,596 raw measurements on
+2026-11-07 and this one, the only changes under <code>app/</code> are the <code>probe</code>
+build type and a manifest label placeholder, <code>CaptureService</code> registration is
+byte-identical and unconditional, and neither log records a capture error. Both profiles report
+<code>hasRawMeasurementSupport: true</code>, <code>satellitesSeen: 0</code>,
+<code>observationWindowSeconds: 0.0</code> and a <code>notes</code> field beginning <em>"Raw GNSS
+registered but produced nothing in 0s."</em></p>
+
+<p>Two candidates remain: the BCM4775 serving only one full-tracking measurement client, or that
+phone's raw path having stopped working. <strong>A single-instance recording on the Note&nbsp;10
+decides between them, and it has never been made.</strong> It is the open action, it takes four
+minutes in a driveway, and until it is done the two-consumer hypothesis is exonerated on the
+<em>position</em> channel only.</p>
+
+<p>One thing the Pixel cannot do, and the temptation is to forget it: <strong>the Pixel cannot
+settle whether two raw clients break a <em>2016</em> chipset.</strong> Two raw clients were
+served completely on the K042. The chipsets differ, so that is evidence about the K042 and about
+nothing else.</p>
+
+<h2 id="what-this-does-to-adr-0018">What this does to ADR 0018</h2>
+
+<p><a href="0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a> made our own
+observables primary and the vendor fix a coarse anchor, with a tier table whose
+<strong>upgrade</strong> tier — TDCP displacement — was marked "measured unusable at Aruani".
+That verdict was measured on the Note&nbsp;10, which is now the secondary device.</p>
+
+<p><strong>The call, and it is mine to make and explain:</strong> 0018 should be
+<strong>amended, not superseded</strong>. Two reasons, and they pull in opposite directions,
+which is why the ADR survives rather than being replaced:</p>
+
+<ul>
+<li><strong>Against superseding.</strong> 0018's tier structure is not what failed. Its
+<em>primary</em> tier — raw-Doppler velocity — is what
+<a href="0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> measured and found not
+to pay, and that is a finding about one tier's value, not about declaring tiers. The capability
+tier is also the mechanism this decision leans on to keep the app device-agnostic. Replacing the
+document would throw away the part that still stands.</li>
+<li><strong>For amending.</strong> Its upgrade tier's status is no longer "unusable on the
+hardware we have". On the primary device it is <code>READY</code> with 57&nbsp;% valid ADR,
+687 ADR resets and 1,813 cycle slips, on a walk. That is a different kind of open question —
+<em>does TDCP survive the resets and slips</em> rather than <em>is there any phase at all</em> —
+and an ADR whose tier table says the old thing will be read as current.</li>
+</ul>
+
+<p><strong>What is still Parth's and is not taken here:</strong> whether 0018 is adopted at all.
+It has been <em>proposed</em> since 2026-11-06 and never accepted, so there is nothing yet to
+supersede; and 0020's contradiction of its premise is untouched by this decision. Amend-not-
+supersede is a recommendation about <em>how</em> to resolve it, not a resolution.</p>
+
+<h2 id="alternatives-considered">Alternatives considered</h2>
+
+<table>
+<thead>
+<tr><th>Option</th><th>Why not</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Keep the Note&nbsp;10 primary and treat the Pixel as a reference instrument only</strong></td><td>What we have been doing. It means the primary device cannot support the carrier-phase tier, records no raw measurements on its latest evidence, and is the only phone in the project — so every accuracy target is derived from a 2016 receiver that is measured to fail at the one circuit we test at.</td></tr>
+<tr><td><strong>Retire the Note&nbsp;10</strong></td><td>Throws away every fixture and every trackday finding this project has, and removes the only weak receiver in the set — which is the one that makes the suppression discipline testable. It is also the phone that actually rides in the pocket.</td></tr>
+<tr><td><strong>Decide nothing until the single-instance Note&nbsp;10 recording is made</strong></td><td>The open action would change the <em>explanation</em> of the Note&nbsp;10's raw-channel zero; it would not change the dual band, the receiver clock, the 2.13&nbsp;Hz, the FIFO or the 2016-against-2023 silicon. The decision does not depend on it.</td></tr>
+<tr><td><strong>Declare a tier and let the probe choose per device, with no primary at all</strong></td><td>That is already how the <em>code</em> works and it does not answer this question. "Primary" is about where development and validation effort goes, which is a human choice and cannot be derived from a probe.</td></tr>
+</tbody>
+</table>
+
+<h2 id="what-this-explicitly-does-not-decide">What this explicitly does not decide</h2>
+
+<ul>
+<li><strong>Why the Note&nbsp;10's position engine collapses at Aruani.</strong> Open, and the
+one-variable-at-a-time test (<strong>B5</strong>) is unchanged.</li>
+<li><strong>Which distance method is right.</strong> Finding 3 points at the receiver rather
+than at chord summing. Only the odometer ride discriminates, and it has not happened.</li>
+<li><strong>Whether two apps harm a fix stream at a track.</strong> Exonerated on the position
+channel over four stationary-to-walking minutes on two phones. The track cell of
+<a href="../reviews/second-gnss-consumer-ab.html#part-2--the-cell-that-needs-a-track">the A/B
+checklist</a> is untouched.</li>
+<li><strong>Whether TDCP works.</strong> <code>READY</code> is a statement about a session's
+channels, not a result. 687 resets and 1,813 cycle slips on one walk is the first thing any TDCP
+attempt has to survive.</li>
+<li><strong>Anything in <a href="../00-principles.html">00-principles.html</a>,</strong> and
+nothing here asks for a principle to change. Whether
+<a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a> becomes P7 is still
+Parth's, still open, and this decision makes it more live rather than less.</li>
+</ul>
+
+<h2 id="honest-self-assessment">Honest self-assessment</h2>
+
+<p><strong>The weakest part of the evidence is its scale.</strong> Four minutes, 700&nbsp;m,
+walking, in a tank bag, at one place, on one day. Every number in Finding 2 is a capability
+figure — what the receiver reports it can do — and capability figures do transfer. Finding 3 is a
+<em>measurement</em>, and a four-minute walk is the weakest kind of measurement this project
+accepts anywhere; it is recorded as a pointer precisely because it would be easy to quote as a
+result.</p>
+
+<p><strong>What would overturn this.</strong> A single-instance recording on the Note&nbsp;10
+that returns 30,000 raw measurements would show the zero was contention after all, which would
+restore the Note&nbsp;10's raw channel and make the capability gap narrower than the table above
+makes it look. It would not restore the second band, the receiver clock or the fix rate, so the
+decision would stand on weaker ground rather than fall. A Pixel trackday session that collapsed
+the way the Note&nbsp;10's do would be far more serious, and it is not something any walk can
+rule out.</p>
+
+<p><strong>The pattern worth naming</strong>, because ADR 0020 named its own version of it: this
+project has twice made a path critical on a mechanism nobody had measured. The guard here is that
+the <code>READY</code> verdict is <em>not</em> being treated as permission to build TDCP. It is
+one session's channel inventory, on a walk, with 1,813 cycle slips in it.</p>
+</main>
+</body>
+</html>

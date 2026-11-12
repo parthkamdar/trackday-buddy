@@ -10,20 +10,22 @@
 <nav class="crumb"><a href="index.html">docs index</a></nav>
 <main>
 <h1 id="status">Status</h1>
-<p>Updated: <strong>2026-11-08</strong> · Machine: ubuntu · Branch: main ·
-<strong>619 tests green on <code>main</code> (<code>ec2ac5d</code>), re-run 2026-11-08</strong>
-— <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73,
+<p>Updated: <strong>2026-11-13</strong> · Machine: ubuntu · Branch: main ·
+<strong>640 tests green on <code>main</code>, re-run here 2026-11-13</strong>
+— <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 94,
 <code>:app</code> 56, 0 failures, 0 skipped, plus <code>checkNoAndroidAll</code>, all four
-projects genuinely in the build. <strong>Whether <code>main</code> is pushed: check, do not read
+projects genuinely in the build (<code>42 actionable tasks: 42 executed</code> under
+<code>--rerun-tasks</code>, and the per-module counts read out of the JUnit XML rather than off
+the console). <strong>Whether <code>main</code> is pushed: check, do not read
 it here</strong> — <code>git ls-remote origin main</code> against
 <code>git rev-parse HEAD</code>, because the local tracking ref lies in both directions. A named
-SHA goes stale within the hour: <code>main</code> moved from <code>0144171</code> to
-<code>ec2ac5d</code> while this file was being written.</p>
+SHA goes stale within the hour, which is why none is given here.</p>
 <p><strong>A fresh worktree needs a <code>local.properties</code> with <code>sdk.dir</code></strong>,
 or <code>:app</code> is not in the build; the documented gate command then fails loudly, while an
 <em>unqualified</em> <code>./gradlew check</code> passes silently
 (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</p>
 <p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this <strong>under about 4,000 words</strong>: a handoff nobody reads to the end is not a handoff. <em>[Was "~200 lines" until 2026-11-06. Half this file now wraps at ~90 columns and half does not, so a line count measures wrapping style rather than reading length.]</em></p>
+<p><strong>It is over that budget: about 5,300 words on 2026-11-13, against 4,290 before the device decision landed.</strong> The new material was compressed and the <em>Done</em> table cut from nineteen rows to eleven, which was not enough. <strong>What should go next, in order:</strong> the 2026-11-06 and 2026-11-07 cards under <em>Now</em> (both fully carried by <a href="16-what-we-measured.html">16</a> and <a href="19-second-trackday.html">19</a>), then the rest of <em>Done</em>, which the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">board</a> owns. Said here rather than left for a reader to discover, because a budget quietly broken is a budget gone.</p>
 <hr>
 <h2 id="the-product-in-one-read">The product, in one read</h2>
 <p><em>The one place in <code>docs/</code> that carries product context rather than engineering. The fuller version — the brief, users, PRDs, competitive analysis, UX flows, the v1 definition of done — is in Notion under <a href="https://app.notion.com/p/4078c80ae45380749e59ea407d43779b">Track-buddy</a>. An agent should not need Notion to start work.</em></p>
@@ -44,33 +46,55 @@ this sentence.</strong></p>
 <h2 id="now">Now</h2>
 
 <div class="status-card">
+<p><strong>The primary device changed on 2026-11-13. The Pixel&nbsp;10 is primary and the
+Note&nbsp;10 is secondary</strong> — Parth's call, recorded in
+<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a> with its evidence
+and its limits. <strong>This answers the first of the four decisions this file has carried since
+2026-11-06.</strong></p>
+<p><strong>Decided on a walk, not a trackday.</strong> Four logs recorded simultaneously on
+2026-11-08, both phones each running <em>two installs of our own app</em> (the new
+<code>probe</code> build type), over one 700&nbsp;m walk; all four are committed fixtures and
+every figure was re-measured from them on 2026-11-13. Three findings, in
+<a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>:
+two instances of our app <strong>do not disturb each other</strong> (±0.0&nbsp;% on every row —
+the first direct test of the two-app hypothesis, and it clears two apps <em>on the position
+channel</em>); the receivers <strong>are not comparable</strong> (Pixel dual-band, receiver
+clock, 57&nbsp;% valid carrier phase, 2.13&nbsp;Hz, first <code>READY</code> for TDCP here;
+Note&nbsp;10 <strong>zero raw measurements</strong>); and <strong>chord ÷ Doppler is 1.208 on the
+Note&nbsp;10 and 0.981 on the Pixel</strong> — first evidence the distance gap is a
+<strong>receiver artefact, not a property of chord summing</strong>. One walk, no odometer: it
+points, it does not settle.</p>
+<p><strong>Two consequences that will otherwise be forgotten. (1) Nothing is validated on the
+primary device</strong> — all of 16 and every CI fixture is Note&nbsp;10 data, and our code has
+recorded one four-minute walk on the Pixel with no lap in it. <strong>(2) The Pixel's logs fail
+their own integrity check</strong> (defect list). <strong>The open action takes four minutes in a
+driveway:</strong> a single-instance Note&nbsp;10 recording, to decide whether the BCM4775 serves
+one raw client at a time or that phone's raw path has died.</p>
+</div>
+
+<div class="status-card">
 <p><strong>The second trackday has happened — Aruani, 2026-11-07 — and it answered the
 question both trackdays were about. Full record in
 <a href="19-second-trackday.html">19</a>; read it before touching capture, lap detection or
 anything about GNSS quality.</strong></p>
-<p><strong>1. It is the Note&nbsp;10’s position engine.</strong> Four sessions with our app
-<em>and</em> RaceChrono on the Note&nbsp;10 and a Pixel running RaceChrono beside it. Both
-Note&nbsp;10 rows came in at roughly <strong>62&nbsp;% of the Pixel</strong> — so
-RaceChrono on the Note&nbsp;10 produces a Note&nbsp;10 answer, and the variable is the phone.
-The raw measurement channel runs at 1.00&nbsp;Hz with <strong>zero gaps</strong> while the fix
-channel opens eleven- and sixteen-second holes in the same seconds, and the <strong>worst
-outage on record, 16.02&nbsp;s, happened with a single app</strong>. <strong>Not</strong>
-proven: that two apps never add a smaller harm — that is what
-<a href="reviews/second-gnss-consumer-ab.html">reviews/second-gnss-consumer-ab.html</a> is for,
-and it is not yet run.</p>
-<p><strong>2. B8 is closed, negative.</strong> Raw-Doppler velocity was built and run over the
-four v4 logs: it agrees with the vendor chord to <strong>4&nbsp;%</strong> where closing the gap
-needs <strong>1.62×</strong>. The solve is correct — its own clock drift matches the
-receiver’s to 0.07–0.2&nbsp;% — and what it measures is the motion the vendor chord
-already carries. <strong>This contradicts <a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR
-0018</a>’s premise</strong>; the decision record is
+<p><strong>1. It is the Note&nbsp;10’s position engine.</strong> Both Note&nbsp;10 rows came in
+at roughly <strong>62&nbsp;% of the Pixel</strong>, so RaceChrono on the Note&nbsp;10 produces a
+Note&nbsp;10 answer and the variable is the phone. The raw channel runs at 1.00&nbsp;Hz with
+<strong>zero gaps</strong> while the fix channel opens eleven- and sixteen-second holes in the
+same seconds, and the <strong>worst outage on record, 16.02&nbsp;s, happened with a single
+app</strong>. <em>2026-11-08 then tested two apps directly and cleared them on the position
+channel</em> — see the card above.</p>
+<p><strong>2. B8 is closed, negative.</strong> Raw-Doppler velocity agrees with the vendor chord
+to <strong>4&nbsp;%</strong> where closing the gap needs <strong>1.62×</strong>, and the solve is
+validated against the receiver’s own clock to 0.07–0.2&nbsp;%. <strong>That contradicts
+<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>’s
+premise</strong>; the record is
 <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, proposed.</p>
-<p><strong>3. Two things went right, and both are firsts.</strong> Our lap timing was
-corroborated by an independent instrument — <strong>0.11&nbsp;s and one metre</strong> apart
-from RaceChrono on the same phone. And on the one ruined session we reported
-<code>0 clean of 2</code> while RaceChrono presented a <strong>710&nbsp;m lap of an 809&nbsp;m
-circuit</strong> as its best lap with no caveat. <strong>The suppression discipline earned its
-cost in the field.</strong></p>
+<p><strong>3. Two firsts that went right.</strong> Our lap timing was corroborated by an
+independent instrument — <strong>0.11&nbsp;s and one metre</strong> from RaceChrono on the same
+phone. And on the ruined session we reported <code>0 clean of 2</code> where RaceChrono presented
+a <strong>710&nbsp;m lap of an 809&nbsp;m circuit</strong> as its best, uncaveated. <strong>The
+suppression discipline earned its cost in the field.</strong></p>
 </div>
 
 <p><strong>Lap detection at Aruani is still broken</strong> — 0 and 2 laps against the
@@ -78,60 +102,58 @@ Pixel’s 5 and 9, on the same riding. <strong>B2</strong>, finding the lap peri
 shape rather than from a gate crossing, is unaffected by any of the above and is the live
 item.</p>
 
-<p><strong>Four decisions are waiting on Parth</strong> and none of them is engineering’s to
-take: which phone is primary, ADR 0018’s fate, whether ADR 0017 is adopted as a principle,
-and whether the four 2026-11-07 logs become fixtures. All four are in
-<a href="#open-questions">Open questions</a> and on the board.</p>
-
-<p><strong>The 2026-11-07 logs are now LFS fixtures</strong> —
-<code>tests/fixtures/sessions/track-aruani-s1..s4-20261107.tdblog</code>, and the same commit took
-<code>*.tdblog</code> out of <code>.gitignore</code> entirely, so <strong>every log anywhere in
-the tree is LFS-tracked and shows up in <code>git status</code> on purpose</strong>. Everything in
-19 reproduces after <code>git lfs pull</code>.</p>
+<p><strong>Two decisions are still waiting on Parth</strong> and neither is engineering’s to
+take: ADR 0018’s fate, and whether ADR 0017 is adopted as a principle. Both are in
+<a href="#open-questions">Open questions</a> and on the board. <strong>Two of the original four
+are answered:</strong> the 2026-11-07 logs became fixtures on 2026-11-08, and <strong>the
+primary device was decided on 2026-11-13 — the Pixel&nbsp;10</strong>
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>).</p>
 
 <div class="status-card">
-<p><strong>What the 2026-11-06 pre-ride work measured, compressed. All of it landed and is on
-<code>main</code>; it is kept here because three of these corrected a finding and the roadmap
-still rests on them.</strong></p>
+<p><strong>The 2026-11-06 pre-ride findings, compressed to one line each on 2026-11-13</strong>
+to keep this file inside its word budget. All of it landed on <code>main</code>; the full
+accounts are in <a href="16-what-we-measured.html">16</a> and the ADRs, which is where they
+belong.</p>
 <ul>
-<li><strong>Carrier phase was unusable at Aruani on 2026-11-01</strong> — 6.2–15.4&nbsp;%
-valid ADR, S2/S3 at 2.70 and 2.41 per epoch against the 3 a solution needs. <em>One 2026-11-07
-session reached <strong>9.6</strong></em>, so that was conditions rather than the chipset.</li>
-<li><strong>The radius gate did not fix lap detection</strong> — 12 laps of 28, rising
-monotonically with the radius, so the line gate stays the default
-(<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>, accepted).
+<li><strong>Carrier phase was unusable at Aruani on 2026-11-01</strong> (6.2–15.4&nbsp;% valid
+ADR); one 2026-11-07 session reached 9.6 per epoch, so that was conditions, not the chipset —
+and the <strong>Pixel now reports 57&nbsp;%</strong>.</li>
+<li><strong>The radius gate did not fix lap detection</strong> — 12 laps of 28, so the line gate
+stays the default (<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>).
 <strong>B3 is not the fix for F2.</strong></li>
 <li><strong>Chord-summing beats Doppler integration</strong> against an external reference on
-three road trips, reversing <code>PathLength</code>’s own KDoc. ADR 0020 agrees: fixing the
-speed channel buys little when the chord already banks most of it.</li>
-<li><strong>RaceChrono’s method was never the variable</strong> — their formula on their
-stream reads 101–104&nbsp;% of the trip meter, on <em>our</em> stream 62–82&nbsp;%.
-<strong>Confirmed directly on 2026-11-07</strong> (<a href="19-second-trackday.html#21-the-tables">19
+three road trips, reversing <code>PathLength</code>’s own KDoc. <em>Now complicated by the
+two-phone walk, which suggests the ratio is the receiver’s.</em></li>
+<li><strong>RaceChrono’s method was never the variable</strong> — 101–104&nbsp;% of the trip
+meter on their stream, 62–82&nbsp;% on ours (<a href="19-second-trackday.html#21-the-tables">19
 §2.1</a>).</li>
-<li><strong>Two phones, not one, at Aruani on 2026-11-01.</strong> Nine places said “same
-phone” and all nine were wrong; it withdrew 17 §3's elimination of our own
-<code>LocationRequest</code> (<strong>B6</strong>). <strong>Never a reason to move to the
-Pixel</strong>: a device difference is a diagnosis, not a resolution
-(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>).</li>
-<li><strong>Smaller, all fixed:</strong> A6, A7, and the
-<code>providers</code>&nbsp;/&nbsp;<code>inspect</code> h-accuracy disagreement — neither
-tool was wrong, and each now names its population.</li>
+<li><strong>Two phones, not one, at Aruani on 2026-11-01</strong> — nine places said “same
+phone” and all nine were wrong; it reopened <strong>B6</strong>, our own
+<code>LocationRequest</code>, which 2026-11-08 has now largely cleared.</li>
+<li><strong>A6, A7 and the <code>providers</code>/<code>inspect</code> h-accuracy
+disagreement:</strong> all fixed; each tool now names its population.</li>
 </ul>
 </div>
 
 <h3 id="defects-found-and-not-yet-fixed">Defects found and not yet fixed</h3>
 
-<p><strong>Found 2026-11-07 and 2026-11-08. None is fixed, none is on a branch, and each will be
-tripped over by whoever works next in that area.</strong> Ordered by what they would cost.</p>
+<p><strong>Found 2026-11-07 to 2026-11-13. None is fixed, none is on a branch, and each will be
+tripped over by whoever works next in that area.</strong> Ordered by what they would cost. The
+first two are in <code>:core</code>, were confirmed on <code>main</code> on 2026-11-13, and are
+the two worst things on this page.</p>
 
 <table>
 <thead>
 <tr><th>Where</th><th>What</th></tr>
 </thead>
 <tbody>
+<tr><td><code>core/…/session/SessionDigest.kt:243</code></td><td><strong>The phone's debrief names the wrong method for the number above it.</strong> The digest appends, unconditionally, <em>"Distance and speed come from the receiver's Doppler channel, not from differencing positions."</em> <strong>It is false</strong> — the number is the chord sum. <code>tdb</code> suppresses it as a labelled workaround and a test asserts <code>:core</code> still emits it, so <strong><code>tdb</code> is honest today and the screen the rider reads is not.</strong> <strong>One line to delete; put it above anything else about the debrief's honesty.</strong></td></tr>
+<tr><td><code>core/…/map/MapScene.kt</code> — line 103 and <code>SpeedScale.rgb</code> at 249</td><td><strong>One non-finite speed makes a whole map throw.</strong> Top speed is <code>fixes.maxOfOrNull { it.speedMps }</code>, so one <code>NaN</code> poisons the ramp, <code>coerceIn</code> passes it through (every comparison against <code>NaN</code> is false) and <code>roundToInt()</code> throws. <strong><code>tdb map</code> could not open a single committed real session</strong> before <code>replay/</code> fell back to flat grey. Residue: such a session's legend reads <code>top 0 km/h</code>. Detail in <a href="dev-setup.html#two-rides-on-one-map">dev-setup</a>.</td></tr>
+<tr><td>on the Pixel — our log writer, or Android 17</td><td><strong>The primary device's logs fail their own integrity check</strong> — <code>10 out-of-order timestamps</code> in each 2026-11-08 Pixel log, where both Note&nbsp;10 logs are clean. It does <em>not</em> scale with session length, so the 2026-11-06 provider-interleave explanation does not obviously apply. Ingest drops and counts them, so nothing believes them — but <code>tdb inspect</code> exits non-zero on an unclean log, so <strong>a script gated on it over primary-device data fails today</strong>. <a href="16-what-we-measured.html#both-pixel-logs-fail-their-own-integrity-check">16</a>.</td></tr>
+<tr><td><code>replay/…/MapSvg.kt</code> vs <code>tdb ride</code></td><td><strong>A fourth value for "the Doppler distance", on top of the three below</strong> — <code>tdb map</code> reads 6.75&nbsp;km where <code>tdb ride</code> reads 6.684&nbsp;km on <code>road-bangalore-pocket-r3</code>, because <code>MapSvg</code> never builds a <code>Session</code> and so applies no standstill gate. Both labelled honestly; listed because a second arithmetic path for a quantity that already has three values is how the next wrong number gets quoted.</td></tr>
 <tr><td><code>format/…/LogFormat.kt</code>, <code>FORMAT_VERSION</code> KDoc</td><td>It says <em>“we already log the line of sight (GNSS_STATUS azimuth and elevation)”</em>. <strong>The arithmetic in the same paragraph rules it out:</strong> 0.1° is 1.75&nbsp;mrad, about <strong>4.9&nbsp;m/s</strong> into the modelled range rate — a third of a motorcycle’s speed. The line of sight must come from the ephemeris; logged azimuth and elevation are diagnostic only. Two smaller errors in the same paragraph, and the full arithmetic, in <a href="16-what-we-measured.html#the-line-of-sight-cannot-come-from-gnss-status">16</a></td></tr>
 <tr><td><code>core/…/session/</code></td><td><strong>Three different values exist for “the vendor’s Doppler distance” on the same sessions</strong> — 3.254/6.062&nbsp;km, 3.555/6.129&nbsp;km, and <code>tdb ride</code>’s 2.850/4.744 — differing in fix filtering and standstill gating. <strong>A quantity with three values should not be quoted anywhere until one is chosen.</strong> This is the exact defect <code>PathLength</code>’s KDoc exists to prevent, one level up.</td></tr>
-<tr><td><code>SessionDigest.kt</code> (line ~243)</td><td><code>tdb ride</code> still prints <em>“Distance and speed come from the receiver’s Doppler channel”</em> and then reports the <strong>chord</strong>. <code>PathLength.between</code> has summed chords since the 2026-11-06 reversal, so <strong>the note is stale and names the wrong method for the number directly above it.</strong> Measured on <code>road-bangalore-pocket-r3-20261106</code>: the chord reads <strong>7.270&nbsp;km</strong> where the Doppler figure for the same ride is <strong>6.684&nbsp;km</strong> — a <strong>9&nbsp;% gap with the wrong method named</strong>. Being fixed separately, so the 2026-11-09 odometer comparison is unambiguous.</td></tr>
+<tr><td><del><code>SessionDigest.kt</code> — <code>tdb ride</code>'s stale note</del></td><td><strong>Half fixed, 2026-11-09, and the half that is left is the first row of this table.</strong> <code>tdb ride</code> now prints a <code>HOW FAR, BOTH WAYS</code> block — chord and Doppler side by side with uncertainties, the signed difference, the ratio and the provider stream — labels the headline row <code>chord sum</code>, and says so when the two disagree by more than both uncertainties together. On <code>road-bangalore-pocket-r3-20261106</code> that is <strong>7.270&nbsp;km chord against 6.684&nbsp;km Doppler</strong>, <strong>108.8&nbsp;%</strong>. The false sentence itself is still generated in <code>:core</code> and still reaches the phone.</td></tr>
 <tr><td><code>app/src/main/assets/tracks/aruani-grid.tdbtrack</code></td><td><strong>Zero sectors</strong> — an empty <code>sectors</code> list. <strong>Checked 2026-11-08, and it is smaller than it looks:</strong> sector <em>timing</em> does not read it. <code>DebriefPipeline</code> calls <code>SectorTiming.analyse(trace, AutoSectors.sectors(segmentation))</code>, so sectors are <strong>derived from the curvature segmentation at debrief time</strong> and sector times and sector-wise deviation are unaffected. The stored list is read only by <code>MapScene</code> and <code>BackdropFrame</code>, so what is actually missing is <strong>sector markers drawn on the map</strong> — which <em>Next</em> already lists as waiting.</td></tr>
 <tr><td><code>tdb inspect</code></td><td>The <code>gnss_nav</code> channel reports <strong>“535.0 Hz, 53502&nbsp;% jitter”</strong>. Navigation messages arrive in bursts and the rate column assumes periodicity, so <strong>the line is meaningless rather than alarming</strong> — but it reads as a fault and will cost somebody an hour.</td></tr>
 <tr><td>on the phone</td><td>A degenerate backdrop: <code>satellite-v9_12.98307_77.63911_z22_64x64.jpg</code>, <strong>1116 bytes, 64×64</strong>, written 2026-11-06 11:09. It looks like a download that failed and left a stub behind.</td></tr>
@@ -139,17 +161,22 @@ tripped over by whoever works next in that area.</strong> Ordered by what they w
 </table>
 
 <h3 id="decisions-already-taken">Decisions already taken</h3>
-<p>ADRs 0013–0016 and 0019 are accepted, in <a href="decisions/">decisions/</a>; one line
-each on the Notion <a href="https://app.notion.com/p/40b8c80ae4538151a494d02525a4b683">Decisions</a>
+<p>ADRs 0013–0016, 0019 and <strong>0021</strong> are accepted, in
+<a href="decisions/">decisions/</a>; one line each on the Notion
+<a href="https://app.notion.com/p/40b8c80ae4538151a494d02525a4b683">Decisions</a>
 page. The one that changes how you read the code: <strong>0016</strong> —
 <code>SessionDigest</code> never called <code>MetricValidation.gate</code>, and 0016 is what
-produced <code>0 clean of 2</code> on 2026-11-07. <strong>0017, 0018 and 0020 are all
-<em>proposed</em> and all Parth’s to take</strong>; 0018 depends on 0017, and 0020 bears on
-both.</p>
-<p><strong>Every session this project has recorded is now an LFS fixture</strong> — the
-three of 2026-11-01, the three road rides of 2026-11-06 and the four of 2026-11-07 — and
-<code>.tdblog</code> is no longer gitignored anywhere
-(<a href="12-working-agreement.html#25-recorded-sessions">12 §2.5</a>).</p>
+produced <code>0 clean of 2</code> on 2026-11-07. <strong>0021 is the newest</strong> — the
+Pixel&nbsp;10 is the primary device, the Note&nbsp;10 the secondary and kept, with what that
+unlocks and what it costs set out in it. <strong>0017, 0018 and 0020 are all <em>proposed</em>
+and all Parth’s to take</strong>; 0018 depends on 0017, 0020 bears on both, and 0021
+recommends amending 0018 rather than superseding it without taking the adoption decision.</p>
+<p><strong>Every session this project has recorded is an LFS fixture</strong> — the three of
+2026-11-01, the three road rides of 2026-11-06, the four of 2026-11-07 and the <strong>four walk
+logs of 2026-11-08</strong> — and <code>.tdblog</code> is no longer gitignored anywhere
+(<a href="12-working-agreement.html#25-recorded-sessions">12 §2.5</a>). Everything in
+<a href="19-second-trackday.html">19</a> and <a href="16-what-we-measured.html">16</a> reproduces
+after <code>git lfs pull</code>.</p>
 <h3 id="what-the-app-does-today">What the app does today</h3>
 <p>Record → debrief → map, offline. Two debrief tabs, a page per lap, a satellite backdrop
 framed on the track, a 24-item checklist. <strong>A session opens with how far it may be
@@ -157,39 +184,46 @@ believed</strong>, and on 2026-11-07 that worked on real broken data. Nothing pr
 1.5 g. <strong>Every metric still ships suppressed</strong>, because none has been validated
 against a reference — one corroborated lap is a start and not a gate.</p>
 <h2 id="done">Done</h2>
-<p>Landed 2026-11-02 onwards. <code>git log --oneline 749afc8..main</code> is the run of work since the first trackday.</p>
+<p>Landed 2026-11-02 onwards. <strong>The board in Notion is the record of every finished item</strong> (<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Roadmap</a>), and <code>git log --oneline 749afc8..main</code> is the run of work since the first trackday. <strong>Kept here only the items that change how you read the code today</strong> — <em>[trimmed 2026-11-13 from nineteen rows to eleven, to bring this file back toward its own word budget. Nothing was lost: the removed rows are on the board with their state, and the ADRs and <a href="16-what-we-measured.html">16</a> carry their detail.]</em></p>
 <table>
 <thead>
 <tr><th>Ref</th><th>What</th><th>Where</th></tr>
 </thead>
 <tbody>
 <tr><td>A1</td><td><code>SessionTrust</code> — a session says how far it may be believed before anything else; above the thresholds laps are suppressed, not shown unclean</td><td><code>core/session/SessionTrust.kt</code>, ADR 0016</td></tr>
-<tr><td>A2</td><td><code>hasSpeed()</code> / <code>hasBearing()</code> checked; an absent channel reaches <code>:core</code> as <code>NaN</code>, not <code>0.0</code></td><td><code>CaptureService</code>, ADR 0014</td></tr>
 <tr><td>A3</td><td>Lateral acceleration out of <code>OBSERVATIONS</code>; a 1.5 g ceiling on every acceleration printed</td><td><code>MetricValidation</code>, ADR 0016</td></tr>
-<tr><td>A4</td><td>The lap re-trigger floor comes from <code>TrackFrame.lengthM</code>. <strong>Does not fix lap detection</strong> — see <em>Now</em></td><td><code>LapDetector</code>, ADR 0015</td></tr>
-<tr><td>A5</td><td>The mount field is a deliberate choice every session, never pre-filled</td><td><code>MainActivity</code></td></tr>
-<tr><td>D1</td><td>Backdrop zoom capped at 17, where Mapbox's Aruani imagery actually ends</td><td><code>core/map/MercatorView.kt</code></td></tr>
-<tr><td>B0</td><td><strong>Ridden 2026-11-06</strong> — three road sessions, both providers at once. Fused provider excluded, chord beats Doppler against an external reference, the gap is the fix stream. Did <strong>not</strong> explain the collapse</td><td><a href="16-what-we-measured.html#bangalore-roads-2026-11-06--a-distance-reference-and-the-fused-provider-excluded">16</a>, ADR 0014</td></tr>
 <tr><td>B7</td><td><strong>Log format v4 — <code>GnssNavigationMessage</code></strong>, so satellite velocity is recorded at last. Every session before it is permanently limited to the chipset's own solution. <strong>First used 2026-11-07</strong></td><td><code>format/LogRecord.kt</code>, <a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">16</a></td></tr>
-<tr><td>B3</td><td>Radius gate with an extrapolated crossing time. <strong>Built, and it did <em>not</em> fix lap detection</strong> — 12 laps of 28, so <strong><code>GateMode.LINE</code> stays the default</strong> (<a href="decisions/0019-the-line-gate-stays-the-default.html">ADR 0019</a>): without per-lap ground truth a higher count is not a better one</td><td><code>core/lap/LapDetector.kt</code>, <a href="18-what-the-competitors-do.html#82-a-gate-is-a-circle">18 §8.2</a></td></tr>
 <tr><td>B4</td><td>Chord-summed distance with a standstill speed gate, and the <code>PathLength</code> / <code>DistanceMeasurementTest</code> correction. <strong>Figures moved down and that is correct</strong> — see <em>Now</em></td><td><code>core/session/PathLength.kt</code>, <a href="18-what-the-competitors-do.html#12-distance-is-summed-from-positions-not-integrated-from-speed">18 §1.2</a></td></tr>
-<tr><td>A6</td><td><code>RawProcessingReadiness</code> counts per epoch and reports ephemeris. <strong>The fix is what found carrier phase unusable at Aruani</strong>, and what read 9.6/epoch on 2026-11-07</td><td><a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a></td></tr>
-<tr><td>A7</td><td>A dirty build stamps a hash of its uncommitted diff. <strong>Both the original problem and its cause were wrong</strong></td><td><a href="15-android-build-and-install.html#did-the-new-build-actually-install">15</a></td></tr>
 <tr><td><strong>C4</strong></td><td><strong>Ridden 2026-11-07</strong> — four sessions at Aruani, our app <em>and</em> RaceChrono on the Note&nbsp;10, a Pixel running RaceChrono beside it for two of them, phone in a <strong>breast</strong> pocket, log format v4. <strong>The first truth reference this project has ever had</strong>, the first ephemeris recorded, and the first independent check of a lap time. It carried B6, C2 and C3</td><td><a href="19-second-trackday.html">19</a>, <a href="16-what-we-measured.html#aruani-grid-2026-11-07--three-instruments-on-one-ride">16</a></td></tr>
 <tr><td><strong>B8</strong></td><td><strong>Closed negative.</strong> Both halves have run: carrier phase was unusable at Aruani, and raw-Doppler velocity agrees with the vendor chord to 4&nbsp;% where closing the gap needs 1.62×. The raw stream <em>is</em> invertible and carries the same motion the chord already carries. <strong>The code landed on <code>main</code> 2026-11-08; what to do about ADR 0018 did not come with it</strong></td><td><a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, <a href="16-what-we-measured.html#the-raw-doppler-solve-2026-11-08">16</a></td></tr>
 <tr><td>—</td><td><strong>First-principles architecture review, 2026-11-06</strong> — the pipeline against the stage-1 metric list. One architecture decision, three findings, a redrawn roadmap; <strong>wrote no code</strong></td><td><a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, <em>Now</em></td></tr>
+<tr><td><strong>—</strong></td><td><strong>The device comparison, 2026-11-08, and the decision it produced.</strong> Four logs recorded simultaneously, both phones, two installs of our app on each, one 700&nbsp;m walk; all four logs and probes committed. <strong>The Pixel&nbsp;10 is now primary</strong> — see <em>Now</em></td><td><a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>, <a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a></td></tr>
+<tr><td><strong>—</strong></td><td><strong>The <code>probe</code> build type.</strong> <code>:app:assembleProbe</code> installs a second copy of our app beside the first, which is what made the device comparison possible. <strong>The trap:</strong> a new package id needs its own permission grant <em>and</em> its own capability probe run before it records at all</td><td><a href="15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a></td></tr>
+<tr><td><strong>—</strong></td><td><strong>Three <code>tdb</code> commands for reading a ride.</strong> <code>ride</code> (chord and Doppler side by side, method named), <code>versus</code> (two of our own logs of one ride, B as a % change from A, aligning nothing and saying so), <code>map --overlay</code>. <strong>And <code>map --provider</code>, which was the real bug:</strong> <code>MapSvg</code> ignored <code>GnssFix.provider</code> and drew three streams as one polyline — 2006 fixes where <code>versus</code> said 662, so <strong>the drawn line was not any one receiver's trajectory</strong></td><td><a href="dev-setup.html#how-far-did-it-go-both-ways">dev-setup</a>, ADR 0014</td></tr>
 <tr><td>—</td><td>Two competitor teardowns read from the shipped APKs, and <a href="18-what-the-competitors-do.html">18</a> written from them: borrow, where we are ahead, what to invent. Six follow-ups, all answered (18 §8)</td><td><a href="racechrono-how-it-works/index.html">racechrono-how-it-works/</a>, <a href="trackaddict-how-it-works/index.html">trackaddict-how-it-works/</a>, <a href="18-what-the-competitors-do.html">18</a></td></tr>
 </tbody>
 </table>
 <h2 id="in-flight">In flight</h2>
 
 <p><strong>Nothing. <code>main</code> is the only branch, and it carries everything.</strong>
-The raw-Doppler work merged on 2026-11-08 (<code>1af60c5</code>) and the four 2026-11-07 sessions
-followed it (<code>ec2ac5d</code>), taking <code>main</code> to <strong>619 tests green</strong>
-— <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73,
+The ride tooling and the one-provider trajectory fix merged on 2026-11-09, the two-phone walk
+fixtures followed, and the documentation of both landed 2026-11-13. <strong>640 tests green</strong>
+— <code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 94,
 <code>:app</code> 56, 0 failures, 0 skipped, plus <code>checkNoAndroidAll</code>, re-run here
-rather than taken on trust. <code>RESULT.md</code> at the repository root is the raw-Doppler
-write-up.</p>
+rather than taken on trust.</p>
+
+<p><strong>There is no report file at the repository root any more.</strong>
+<code>RESULT.md</code> held the ride-tooling write-up; everything in it worth keeping is now in
+<a href="dev-setup.html#how-far-did-it-go-both-ways">dev-setup</a>,
+<a href="15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a>
+and the defect list above, and the file is deleted. <strong>A root report is a second account
+with no rule saying which is current</strong> — commit <code>d528bda</code> removed exactly such
+a file for exactly this reason.</p>
+
+<p><strong>Note for a fresh worktree:</strong> <code>local.properties</code> is gitignored, so it
+does not exist in one; <code>:app</code> is included conditionally on the Android SDK being
+found; and the gate therefore silently omits <code>:app</code> until it is written
+(<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</p>
 
 <p><strong>The code landing settled nothing about what it measured.</strong> What is open is
 <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> and, through
@@ -212,51 +246,66 @@ carries its Ref there). This list mirrors it so a session can start without a No
 <a href="17-first-trackday-rca.html#7-the-roadmap-out">17 §7</a> are where the A–D
 groups came from and are no longer the order.</p>
 
-<p><strong>Reordered 2026-11-08 by what the second trackday and ADR 0020 measured.</strong> The
-ride (C4) has happened and B8 is closed negative, so <strong>nothing on this list is now waiting
-on a trackday except the last two.</strong></p>
+<p><strong>Reordered 2026-11-13 by the device decision.</strong> The ride (C4) has happened, B8 is
+closed negative, and the primary device is settled, so <strong>nothing on this list is waiting on
+a trackday except the last two</strong> — and the two cheapest items are now a driveway and a
+road loop.</p>
 
 <ol>
-<li><strong>Three decisions for Parth, and they block the order rather than any one item.</strong>
-Which phone is primary; ADR 0018 superseded or amended; ADR 0017 adopted or not.
-<a href="#open-questions">Open questions</a> has each one. <em>(A fourth, whether the 2026-11-07
-logs become fixtures, was taken on 2026-11-08: they are committed.)</em></li>
-<li><strong>B2 — lap detection from path shape. Still the live lap-timing item, and now the
-only one.</strong> Correlating the ridden path against itself finds the lap period without
-needing a gate to be crossed, so an offset common to both passes cancels. <strong>0 and 2 laps
-against the Pixel’s 5 and 9 on 2026-11-07</strong> is the case it has to beat, and nothing
-in either teardown touches it — genuinely ours to invent.</li>
-<li><strong>The defect list above.</strong> Three of the six are a sentence each and one of them
-(<code>tdb ride</code>’s stale Doppler note) is user-facing. The three-valued vendor distance
-should be settled before any distance figure is quoted again.</li>
-<li><strong>The second-GNSS-consumer test — new, 2026-11-08, and ride-free for part 1.</strong>
-A stationary A/B/A toggle closes the one gap left in the device question.
-<a href="reviews/second-gnss-consumer-ab.html">reviews/second-gnss-consumer-ab.html</a> is the
-walkable version. Part 2 needs a track.</li>
-<li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing, not tidy: in the
-track frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap
-comparison, which is what makes sector deviation and trajectory comparison viable at 8&nbsp;m
-absolute accuracy. <strong>The stored Aruani track has no sectors</strong>, which costs map markers
-rather than timing — see the defect list.</li>
-<li><strong>D3 — lap-to-lap trajectory comparison.</strong> Four items on Parth’s stage-1
-list need it. <strong>Not the line against the real track edges</strong> — we will never know
-where the kerb is to a metre — but the deviation of the rider’s own line between their
-own laps, which is also the only version <a href="00-principles.html">P5</a> permits.</li>
-<li><strong>B5 — a controlled repeat, for the collapse.</strong> Change one thing at a time:
-the same roads with mobile data <em>off</em> (ephemeris), then sustained hard cornering somewhere
-legal with it on (riding dynamics). <strong>The readout is median satellites used</strong> —
-23–27 healthy, 10 collapsed — never distance. 2026-11-07 moved three variables at once
-and so cannot separate them either.</li>
-<li><strong>BeiDou D1 and Galileo I/NAV ephemeris decode — an option, not planned
-work.</strong> It would take Doppler coverage from 4–32&nbsp;% to 74–80&nbsp;% and so
-confirm or overturn ADR 0020’s 1.039 on a full session. <strong>Read it with 0020
-attached: it is not a route to the missing distance.</strong> Decide it with 0018’s
-fate.</li>
-<li><strong>C1 — one placement session, measured</strong>, and <strong>D2 — confirm
-Aruani’s day layout is the ~812&nbsp;m OSM loop.</strong> (812&nbsp;m is the OSM way and
-809&nbsp;m the stored centreline; <strong>both are right</strong>. D2 confirms whether the loop
-ridden on the day is that loop at all — and the Pixel’s nine laps at 0.860–0.905&nbsp;km
-are the first evidence bearing on it.)</li>
+<li><strong>A single-instance recording on the Note&nbsp;10 — four minutes in a driveway, and
+the best-value item here.</strong> Our app alone, <strong>probe install not running</strong>,
+then <code>tdb inspect</code>. Raw measurements back at ~1&nbsp;Hz means the BCM4775 serves one
+client and 2026-11-08's zero was contention; still zero means that phone's raw path has died.
+Nothing else distinguishes them.</li>
+<li><strong>The odometer ride — now the only discriminator for the distance question.</strong>
+Our app on both phones, one loop ridden twice, against the trip meter. It turns 2026-11-08's
+1.208-against-0.981 into a result or kills it, and gives the primary device its <strong>first
+ridden session</strong>. <a href="reviews/odometer-ride.html">reviews/odometer-ride.html</a>.</li>
+<li><strong>Two decisions still for Parth.</strong> ADR 0018 superseded or amended (0021
+recommends amended and says why; whether 0018 is adopted at all is his), and ADR 0017 as a
+principle or not. <a href="#open-questions">Open questions</a> has both.</li>
+<li><strong>The two <code>:core</code> defects at the top of the defect list.</strong> The
+<code>SessionDigest</code> sentence is <strong>one line to delete</strong> and it is what the
+rider reads on the phone; the <code>NaN</code> speed ramp is a guard in one of two places. Both
+have a <code>replay/</code> workaround a test is waiting to retire.</li>
+<li><strong>B2 — lap detection from path shape. The live lap-timing item, and the only
+one.</strong> Correlating the ridden path against itself finds the lap period without needing a
+gate to be crossed, so an offset common to both passes cancels. <strong>0 and 2 laps against the
+Pixel's 5 and 9</strong> is the case it has to beat, and neither teardown touches it.</li>
+<li><strong>The rest of the defect list.</strong> Several are a sentence each. <strong>The vendor
+Doppler distance now has four values, not three</strong> — settle it before the odometer ride's
+numbers are read.</li>
+<li><strong>The second-GNSS-consumer test — partly run.</strong> The heaviest block ran as a walk
+on both phones and showed nothing on the position channel. Left: the stationary hour with its
+A-block discipline, the Google Maps block, and <strong>part 2, which needs a track</strong>.</li>
+<li><strong>Explain the Pixel's 10 out-of-order timestamps.</strong> The primary device's logs do
+not pass <code>tdb inspect</code>, which exits non-zero, so a script gated on it over
+primary-device data fails. <strong>Check per-provider monotonicity first</strong> — which needs a
+provider column in <code>tdb fixes</code>, itself a small item.</li>
+<li><strong>A gate that reads a Pixel fixture.</strong> Every fixture in CI is Note&nbsp;10 data,
+so <strong>nothing under test exercises the primary device</strong>. The two committed Pixel walk
+logs are the cheapest start; a walk has no laps, so it carries determinism, no-Android and golden
+regression but not the timing gates (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</li>
+<li><strong>Phase 3 — the (s, n) frame and sectors.</strong> Load-bearing, not tidy: in the track
+frame a slowly varying absolute bias is common-mode and cancels in every lap-to-lap comparison,
+which is what makes sector deviation and trajectory comparison viable at 8&nbsp;m absolute
+accuracy.</li>
+<li><strong>D3 — lap-to-lap trajectory comparison.</strong> Four items on Parth's stage-1 list
+need it. <strong>Not the line against real track edges</strong> — we will never know where the
+kerb is to a metre — but the deviation of the rider's own line between their own laps, which is
+also the only version <a href="00-principles.html">P5</a> permits.</li>
+<li><strong>B5 — a controlled repeat, for the collapse.</strong> One thing at a time: the same
+roads with mobile data <em>off</em>, then sustained hard cornering somewhere legal with it on.
+<strong>The readout is median satellites used</strong> — 23–27 healthy, 10 collapsed — never
+distance.</li>
+<li><strong>BeiDou D1 and Galileo I/NAV ephemeris decode — an option, not planned work.</strong>
+It would take Doppler coverage from 4–32&nbsp;% to 74–80&nbsp;% and so confirm or overturn ADR
+0020's 1.039 on a full session. <strong>Read it with 0020 attached.</strong> Decide it with
+0018's fate.</li>
+<li><strong>C1 — one placement session, measured</strong>, and <strong>D2 — confirm Aruani's day
+layout is the ~812&nbsp;m OSM loop.</strong> (812&nbsp;m is the OSM way, 809&nbsp;m the stored
+centreline, and <strong>both are right</strong>; D2 confirms whether the loop ridden on the day
+is that loop at all.)</li>
 </ol>
 
 <p><strong>Still waiting:</strong> sector markers, the progress view, the fixture-completeness
@@ -268,8 +317,13 @@ CI test, a braking model in <code>tdb synth --track</code>, and
 <em>Pixel running our app <strong>and</strong> RaceChrono</em>. What happened was the mirror
 image: <strong>our app and RaceChrono both on the Note&nbsp;10</strong>, Pixel running RaceChrono
 only. That is the better half — the same-receiver comparison landed on the phone that
-actually fails — but <strong>it means this project still has no data from our own code on any
-phone but the Note&nbsp;10</strong>, which is exactly what the primary-device question needs.</p>
+actually fails.</p>
+<p><strong>Closed 2026-11-08 for the capability half, and still open for the riding half.</strong>
+Our code has now recorded on the Pixel — one 700&nbsp;m walk, two installs, and the capability
+probe (<a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>),
+which is what the primary-device decision rested on. <strong>There is still no <em>ridden</em>
+session from our own code on any phone but the Note&nbsp;10</strong>, and no lap on the primary
+device at all.</p>
 </div>
 
 <h2 id="blocked">Blocked</h2>
@@ -303,17 +357,15 @@ that cost build time.</li>
 </ul>
 
 <h2 id="open-questions">Open questions</h2>
-<p><strong>The first four are Parth’s to decide and are on the board. Nothing in
-<code>docs/</code> decides any of them.</strong></p>
+<p><strong>Parth’s to decide, and on the board: ADR 0018’s fate and whether ADR 0017
+becomes a principle. Nothing in <code>docs/</code> decides either.</strong> The first two bullets
+below are answered and kept for the record of what they did and did not settle.</p>
 <ul>
-<li><strong>Which phone is primary.</strong> <code>CLAUDE.md</code> names the Note&nbsp;10
-primary and the Pixel&nbsp;10 fallback; <strong>two trackdays now say that is backwards for
-capture</strong>. Asked, unanswered. It is about which phone the work is developed and validated
-on — <em>not</em> a way to answer the distance gap, because a device difference is a
-legitimate diagnosis and never a legitimate resolution. Every number in
-<a href="16-what-we-measured.html">16</a> is a Note&nbsp;10 number, so switching means re-running
-the capability probe. <strong>And this project still has no data from our own code on any phone
-but the Note&nbsp;10</strong>: 2026-11-07 ran RaceChrono on the Pixel, not our app.</li>
+<li><strong><del>Which phone is primary.</del> Answered 2026-11-13 — the Pixel&nbsp;10, with the
+Note&nbsp;10 kept as secondary</strong>
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>). It answers
+<em>nothing</em> about the distance gap or the collapse — a device difference is a diagnosis,
+never a resolution. What it leaves is work: see <em>Now</em>.</li>
 <li><strong>ADR 0018: superseded, or amended?</strong> Its premise is not supported —
 <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> sets out both
 routes and takes neither. The answer also decides whether the BeiDou/Galileo decode is worth
@@ -328,12 +380,9 @@ support</strong>, which is what
 verdict already does and which worked on real broken data. That is a capability tier, not a
 device check. <strong>0017 decides nothing and 00 is untouched.</strong></li>
 <li><strong><del>Do the four 2026-11-07 logs become LFS fixtures?</del> Answered 2026-11-08:
-yes.</strong> Committed at
-<code>tests/fixtures/sessions/track-aruani-s1..s4-20261107.tdblog</code>, and
-<code>*.tdblog</code> came out of <code>.gitignore</code> with them — a log git hides is a
-log that gets deleted. <strong>Consequence worth knowing:</strong> <code>git add -A</code> will
-now sweep up any session log anywhere in the tree, into LFS rather than git, so the repository
-stays small and the LFS quota does not.</li>
+yes</strong>, and <code>*.tdblog</code> came out of <code>.gitignore</code> with them — so
+<code>git add -A</code> now sweeps up any session log anywhere in the tree, into LFS rather than
+git.</li>
 <li><strong>Was the trip meter read on 2026-11-07?</strong> <strong>C2</strong> and
 <strong>B6</strong> were listed as carried by that ride and <strong>nothing records whether
 either was done.</strong> C2 matters more than it did: the Pixel reads about +9&nbsp;% over the
@@ -348,7 +397,20 @@ frames the image and says nothing about aligning the trace to it.</li>
 unanswered. It is the solver and not the measurements — the raw channel has run at
 1.00&nbsp;Hz with zero gaps on every session of both trackdays — but no mechanism is
 established, and the breast pocket did not fix it (fix gaps 4, 1, 16, 34). <strong>B5</strong>
-is the one-variable-at-a-time test.</li>
+is the one-variable-at-a-time test. <strong>New 2026-11-13:</strong> on the 2026-11-08 walk the
+same phone opened <strong>three fix gaps, worst 7.78&nbsp;s</strong> — the same instant in both
+installs — while the Pixel beside it had none worse than a second. Satellites stayed at 24 and
+h-accuracy at 8&nbsp;m, so it is <em>not</em> the Aruani collapse; but it is the <strong>first
+multi-second fix hole recorded away from a circuit</strong>, and "it has never reproduced on a
+road" now needs that qualifier.</li>
+<li><strong>Why did the Note&nbsp;10 return <em>no</em> raw measurements on 2026-11-08?</strong>
+Zero to both app instances <em>and</em> to its own capability probe, while fixes, status and 191
+navigation messages arrived. <strong>Three of four GNSS channels working is a harder failure to
+explain than none.</strong> Our code is ruled out. <strong>A single-instance recording decides
+it</strong> — contention on the BCM4775, or a dead raw path — and it is item 1 under
+<em>Next</em>.</li>
+<li><strong>Why do the Pixel’s logs carry exactly 10 out-of-order timestamps each?</strong>
+New, ours, on the primary device, and nobody has looked. See the defect list.</li>
 <li><strong>Does the raw stream carry recoverable motion? Answered for the Doppler channel:
 yes, and it is the same motion we already had.</strong> Carrier phase is no longer excluded by the
 data (9.6/epoch on 2026-11-07). <strong>So the ending Parth accepted as possible — this phone

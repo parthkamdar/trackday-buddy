@@ -100,6 +100,24 @@ it makes the number more honest and the shortfall against the odometer larger.</
 the gate as a correctness fix, never as progress on the gap.</p>
 </div>
 
+<div class="status-card">
+<p><strong>The chord-over-Doppler ratio may be a property of the <em>receiver</em>, not of
+either method — first evidence 2026-11-08.</strong> Every figure on this page, and in
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>, treats the
+gap between the two methods as a question about method. On one 700&nbsp;m walk recorded
+simultaneously by both phones, the ratio was <strong>1.208 on the Note&nbsp;10 and 0.981 on the
+Pixel&nbsp;10</strong> — two independent methods diverging by a fifth on one receiver and
+agreeing to 2&nbsp;% on the other, over the same ground at the same time
+(<a href="16-what-we-measured.html#our-two-distance-methods-converge-on-one-phone-and-not-the-other">16</a>).</p>
+<p><strong>One four-minute walk, no odometer, no reference of any kind.</strong> It does not say
+which method is right, and it does not retract anything in the table above — those three rows
+<em>were</em> measured against a trip meter. It says the variable may be the phone, which is a
+cheaper explanation than anything on this page has considered, and it is why the odometer ride
+(<a href="reviews/odometer-ride.html">reviews/odometer-ride.html</a>) now wants both phones on
+it. <a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a> carries the
+finding and its limits.</p>
+</div>
+
 <p>The likely reason it does not close: at the roughly 1 Hz this phone gives us, on an
 809 m circuit at about 45 km/h, consecutive fixes are ~12 m apart and the chord between
 them cuts the corner. RaceChrono's sample session runs at 5 Hz, where that error is small.

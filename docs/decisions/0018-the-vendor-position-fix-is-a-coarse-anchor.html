@@ -41,6 +41,30 @@ either way: the vendor’s own speed channel <em>is</em> attenuated, and the sol
 as arithmetic against the receiver’s own clock to 0.07–0.2&nbsp;%.</p>
 </div>
 
+<div class="status-card">
+<p><strong>The device this ADR was written about is no longer the primary one, 2026-11-13</strong>
+(<a href="0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>). <strong>The
+recommendation is amend, not supersede</strong>, and the reasoning is in
+<a href="0021-the-pixel-10-is-the-primary-device.html#what-this-does-to-adr-0018">0021</a>. In
+short: the tier structure is not what failed — 0020 found that one tier does not pay, which is a
+finding about a tier's value, and the capability tier is the mechanism 0021 relies on to keep the
+app device-agnostic. What is now out of date is a status, not the architecture.</p>
+<p><strong>What specifically goes stale.</strong> The <a href="#device-independence-is-a-capability-tier">tier
+table</a> below marks the <em>upgrade</em> tier — TDCP displacement — "measured unusable at
+Aruani", on 6.2–15.4&nbsp;% valid ADR. That was measured on the Note&nbsp;10. On the
+<strong>primary device</strong> the first session our code recorded reports
+<strong><code>READY — this session can support TDCP</code></strong> with <strong>57.2&nbsp;%
+valid ADR</strong> and dual-band measurements — with <strong>687 ADR resets and 1,813 cycle
+slips</strong> on a four-minute walk
+(<a href="../16-what-we-measured.html#the-two-receivers-are-not-comparable">16</a>). So the
+question changes shape rather than closing: <em>does TDCP survive the resets and the slips</em>,
+not <em>is there any phase at all</em>.</p>
+<p><strong>Still Parth's, and not taken by 0021:</strong> whether this ADR is adopted. It has
+been <em>proposed</em> since 2026-11-06 and never accepted, so there is nothing to supersede yet,
+and 0020's contradiction of its premise stands untouched. <strong><code>READY</code> is not
+permission to build TDCP</strong> — it is one walk's channel inventory.</p>
+</div>
+
 <h2 id="context">Context</h2>
 
 <p>Parth's stage-1 scope, in his words: <strong>session</strong> — total time, total distance,

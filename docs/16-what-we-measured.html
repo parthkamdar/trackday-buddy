@@ -884,6 +884,327 @@ it; it is on the defect list in <a href="STATUS.html#defects-found-and-not-yet-f
 
 <hr>
 
+<h2 id="what-a-v3-logs-fix-channel-actually-holds-2026-11-08">What a v3+ log's fix channel actually holds, per provider — 2026-11-08</h2>
+
+<p>Measured because <code>tdb map</code> drew every provider stream as one polyline and nobody
+had counted the records
+(<a href="dev-setup.html#two-rides-on-one-map">dev-setup</a>). Since
+<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a> there is one
+fix record per epoch <strong>per registered provider</strong>, and the consequence is bigger than
+a drawing bug: <strong>any tool that counts raw <code>GnssFix</code> records counts two or three
+streams at once.</strong></p>
+
+<table>
+<thead>
+<tr><th>fixture</th><th>raw records</th><th>epochs</th><th>per provider</th></tr>
+</thead>
+<tbody>
+<tr><td><code>track-aruani-s1-20261107</code></td><td>2006</td><td>682</td><td><code>gps</code> 662, <code>gps/legacy</code> 662, <code>FUSED</code> 682</td></tr>
+<tr><td><code>road-bangalore-pocket-r3-20261106</code></td><td>2907</td><td>1589</td><td><code>gps</code> 1444, <code>FUSED</code> 1463</td></tr>
+<tr><td><code>road-bangalore-pocket-r1-20261106</code></td><td>1482</td><td>792</td><td><code>gps</code> 695, <code>FUSED</code> 787</td></tr>
+<tr><td><code>track-aruani-s1-20261101</code></td><td>1012</td><td>1012</td><td><code>gps</code> 1012 — <strong>single-provider</strong></td></tr>
+<tr><td><code>road-bangalore-pocket-20261028</code></td><td>305</td><td>305</td><td><code>gps</code> 305 — <strong>single-provider</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The first row re-measured here on 2026-11-13</strong> with
+<code>tdb map --provider</code>: 662 + 682 + 662 = <strong>2006 exactly</strong>. Every log
+written before format v3 carries no provider byte and reads back as <code>gps</code>, so a
+single-provider log is ordinary rather than suspicious.</p>
+
+<h3 id="how-far-apart-the-providers-are-within-one-epoch">How far apart the providers are within one epoch — up to 59 m on a road log</h3>
+
+<p>Measured as a distance in metres rather than by coordinate equality, which is what changes the
+answer:</p>
+
+<table>
+<thead>
+<tr><th>fixture</th><th>multi-record epochs</th><th>&gt;0.10 m</th><th>&gt;0.50 m</th><th>&gt;1 m</th><th>&gt;5 m</th><th>max</th></tr>
+</thead>
+<tbody>
+<tr><td><code>track-aruani-s1-20261107</code></td><td>662</td><td>122</td><td>60</td><td>21</td><td>0</td><td><strong>2.1 m</strong></td></tr>
+<tr><td><code>road-bangalore-pocket-r3-20261106</code></td><td>1318</td><td>229</td><td>227</td><td>222</td><td>129</td><td><strong>34.3 m</strong></td></tr>
+<tr><td><code>road-bangalore-pocket-r1-20261106</code></td><td>690</td><td>61</td><td>59</td><td>55</td><td>36</td><td><strong>59.1 m</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>"Roughly 1–2 m" holds only for the Aruani log</strong> — only 21 of its epochs exceed
+1 m. <strong>On the road logs it is far worse:</strong> 129 epochs on r3 spread by over 5 m, one
+by 34 m, and r1 reaches 59 m. Those are the logs most like what a phone produces on a road, which
+is where the next ride happens. A trajectory drawn from an unfiltered record stream is not any one
+receiver's trajectory, and on a road log it is wrong by tens of metres rather than by
+centimetres.</p>
+
+<h3 id="every-non-finite-speed-is-a-fused-record">Every non-finite speed on the road logs is a <code>FUSED_PROVIDER</code> record</h3>
+
+<table>
+<thead>
+<tr><th>fixture</th><th><code>gps</code></th><th><code>gps/legacy</code></th><th><code>FUSED</code></th><th>total</th></tr>
+</thead>
+<tbody>
+<tr><td><code>road-bangalore-pocket-r3-20261106</code></td><td><strong>0</strong></td><td>—</td><td><strong>49</strong></td><td>49</td></tr>
+<tr><td><code>road-bangalore-pocket-r1-20261106</code></td><td><strong>0</strong></td><td>—</td><td><strong>32</strong></td><td>32</td></tr>
+<tr><td><code>track-aruani-s1-20261107</code></td><td><strong>1</strong></td><td>1</td><td>1</td><td>3</td></tr>
+</tbody>
+</table>
+
+<p>So <code>road-bangalore-pocket-r3</code>'s "49 of 2907 fixes carry no speed" is
+<strong>entirely one stream, and it is not the stream we consume</strong>. Filtering to
+<code>gps</code> makes that log draw a proper speed-coloured trajectory — 310 distinct stroke
+colours instead of the flat grey fallback. <strong>On the Aruani log it does not:</strong> the
+<code>gps</code> stream carries 1 non-finite speed of 662, re-measured here on 2026-11-13, and
+<strong>one bad fix still turns the whole map grey</strong>. That is a stronger argument for
+fixing the <code>:core</code> <code>NaN</code> defect than before, because the fallback is now
+triggered by a single fix rather than by a stream that should never have been drawn.</p>
+
+<p><em>Every figure in the three tables above except the ones marked as re-measured was taken by
+the session that did the provider work on 2026-11-08. The first row of the first table and the
+Aruani non-finite count were re-measured on 2026-11-13 and matched; the rest were not.</em></p>
+
+<p><strong>One observation from the overlay, worth keeping because it is data rather than a
+bug.</strong> The two 2026-11-01 Aruani sessions drawn over each other sit <strong>60–70 m apart
+at the extremes while their centroids agree to about 10 m</strong> — two recordings with large
+excursions in different directions. A self-overlay test (a session over itself, asserting the two
+line sets are byte-identical) rules out the projection, so that spread is the receiver, and it is
+the kind of thing a picture shows and a table does not.</p>
+
+<hr>
+
+<h2 id="two-phones-two-app-instances-one-walk-2026-11-08">Two phones, two app instances, one walk — 2026-11-08, and the Pixel's first measured numbers</h2>
+
+<p><strong>Four logs recorded simultaneously</strong>: the Note&nbsp;10 and the Pixel&nbsp;10,
+each running <strong>two installs of the same build</strong>
+(<code>0.1.0-phase0+650b61d</code>, the second as <code>…-probe</code> — the
+<a href="15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type"><code>probe</code>
+build type</a> exists so a second GNSS consumer can be our own app rather than somebody
+else's). One 700&nbsp;m walk, about four minutes, all four overlapping, mount recorded as
+<code>tank bag</code>. All four logs and all four capability probes are committed under
+<code>tests/fixtures/sessions/</code>.</p>
+
+<p>This is the data behind
+<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>, which made the
+Pixel&nbsp;10 the primary device. <strong>Every figure below was re-measured from the committed
+fixtures on 2026-11-13</strong> rather than copied from the session that recorded them.</p>
+
+<div class="status-card">
+<p><strong>What this is, and what it is not.</strong> A plumbing fixture and a device
+comparison — the before-you-leave check for a road ride that did not happen. <strong>Nothing
+here supports a claim about riding</strong>, and at 700&nbsp;m the absolute distance figures
+carry <strong>no reference of any kind</strong>: there is no odometer reading for this walk. The
+ratios are the only distance numbers worth reading, and even they are four minutes long.</p>
+</div>
+
+<h3 id="two-instances-of-our-app-do-not-disturb-each-other">Two instances of our own app recording at once do not disturb each other</h3>
+
+<p>The first direct test of the two-consumer hypothesis on the <em>position</em> channel. On each
+phone, the two installs recorded the same walk at the same time.</p>
+
+<table>
+<thead>
+<tr><th>main vs probe install</th><th>Note 10 pair</th><th>Pixel pair</th></tr>
+</thead>
+<tbody>
+<tr><td>chord km, Doppler km, chord/Doppler</td><td>0.682 / 0.564 / 1.208 on both — <strong>±0.0&nbsp;%</strong></td><td>0.706 / 0.719 / 0.981 on both — <strong>±0.0&nbsp;%</strong></td></tr>
+<tr><td>top km/h, mean moving km/h, moving s</td><td>35.3 / 17.2 / 137 on both — <strong>±0.0&nbsp;%</strong></td><td>35.4 / 18.0 / 131 on both — <strong>±0.0&nbsp;%</strong></td></tr>
+<tr><td>dropouts</td><td>1 and 1</td><td>2 and 2</td></tr>
+<tr><td>median satellites</td><td>24.0 and 24.0</td><td>24.0 and <strong>23.0</strong></td></tr>
+<tr><td>median h-accuracy, <code>gps</code> stream</td><td>8.0 and 8.0&nbsp;m</td><td>8.2 and <strong>8.7</strong>&nbsp;m</td></tr>
+<tr><td>fix counts</td><td>190 and 236 usable</td><td>224 and 267 usable</td></tr>
+</tbody>
+</table>
+
+<p><strong>The Note&nbsp;10 pair agrees on every row.</strong> The Pixel pair agrees exactly on
+every distance and speed row and differs on two "how well it was seen" rows —
+<strong>and those two are not evidence of interference</strong>, because the two sessions do not
+cover the same minutes: the probe install ran 290&nbsp;s against the main install's 247&nbsp;s,
+overlapping 247&nbsp;s, so a whole-session median is taken over a different population on each
+side. The fix counts differ for the same reason; the sessions were started 40&nbsp;s apart.
+<em>[Recorded because the session that took these figures reported every row on both phones as
+within +0.0&nbsp;%, which is right for the Note&nbsp;10 pair and not quite right for the
+Pixel's.]</em></p>
+
+<p><strong>What it establishes, and the boundary.</strong> Two full-tracking clients of our own
+app, on one receiver, both served — on the position channel. It does <strong>not</strong>
+establish that two raw-measurement clients can share the <em>BCM4775</em>: see the Note&nbsp;10's
+zero below, which is the unexplained part of this day.</p>
+
+<h3 id="the-two-receivers-are-not-comparable">The two receivers are not comparable, over the same minutes and the same sky</h3>
+
+<table>
+<thead>
+<tr><th></th><th>Note 10 (SM-N970F, Android 12, API 31)</th><th>Pixel 10 (frankel, Android 17, API 37)</th></tr>
+</thead>
+<tbody>
+<tr><td>raw GNSS measurements</td><td><strong>0 in both logs</strong>, 0.00&nbsp;Hz</td><td>10,892 and 12,563 at <strong>1.00&nbsp;Hz, 0.0&nbsp;% jitter, no gaps</strong></td></tr>
+<tr><td>satellites the capability probe saw</td><td><strong>0</strong>, observation window <strong>0.0&nbsp;s</strong></td><td>43 and 46, windows 29.3 and 30.0&nbsp;s</td></tr>
+<tr><td>bands</td><td>none reported; single-band 1575.42&nbsp;MHz hardware</td><td><strong>dual</strong> — nine carriers including L5 at 1176.45&nbsp;MHz</td></tr>
+<tr><td>carrier phase (ADR)</td><td>absent</td><td>present — <strong>6,229 of 10,892 valid (57.2&nbsp;%)</strong>, 25.1 valid of 43.9 per epoch</td></tr>
+<tr><td>receiver clock</td><td>absent</td><td>present</td></tr>
+<tr><td>TDCP verdict</td><td><code>NOT READY — missing carrier phase (ADR), receiver clock</code></td><td><strong><code>READY — this session can support TDCP</code></strong></td></tr>
+<tr><td>fix rate</td><td>1.00&nbsp;Hz, 609 and 754 fixes</td><td><strong>2.13&nbsp;Hz</strong>, 800 and 938 fixes</td></tr>
+<tr><td>median h-accuracy, <strong>all fixes</strong></td><td>8.00&nbsp;m</td><td>6.80 and 7.14&nbsp;m</td></tr>
+<tr><td>median h-accuracy, <strong><code>gps</code> stream only</strong></td><td>8.0&nbsp;m</td><td>8.2&nbsp;m</td></tr>
+<tr><td>median satellites used, <code>gps</code> stream</td><td>24.0</td><td>24.0</td></tr>
+<tr><td>GNSS hardware</td><td>Broadcom BCM4775, <code>yearOfHardware</code> <strong>2016</strong></td><td>S.LSI K042, <code>yearOfHardware</code> <strong>2023</strong></td></tr>
+<tr><td>accel / gyro</td><td><strong>500.0&nbsp;Hz</strong>, 0.0&nbsp;% jitter</td><td>400&nbsp;Hz rated, <strong>402.2&nbsp;Hz measured</strong>, 0.4&nbsp;% jitter</td></tr>
+<tr><td>gyro FIFO</td><td><strong>none</strong> — <code>fifoMaxEventCount: 0</code></td><td>3000 events, reserved</td></tr>
+<tr><td><code>SensorDirectChannel</code></td><td><strong>no</strong>, on any sensor</td><td><strong>yes</strong> — accel and gyro at rate level 3</td></tr>
+<tr><td>barometer</td><td>10&nbsp;Hz</td><td>25&nbsp;Hz</td></tr>
+<tr><td>max C/N0 the probe saw</td><td><code>null</code></td><td>45.9 and 45.2&nbsp;dB-Hz</td></tr>
+</tbody>
+</table>
+
+<p><strong>Two rows deserve their populations named</strong>, because this document has already
+been caught once on exactly that (the <code>providers</code>&nbsp;/&nbsp;<code>inspect</code>
+h-accuracy disagreement). <code>tdb inspect</code>'s median h-accuracy is over <em>all</em>
+fixes, every provider stream included; <code>tdb versus</code>'s is over the <code>gps</code>
+stream alone. <strong>On the <code>gps</code> stream the two phones' median h-accuracy is the
+same to within a ladder step — 8.0 against 8.2&nbsp;m — and their median satellites used is
+identical at 24.</strong> The Pixel's 6.80&nbsp;m is a real figure over a different population,
+and the honest summary is that <strong>the Pixel's advantage on this walk is in its channels and
+its rate, not in the accuracy the <code>gps</code> stream reported.</strong></p>
+
+<p><code>walk-twoapp-pixel-main-20261108.tdblog</code> is the <strong>first session this project
+has recorded that reports <code>READY</code> for TDCP from a receiver also carrying dual-band
+measurements</strong>. Its caveats are printed with the verdict and belong with it everywhere it
+is quoted: <strong>687 ADR resets, 1,813 cycle slips</strong>, and only 57&nbsp;% of measurements
+carrying valid accumulated delta range. The probe install reads the same way — 7,052 of 12,563
+valid, 56.1&nbsp;%.</p>
+
+<h3 id="the-note-10-opened-a-778-s-fix-hole-on-a-walk">The Note 10 opened a 7.78 s fix hole on a 700 m walk — and the Pixel did not</h3>
+
+<p><strong>New on 2026-11-13, found while re-measuring the fixtures, and not reported by the
+session that recorded them.</strong> Per <code>tdb inspect</code>'s channel table, over the same
+minutes and the same sky:</p>
+
+<table>
+<thead>
+<tr><th>log</th><th><code>gnss_fix</code> gaps</th><th>worst</th></tr>
+</thead>
+<tbody>
+<tr><td><code>walk-twoapp-note10-main</code></td><td><strong>3</strong></td><td><strong>7.78&nbsp;s</strong></td></tr>
+<tr><td><code>walk-twoapp-note10-probe</code></td><td><strong>3</strong></td><td><strong>7.78&nbsp;s</strong> — the same instant, seen by the other install</td></tr>
+<tr><td><code>walk-twoapp-pixel-main</code></td><td>none</td><td>1.00&nbsp;s</td></tr>
+<tr><td><code>walk-twoapp-pixel-probe</code></td><td>1</td><td>3.00&nbsp;s</td></tr>
+</tbody>
+</table>
+
+<p><strong>Read this with its limits, which are large.</strong> It is <em>not</em> the Aruani
+collapse: median satellites used stayed at 24 and median h-accuracy at 8&nbsp;m, where the
+Aruani failure sessions sat at 10 satellites and 24&nbsp;m. What it is, is a
+<strong>multi-second hole in the fix channel of the Note&nbsp;10, on a walk, in open sky, with
+the raw channel reporting nothing at all</strong> — reproduced identically in two independent
+installs at the same moment, which rules out one unlucky registration. Both reviews in
+<a href="reviews/">reviews/</a> have said that the failure "has never once reproduced on a
+road"; that sentence needs the qualifier that a 7.78&nbsp;s hole appeared away from a circuit
+on this walk, without the satellite collapse that accompanies it at Aruani. <strong>One walk,
+three gaps. It is a hint about where to look, not a reproduction.</strong></p>
+
+<h3 id="our-two-distance-methods-converge-on-one-phone-and-not-the-other">Our two distance methods converge on one phone and diverge by a fifth on the other</h3>
+
+<p><strong>The finding on this page most likely to change what gets built.</strong> Same walk,
+same minutes, the <code>gps</code> stream on both sides:</p>
+
+<table>
+<thead>
+<tr><th></th><th>chord sum</th><th>±</th><th>Doppler integration</th><th>±</th><th>chord ÷ Doppler</th></tr>
+</thead>
+<tbody>
+<tr><td>Note 10</td><td>0.682 km</td><td>0.145</td><td>0.564 km</td><td>0.003</td><td><strong>1.208</strong></td></tr>
+<tr><td>Pixel 10</td><td>0.706 km</td><td>0.169</td><td>0.719 km</td><td>0.042</td><td><strong>0.981</strong></td></tr>
+</tbody>
+</table>
+
+<p>Two independent methods <strong>agreeing to 2&nbsp;% on one phone and disagreeing by
+21&nbsp;% on the other</strong>, over the same ground at the same time. That is the first
+evidence that the chord-over-Doppler excess this project has chased since 2026-11-06 is a
+<strong>receiver artefact rather than a property of chord summing</strong> — which is how
+<a href="18-what-the-competitors-do.html#12-distance-is-summed-from-positions-not-integrated-from-speed">18
+§1.2</a> and <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>
+have both framed it.</p>
+
+<p><strong>What it does not do.</strong> It does not say which method is right, on either phone.
+Both phones could be wrong; the Pixel's two methods could be agreeing on the same error. There
+is <strong>no odometer reading, no reference and no second instrument</strong> for this walk, and
+700&nbsp;m is short enough that 20&nbsp;m of accumulated position noise is 3&nbsp;%.
+<strong>It points; it does not settle.</strong> The odometer ride
+(<a href="reviews/odometer-ride.html">reviews/odometer-ride.html</a>) remains the only thing
+that discriminates between the two methods, and it has not happened.</p>
+
+<h3 id="why-the-note-10-returned-no-raw-measurements-is-unexplained">Why the Note 10 returned no raw measurements at all is unexplained</h3>
+
+<p>The capability probes are themselves the evidence, and both Note&nbsp;10 profiles say the same
+thing:</p>
+
+<pre><code>"hasRawMeasurementSupport": true,
+"measuredMeasurementRateHz": null,
+"constellationsSeen": [],
+"carrierFrequenciesHz": [],
+"satellitesSeen": 0,
+"observationWindowSeconds": 0.0,
+"notes": "Raw GNSS registered but produced nothing in 0s. No valid carrier phase:
+          Doppler velocity only, no TDCP. Single band only: expect more multipath
+          than a dual-band phone."</code></pre>
+
+<p>So the capability probe saw the same failure the capture did — which is why "the probe run was
+too short" is not the explanation. Meanwhile <strong>fixes, GNSS status and 191 navigation
+messages all arrived</strong>. <strong>Three of four GNSS channels working is a harder failure to
+explain than none.</strong></p>
+
+<p><strong>Our own code is ruled out.</strong> Between the build that recorded 30,596 raw
+measurements on 2026-11-07 and this one, the only changes under <code>app/</code> are the
+<code>probe</code> build type and a manifest label placeholder;
+<code>CaptureService</code>'s registration of
+<code>registerGnssMeasurementsCallback</code> is byte-identical and unconditional; and neither
+log records a capture error, so nothing threw.</p>
+
+<p><strong>Two candidates remain, and one four-minute recording separates them:</strong></p>
+
+<table>
+<thead>
+<tr><th>candidate</th><th>what a single-instance recording would show</th></tr>
+</thead>
+<tbody>
+<tr><td>The BCM4775 serves only <strong>one</strong> full-tracking measurement client, and the second install took it</td><td>raw measurements return, at roughly 1&nbsp;Hz, with one install running</td></tr>
+<tr><td>That phone's raw path has <strong>stopped working</strong></td><td>still zero, with one install running</td></tr>
+</tbody>
+</table>
+
+<p><strong>The single-instance recording on the Note&nbsp;10 has never been made.</strong> It is
+the open action from this day, it needs a driveway and four minutes, and until it is done the
+two-consumer hypothesis is exonerated on the position channel only. Note that the Pixel
+<em>cannot</em> settle it: two raw clients were served completely on the K042, and the chipsets
+differ, so that is evidence about the K042 and nothing else.</p>
+
+<h3 id="both-pixel-logs-fail-their-own-integrity-check">Both Pixel logs fail their own integrity check — 10 out-of-order timestamps each</h3>
+
+<p><code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code> on both Pixel logs, where both
+Note&nbsp;10 logs are <code>clean</code>. <strong>Exactly 10 in each</strong>, on sessions of
+248.2&nbsp;s and 293.2&nbsp;s — so it does <strong>not</strong> scale with session length the way
+the 2026-11-06 steps did (5, 1 and 63 across three sessions of different lengths), which is the
+reason those were attributed to provider interleave.</p>
+
+<p><strong>This is ours</strong> — our writer, or how Android 17 delivers location callbacks —
+<strong>and it is unexplained.</strong> Ingest drops such fixes and reports the count
+(<code>Session.outOfOrderDropped</code>), so nothing silently believes them, and 10 fixes of 800
+is not a measurement problem today. <strong>It is on the list because the Pixel is now the
+primary device and its logs do not currently pass their own integrity check</strong>
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html#what-it-costs">ADR 0021</a>).
+Per-provider monotonicity has not been checked here either, for the same reason as 2026-11-06:
+<code>tdb fixes</code> emits no provider column.</p>
+
+<h3 id="how-to-reproduce-the-two-phone-walk">How to reproduce any of this</h3>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; git lfs pull &amp;&amp; ./tdb inspect tests/fixtures/sessions/walk-twoapp-pixel-main-20261108.tdblog</code></pre>
+
+<pre><code class="language-bash">cd ~/Projects/trackday-buddy &amp;&amp; ./tdb versus tests/fixtures/sessions/walk-twoapp-note10-main-20261108.tdblog tests/fixtures/sessions/walk-twoapp-pixel-main-20261108.tdblog</code></pre>
+
+<p>Swap in <code>-probe</code> for either side to compare the two installs on one phone. The
+capability probes are the four <code>*-device-profile-20261108.json</code> files beside the logs
+and are plain JSON.</p>
+
+<hr>
+
 <h2 id="the-gate-command-fails-when-app-is-absent-2026-11-08">Measured 2026-11-08: the documented gate command <em>fails</em> when <code>:app</code> is absent</h2>
 
 <p><a href="11-engineering.html#5-accuracy-gates">11 §5</a> records that the gate “can

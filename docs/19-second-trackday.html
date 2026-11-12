@@ -369,10 +369,34 @@ with them.</p>
 <tbody>
 <tr><td>The Note 10's position engine fails on its own, with one app, at this circuit</td><td><strong>Proven.</strong> (a) and (b), on 2026-11-01 data where only our app was running.</td></tr>
 <tr><td>RaceChrono on the Note 10 produces a Note 10 answer, not a RaceChrono answer</td><td><strong>Proven.</strong> <a href="#21-the-tables">§2.1</a>, both reference sessions.</td></tr>
-<tr><td>Two apps never add <em>any</em> harm</td><td><strong>Not proven.</strong> These data cannot exclude a smaller additive effect. Nothing here compares one app and two on the same day, at the same circuit, in the same pocket.</td></tr>
-<tr><td>Parth's Pixel incident — RaceChrono and LapTrophy together, garbage on both</td><td><strong>Unexplained.</strong> A different phone, a different pair of apps, and no log. Nothing above accounts for it, and nothing above says it did not happen.</td></tr>
+<tr><td>Two apps never add <em>any</em> harm</td><td><strong>Not proven by this day's data</strong> — these cannot exclude a smaller additive effect, and nothing here compares one app and two on the same day, at the same circuit, in the same pocket. <strong>Directly tested off-track on 2026-11-08 and the position channel came back clean</strong> — see the card below.</td></tr>
+<tr><td>Parth's Pixel incident — RaceChrono and LapTrophy together, garbage on both</td><td><strong>Unexplained.</strong> A different phone, a different pair of apps, and no log. Nothing above accounts for it, and nothing above says it did not happen. <strong>Still unexplained after 2026-11-08</strong>: two instances of <em>our</em> app on a Pixel disturbed nothing, which says nothing about those two apps.</td></tr>
 </tbody>
 </table>
+
+<div class="status-card">
+<p><strong>The two-app hypothesis has had its direct test, 2026-11-08 — on the position channel,
+off a track, and it exonerates two apps there.</strong> Four logs recorded simultaneously: the
+Note&nbsp;10 and the Pixel&nbsp;10, each running <em>two installs of our own app</em> over one
+700&nbsp;m walk. On the Note&nbsp;10 the two installs agree to <strong>±0.0&nbsp;%</strong> on
+every row <code>tdb versus</code> prints — distance both ways, top speed, moving seconds,
+dropouts, median satellites, median h-accuracy. Two of the heaviest consumers that could exist on
+that phone, and the position channel does not notice
+(<a href="16-what-we-measured.html#two-phones-two-app-instances-one-walk-2026-11-08">16</a>,
+<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>).</p>
+<p><strong>What it does not touch, and the overstatement to avoid.</strong> It was a walk in open
+sky, where this receiver works; §3's collapse has never been reproduced off a circuit. It covers
+the <em>position</em> channel only — on the same walk the Note&nbsp;10's <em>raw</em> channel
+returned <strong>zero measurements to either instance</strong>, which is a second-consumer
+candidate of its own and is unexplained; a <strong>single-instance recording on the
+Note&nbsp;10</strong> would separate "one raw client at a time" from "this phone's raw path has
+stopped working", and has not been made. And <strong>the Pixel cannot settle whether two raw
+clients break a <em>2016</em> chipset</strong> — two were served completely on its 2023 K042,
+and the chipsets differ.</p>
+<p><strong>The part of §3.6 that was waiting on a build change is done.</strong> "A second build
+of our own app, via <code>applicationIdSuffix</code>" is no longer hypothetical: the
+<code>probe</code> build type exists and this walk is that experiment, run on both phones.</p>
+</div>
 
 <p>So the answer to the question as asked is: <strong>the device fault is established, and the
 two-app hypothesis is not needed to explain anything we have measured.</strong> That is not the
@@ -400,7 +424,7 @@ descending order of how closely each matches the real case:</p>
 <tr><th>second consumer</th><th>why it is the right probe</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>A second build of our own app</strong>, via <code>applicationIdSuffix</code></td><td>An <em>identical</em> request profile, raw measurements included — the heaviest possible second consumer, and the closest thing to a worst case. Two of our own installs can be started and stopped freely with no track selected.</td></tr>
+<tr><td><strong>A second build of our own app</strong>, via <code>applicationIdSuffix</code> — <strong>built, and run on 2026-11-08</strong></td><td>An <em>identical</em> request profile, raw measurements included — the heaviest possible second consumer, and the closest thing to a worst case. Two of our own installs can be started and stopped freely with no track selected. <strong>The <code>probe</code> build type now exists</strong> (<a href="15-android-build-and-install.html#a-second-install-of-our-own-app-the-probe-build-type">15</a>), and the walk of 2026-11-08 is this cell, run on both phones: <strong>no effect on the position channel</strong>.</td></tr>
 <tr><td><strong>Google's GNSSLogger</strong></td><td>Third-party, so it is a genuinely separate app rather than a second copy of ours, and it also requests raw measurements. Tests whether "a second app" matters as distinct from "a second request".</td></tr>
 <tr><td><strong>Google Maps, navigating</strong></td><td>A light, location-only consumer. If even this moves the fix stream, the effect is about any second consumer rather than about raw measurements.</td></tr>
 </tbody>
@@ -438,19 +462,22 @@ separate them.</li>
 
 <h2 id="5-decisions-not-taken">5. Decisions this day raised and did not take</h2>
 
-<p>Three of the four remain Parth's, and all of them are on the
-<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a>.
-<strong>Nothing here decides any of them.</strong></p>
+<p><strong>Two of the four remain Parth's</strong> — both are on the
+<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a>, and
+<strong>nothing here decides either.</strong> <em>[Was "three of the four" until 2026-11-13,
+when the device question was answered.]</em></p>
 
 <ol>
-<li><strong>Which phone is primary.</strong> <code>CLAUDE.md</code> names the Note&nbsp;10
-primary and the Pixel&nbsp;10 fallback. Two trackdays now say that is backwards for
-<em>capture</em>. It was asked and is unanswered. Note what it is not: a device difference is a
-legitimate diagnosis and never a legitimate resolution
-(<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>), so this is a
-question about which phone the work is developed and validated on, not about shipping a
-Pixel-only app. Every number in <a href="16-what-we-measured.html">16</a> is a Note&nbsp;10
-number, so switching means re-running the capability probe.</li>
+<li><strong><del>Which phone is primary.</del> Answered 2026-11-13 — the Pixel&nbsp;10 is
+primary, the Note&nbsp;10 secondary and kept</strong>
+(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>, Parth's call).
+Decided on the capability evidence from the two-phone walk of 2026-11-08 rather than on this
+day's data. <strong>It changed nothing this page measured, and it is not a resolution of
+anything:</strong> a device difference is a legitimate diagnosis and never a legitimate
+resolution (<a href="decisions/0017-the-app-must-not-be-device-specific.html">ADR 0017</a>), so
+this was always a question about which phone the work is developed and validated on, not about
+shipping a Pixel-only app. Every number in <a href="16-what-we-measured.html">16</a> is still a
+Note&nbsp;10 number, and <strong>no session has been ridden on the primary device.</strong></li>
 <li><strong>ADR 0018's fate</strong>, given
 <a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>. Superseded,
 or amended with its primary tier re-justified on narrower grounds. 0020 sets out both and

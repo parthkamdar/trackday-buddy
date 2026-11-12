@@ -103,6 +103,23 @@ recovery, week unrolling, the orbit model, satellite velocity, the line of sight
 <code>pseudorangeRateMps</code> sign convention and the least squares at once, and it is asserted
 in CI. <strong>The path works. It just does not pay.</strong></p>
 
+<div class="status-card">
+<p><strong>A third candidate appeared on 2026-11-08, and it is not on this page: the gap may be
+a property of the receiver.</strong> This ADR reasons about chord-summing and Doppler
+integration as two <em>methods</em>, and asks which recovers the missing distance. On one
+700&nbsp;m walk recorded simultaneously by two phones, <strong>chord ÷ Doppler was 1.208 on the
+Note&nbsp;10 and 0.981 on the Pixel&nbsp;10</strong> — the two methods diverging by a fifth on
+one receiver and agreeing to 2&nbsp;% on the other, over the same ground at the same time
+(<a href="../16-what-we-measured.html#our-two-distance-methods-converge-on-one-phone-and-not-the-other">16</a>,
+<a href="0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>).</p>
+<p><strong>Nothing on this page is retracted.</strong> The 1.039 ratio, the clock-drift
+validation to 0.07–0.2&nbsp;% and the negative answer to B8 were all measured on 2026-11-07
+Note&nbsp;10 data and are unaffected. What changes is the <em>shape</em> of the open question:
+"which method recovers the distance" may be the wrong question, and "which receiver loses it"
+may be the right one. <strong>One four-minute walk, no odometer, no reference</strong> — it
+points, it does not settle, and the odometer ride is still the only discriminator.</p>
+</div>
+
 <h3 id="two-caveats-a-negative-result-has-to-carry">Two caveats a negative result has to carry</h3>
 
 <ul>

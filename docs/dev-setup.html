@@ -75,9 +75,115 @@ adb pull /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/&lt;name&gt;.
 <p>When a number in <code>inspect</code> looks wrong, dump the channel behind it and check by hand. Both dumps are raw: no smoothing, no filtering, no unit conversion.</p>
 <pre><code class="language-bash">./tdb fixes &lt;name&gt;.tdblog &gt; fixes.csv          # one row per GNSS fix
 ./tdb imu   &lt;name&gt;.tdblog --every 10 &gt; imu.csv # every 10th accel and gyro sample</code></pre>
+<h3 id="how-far-did-it-go-both-ways">How far did it go — both ways at once</h3>
+
+<pre><code class="language-bash">./tdb ride &lt;name&gt;.tdblog</code></pre>
+
+<p>Prints a <code>HOW FAR, BOTH WAYS</code> block: the <strong>chord sum</strong> and the
+<strong>Doppler integration</strong> side by side, each with its uncertainty, the signed
+difference between them, the ratio, and which provider stream they were measured from. It exists
+because the two methods disagree and which is right is unsettled
+(<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>,
+<a href="16-what-we-measured.html#our-two-distance-methods-converge-on-one-phone-and-not-the-other">16</a>),
+and a single distance figure hides that.</p>
+
+<p>Two things it is careful about. The headline <code>distance</code> row is labelled
+<code>chord sum</code> — <strong>what the pipeline returns today, not a claim that the chord is
+the better one</strong>. And when the two disagree by more than both uncertainties together it
+says so outright, because a reader trusting the ± would otherwise conclude they agree.</p>
+
+<div class="status-card">
+<p><strong><code>tdb ride</code> is honest about its method and the phone's debrief is
+not.</strong> <code>SessionDigest</code> in <code>:core</code> appends, unconditionally,
+<em>"Distance and speed come from the receiver's Doppler channel, not from differencing
+positions."</em> <strong>That is false</strong> — the number is the chord sum, and has been since
+<code>PathLength</code> changed method on 2026-11-06. <code>tdb</code> suppresses the sentence by
+prefix as a <em>labelled workaround</em>, and a test asserts <code>:core</code> still emits it so
+that the test fails and says to drop the workaround once the real fix lands. <strong>Every other
+caller still prints it, the phone's own debrief included</strong>
+(<a href="STATUS.html#defects-found-and-not-yet-fixed">STATUS, defect list</a>).</p>
+</div>
+
+<h3 id="two-of-our-own-logs-side-by-side">Two of our own logs of one ride, side by side</h3>
+
+<pre><code class="language-bash">./tdb versus a.tdblog b.tdblog</code></pre>
+
+<p>Every row for both logs, with <strong>B as a percentage change from A</strong>: chord km and
+Doppler km each with ±, chord/Doppler, top speed, mean moving speed, moving seconds, fix count,
+usable count, rate, dropouts, median satellites, median horizontal accuracy — plus each
+session's device and build from its manifest. <code>--provider gps|fused|gps-legacy</code>,
+default <code>gps</code>, and <strong>the same stream on both sides</strong>: comparing one
+phone's <code>gps</code> against the other's <code>FUSED_PROVIDER</code> would produce a
+difference that is purely an artefact of the choice.</p>
+
+<p>This is a different question from <code>tdb compare</code>, which reads <em>another system's</em>
+lap list. <code>versus</code> is two of <strong>our own</strong> logs of one ride — two phones, or
+two installs on one phone.</p>
+
+<p><strong>It aligns nothing sample by sample, and says why.</strong>
+<code>elapsedRealtimeNanos</code> counts from each phone's own boot, so the two logs' timestamps
+are not on one axis, and the per-fix record carries no GNSS time to put them on one. So a route
+ridden slightly differently by two phones is indistinguishable here from a receiver measuring it
+differently. It prints each session's wall-clock window and their overlap — from the manifests,
+used for nothing else — which doubles as the check that both recorders actually started. And it
+says plainly that <strong>neither side is a reference</strong>.</p>
+
 <p>To <em>look</em> at a session rather than read it, draw it:</p>
 <pre><code class="language-bash">./tdb map &lt;name&gt;.tdblog --track tracks/aruani-grid.tdbtrack --out map.svg</code></pre>
 <p>The trajectory is coloured by speed, relative to that session, and every GNSS fix is drawn as a dot so the 1 Hz sampling is visible rather than hidden behind interpolation. A track file's timing lines are laid over it — red for the start/finish, amber for sectors and unclassified lines, dashed when the file carried no bearing. This is how you check that a start/finish line is where you think it is, which is not a question any table of numbers can answer.</p>
+<h3 id="two-rides-on-one-map">Two rides on one map</h3>
+
+<pre><code class="language-bash">./tdb map a.tdblog --overlay b.tdblog --out maps/both.svg</code></pre>
+
+<p>Draws the second ride over the first <strong>in the first session's ENU frame</strong>, with
+the two sets of bounds unioned so neither is cropped and both are at one scale. A second scene
+with its own frame would place the second ride relative to where <em>it</em> started and draw a
+divergence that was not there. <strong>Colour means which log</strong> — cyan the base, orange
+the overlay, named in the legend — not speed, because two speed-coloured lines over each other
+cannot be told apart. A single-ride map is unchanged and still coloured by speed.</p>
+
+<div class="status-card">
+<p><strong><code>--provider</code>, and why a map without it was wrong.</strong> On a format-v3
+or later log there is one fix record per epoch <em>per registered provider</em>
+(<a href="decisions/0014-record-two-location-providers-at-once.html">ADR 0014</a>).
+<code>MapSvg</code> ignored <code>GnssFix.provider</code> and drew all of them as one polyline:
+<strong>2006 fixes where <code>tdb versus</code> reported 662</strong> for the same session, with
+123 of 682 epochs disagreeing by 1–2&nbsp;m. <strong>The drawn line was an interleave of three
+streams and was not any one receiver's trajectory.</strong></p>
+<p><code>./tdb map &lt;log&gt; --provider gps|fused|gps-legacy</code>, default <code>gps</code>,
+same spelling and same parser as <code>versus</code> and <code>ride</code>. After the fix
+662&nbsp;<code>gps</code> + 682&nbsp;<code>fused</code> + 662&nbsp;<code>gps-legacy</code> = 2006
+exactly, the provider is named in the console line <em>and</em> in the SVG legend, and a test
+pins map's drawn count to <code>versus</code>'s for all three streams. The KDoc on the field had
+stated the rule outright: <em>"Nothing downstream may assume one provider again."</em></p>
+<p><strong>Still carrying the same blind spot:</strong> <code>tdb fixes</code> emits no provider
+column and does no filtering, so on a v3+ log its CSV is that same three-stream interleave with
+nothing in it to separate them.</p>
+</div>
+
+<div class="status-card">
+<p><strong>Two things about the map that are workarounds, not fixes.</strong></p>
+<p><strong>1. A grey map means <code>:core</code> poisoned the speed ramp.</strong>
+<code>MapScene.of</code> takes top speed as <code>fixes.maxOfOrNull { it.speedMps }</code>, so
+<strong>one non-finite speed makes it <code>NaN</code></strong> and
+<code>SpeedScale.rgb</code> throws <code>Cannot round NaN value</code> —
+<code>fraction.coerceIn(0.0, 1.0)</code> passes <code>NaN</code> straight through, because every
+comparison against <code>NaN</code> is false. <strong>Before this was worked around,
+<code>tdb map</code> could not open a single committed real session.</strong> <code>replay/</code>
+now checks first and falls back to one flat grey with <em>"no speed reported for N of M fixes, so
+colour means nothing"</em> in the legend — <strong>it invents no speed</strong>. Visible residue:
+such a session's legend reads <code>top 0 km/h</code>, because <code>topSpeedMps</code> is the
+same <code>NaN</code>. The real fix is in <code>:core</code> and is on the
+<a href="STATUS.html#defects-found-and-not-yet-fixed">defect list</a>.</p>
+<p><strong>2. Map's Doppler distance is a second arithmetic path.</strong> On
+<code>road-bangalore-pocket-r3</code>, <code>tdb map</code> reports <strong>6.75&nbsp;km</strong>
+where <code>tdb ride</code> reports <strong>6.684&nbsp;km</strong> — about 1&nbsp;% apart, because
+<code>MapSvg</code> reads raw <code>LogRecord.GnssFix</code> records and never builds a
+<code>Session</code>, so it applies no standstill gate and no ingest rejection. Both figures are
+labelled honestly and neither is wrong for its population, but <strong>conflicting Doppler
+distance figures are already an open problem here</strong> and this is one more of them.</p>
+</div>
+
 <p>To put a satellite image behind the map, add <code>--satellite</code>:</p>
 <pre><code class="language-bash">./tdb map &lt;name&gt;.tdblog --track tracks/aruani-grid.tdbtrack --satellite --out maps/aruani.svg</code></pre>
 <p>That needs a Mapbox access token. <strong>Never pass it as an argument</strong> — arguments are visible to every process on the machine and are saved into shell history. Use one of:</p>

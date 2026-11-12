@@ -126,6 +126,31 @@ comparison was our 1&nbsp;Hz stream against a resampled one
 the Note&nbsp;10, and the lap-count argument below — thirteen timed laps of an 812&nbsp;m
 circuit against our 7.64&nbsp;km — needs no second phone at all.</p>
 </div>
+
+<div class="status-card">
+<p><strong>Our <code>LocationRequest</code> is back off this list for the position channel,
+2026-11-08 — and this time with a direct test rather than an inference.</strong> Two installs of
+our own app, same build, recording the same walk at the same time, on each of two phones. On the
+Note&nbsp;10 the pair agree on chord distance, Doppler distance, top speed, mean moving speed,
+moving seconds, dropouts, median satellites and median h-accuracy to <strong>±0.0&nbsp;%</strong>
+— every row (<a href="16-what-we-measured.html#two-instances-of-our-app-do-not-disturb-each-other">16</a>).
+Two of the heaviest possible consumers, including raw measurements, and the position channel does
+not notice.</p>
+<p><strong>Three limits, and they matter.</strong> (1) It is a 700&nbsp;m walk in open sky, not a
+circuit — the collapse has never been reproduced off a track, so this tests the receiver where it
+works. (2) It exonerates the <em>position</em> channel only. On the same walk the Note&nbsp;10's
+<em>raw</em> channel returned <strong>nothing at all</strong> to either instance, which is a
+second-consumer candidate of its own and is
+<a href="16-what-we-measured.html#why-the-note-10-returned-no-raw-measurements-is-unexplained">unexplained</a>.
+(3) A single-instance recording on the Note&nbsp;10 would separate those two, and it has not been
+made.</p>
+<p><strong>One new fact that belongs to this section rather than to the device question.</strong>
+On that walk the Note&nbsp;10's fix channel opened <strong>three gaps, the worst 7.78&nbsp;s</strong>
+— the same instant in both installs — while the Pixel beside it had none worse than a second.
+Median satellites stayed at 24 and h-accuracy at 8&nbsp;m, so this is <em>not</em> the Aruani
+collapse. But it is the first multi-second fix hole this project has recorded away from a
+circuit, and "the failure has never once reproduced on a road" now needs that qualifier.</p>
+</div>
 <p><strong>Not the quality filter.</strong> Distance computed over <em>all raw fixes</em> and over <em>usable fixes only</em> differs by less than 1 % (6.541 vs 6.600 km in S1). Rejecting bad fixes costs nothing in distance.</p>
 <p><strong>The Doppler <em>method</em> is sound where the fix is sound.</strong> On the ride to the circuit, Doppler integration and chord-summing agree to <strong>3 %</strong> over 22 km (22.19 vs 22.86 km), at 1.36 × the straight-line distance — a normal road circuity. The arithmetic is not the problem.</p>
 <blockquote>

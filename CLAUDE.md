@@ -29,8 +29,11 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.ht
 
 ## Targets
 
-- **Devices:** Galaxy Note 10 primary, Pixel 10 fallback. Accuracy targets are
-  provisional until the capability probe runs on the Note 10 (doc 11 §3.1).
+- **Devices:** **Pixel 10 primary, Galaxy Note 10 secondary** — 2026-11-13,
+  [ADR 0021](docs/decisions/0021-the-pixel-10-is-the-primary-device.html). The probe has run
+  on both. The Note 10 is kept, not retired: every fixture comes from it and it is the hard
+  case. **Nothing is validated on the Pixel yet** — every number in
+  [16](docs/16-what-we-measured.html) is a Note 10 number.
 - **Tracks:** first validation at Aruani Grid (Bangalore kart track, ~1 km), then
   Velocity International Circuit; MMRT / Kari / CoASTT are the circuit set.
 - **Short tracks come first and are the harder case.** Every track-scale parameter —
