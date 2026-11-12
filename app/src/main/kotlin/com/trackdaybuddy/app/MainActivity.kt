@@ -1,21 +1,32 @@
 package com.trackdaybuddy.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -24,18 +35,21 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.trackdaybuddy.app.ui.MountChoice
+import com.trackdaybuddy.app.ui.Readiness
+import com.trackdaybuddy.app.ui.Readiness.Step
+import com.trackdaybuddy.app.ui.Readiness.StepStatus
 import com.trackdaybuddy.app.ui.StepState
 import com.trackdaybuddy.app.ui.elapsedLabel
 import com.trackdaybuddy.core.lap.LapDetector
-import com.trackdaybuddy.core.map.BackdropFrame
-import com.trackdaybuddy.core.track.TrackFrame
-import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.lap.MicroSectors
+import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.session.SessionCatalog
 import com.trackdaybuddy.core.session.SessionEntry
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionSummarizer
+import com.trackdaybuddy.core.track.TrackFrame
+import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogReader
 import java.io.File
@@ -43,268 +57,623 @@ import java.time.ZoneId
 import kotlin.concurrent.thread
 
 /**
- * Phase 0's throwaway capture screen.
+ * The one screen a stranger uses: set the phone up, press Start, press Stop, send the file.
  *
- * Deliberately crude: plain framework views, no androidx, no design. Its only jobs are
- * to run the capability probe and to record a log we can pull off the phone and replay
- * on the desktop. The real UI is phase 9 (docs/11-engineering.html §7), and building it
- * now would mean designing against capabilities we have not measured yet.
+ * Until 2026-11-13 this was a tester's screen — three tabs, numbered steps, a terminal —
+ * which worked for the person who wrote it and failed everyone else: on 2026-11-08 three
+ * of four installs had never run the capability probe, and pressing Record did nothing
+ * with no explanation. It is now written for someone the rider hands the phone to and
+ * tells "press start", and has to answer four questions on sight:
  *
- * Three tabs replace the original pile of buttons:
- *  - Actions: numbered steps in the order a tester uses them, with per-step state.
- *  - Logs: the existing terminal-style text area, unchanged.
- *  - Sessions: every recorded session, newest first, each openable.
+ *  - **What state am I in?** One banner at the top, always one of six states
+ *    ([Readiness.Banner]), each with its own colour, its own symbol and its own words, so
+ *    no two can be mistaken at a glance. Recording is a full-width red block with a
+ *    running clock, because the next thing that happens is the phone going into a pocket.
+ *  - **What do I do next?** Until the phone is set up, the setup steps come first and
+ *    exactly one of them has a live button ([Readiness.steps]). Each says why, in a line.
+ *    A refusal says what will not work rather than asking again in a loop.
+ *  - **Start and Stop.** One big button that is either START (green), ■ STOP (red), or
+ *    disabled with the reason printed under it — never a button that takes a press and
+ *    silently does nothing.
+ *  - **How do I get the file back?** Every recording has a SEND button, and several can
+ *    go as one file ([SessionShare]).
+ *
+ * **There is no live data here, on purpose.** No speed, no lap, no map while riding —
+ * principle P5. The phone records and the rider looks afterwards.
+ *
+ * The rider's own tools (pre-flight, track maps, checklist, debrief, map, the technical
+ * log) are under *Rider tools*, closed by default, unchanged in what they do.
+ *
+ * Plain framework views, built in code; every word on screen is in `strings.xml`. The
+ * technical log is engineering output and is not.
  */
-public class MainActivity : Activity() {
+public class MainActivity : Activity(), PhoneCheck.Observer {
 
-    // ── Output log (shared across tabs; Logs tab shows it directly) ──────────────────
-
-    private lateinit var logView: TextView
-
-    // ── Actions tab widgets ───────────────────────────────────────────────────────────
-    private lateinit var mapsButtonView: Button
-    private lateinit var mapsStatusView: TextView
-    private var mapsWorker: Thread? = null
-
-    /**
-     * Where the phone is, this session. One tap for the usual answers.
-     *
-     * Never pre-filled and never restored — see [MountChoice] for what pre-filling it
-     * cost on 2026-11-01.
-     */
-    private lateinit var mountGroup: RadioGroup
-
-    /** Only for [MountChoice.OTHER_LABEL]; hidden otherwise. */
-    private lateinit var mountField: EditText
-
-    /** Why Record is disabled, when it is. */
-    private lateinit var mountHintView: TextView
-
-    /** The answer so far. Starts, and returns to, unanswered. */
-    private var mountSelection: MountChoice.Selection = MountChoice.unanswered()
-
-    /** Shown under the Record button while a capture is running, e.g. "00:04:12". */
+    // ── Banner ────────────────────────────────────────────────────────────────────────
+    private lateinit var bannerView: LinearLayout
+    private lateinit var bannerTitle: TextView
+    private lateinit var bannerBody: TextView
     private lateinit var timerLabel: TextView
 
-    private lateinit var probeButtonView: Button
-    private lateinit var probeStatusView: TextView
+    // ── Sections, reordered by [render] ───────────────────────────────────────────────
+    private lateinit var content: LinearLayout
+    private lateinit var setupSection: LinearLayout
+    private lateinit var setupHeading: TextView
+    private lateinit var recordSection: LinearLayout
+    private lateinit var sessionsSection: LinearLayout
+    private lateinit var toolsSection: LinearLayout
+    private var sectionOrderSetUp: Boolean? = null
 
-    private lateinit var preflightButtonView: Button
-    private lateinit var preflightStatusView: TextView
+    // ── Setup ─────────────────────────────────────────────────────────────────────────
+    private class StepViews(
+        val container: LinearLayout,
+        val title: TextView,
+        val body: TextView,
+        val primary: Button,
+        val secondary: Button,
+    )
 
-    private lateinit var recordButtonView: Button
-    private lateinit var recordStatusView: TextView
+    private val stepViews = mutableMapOf<Step, StepViews>()
 
-    // ── Tab containers ────────────────────────────────────────────────────────────────
+    // ── Record ────────────────────────────────────────────────────────────────────────
 
     /**
-     * Scrollable, which it was not until step 4 pushed it past the bottom of a Note 10.
-     *
-     * The tab is four steps and two buttons now, and a button a rider cannot reach is
-     * a feature that does not exist — the status line under *Download track maps* was
-     * off screen, so there was no way to tell whether it had worked.
+     * Where the phone is, this session. Never pre-filled and never restored — see
+     * [MountChoice] for what pre-filling it cost on 2026-11-01.
      */
-    private lateinit var actionsContainer: ScrollView
-    private lateinit var logsContainer: ScrollView
-    private lateinit var sessionsContainer: LinearLayout
-    private lateinit var sessionsListView: LinearLayout
-
-    // ── Step state ────────────────────────────────────────────────────────────────────
-
-    private var probeState: StepState = StepState.Idle
-    private var preflightState: StepState = StepState.Idle
+    private lateinit var mountGroup: RadioGroup
+    private lateinit var mountPrompt: TextView
+    private lateinit var mountField: EditText
+    private lateinit var mountHintView: TextView
+    private var mountSelection: MountChoice.Selection = MountChoice.unanswered()
+    private lateinit var recordButton: Button
+    private lateinit var recordStatus: TextView
     private var recordState: StepState = StepState.Idle
 
-    // ── Timer ─────────────────────────────────────────────────────────────────────────
+    /** A capture ended cleanly since the screen last started one — the SAVED banner. */
+    private var justStopped = false
+    private var lastPreflightWarningMs = 0L
 
-    private val timerHandler = Handler(Looper.getMainLooper())
+    // ── Sessions ──────────────────────────────────────────────────────────────────────
+    private lateinit var sendAllButton: Button
+    private lateinit var sessionsStatus: TextView
+    private lateinit var sessionsList: LinearLayout
+    private var sharing = false
+
+    // ── Rider tools ───────────────────────────────────────────────────────────────────
+    private lateinit var toolsToggle: Button
+    private lateinit var toolsBody: LinearLayout
+    private var toolsOpen = false
+    private lateinit var preflightStatus: TextView
+    private lateinit var mapsButton: Button
+    private lateinit var mapsStatus: TextView
+    private var mapsWorker: Thread? = null
+    private lateinit var logView: TextView
+    private var loggedResult: DeviceProfile? = null
+
+    private lateinit var setup: SetupMemory
+    private val handler = Handler(Looper.getMainLooper())
+
     private val timerTick = object : Runnable {
         override fun run() {
             val startNanos = CaptureService.captureStartElapsedNanos
             if (startNanos != 0L) {
                 val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L
                 timerLabel.text = elapsedLabel(elapsedMs)
-                timerLabel.visibility = android.view.View.VISIBLE
-                timerHandler.postDelayed(this, 500L)
+                handler.postDelayed(this, 500L)
             } else {
-                timerLabel.visibility = android.view.View.GONE
-                timerHandler.removeCallbacks(this)
+                handler.removeCallbacks(this)
                 // The service can end a capture without being asked — the writer dies,
                 // the session is over. The screen must follow it rather than keep
                 // offering a Stop button for something that already stopped.
                 if (recordState.isRunning) reconcileWithService()
+                render()
             }
         }
     }
 
-    /**
-     * Makes the record step say what the service is actually doing.
-     *
-     * Called whenever the activity notices the capture is no longer running but the
-     * screen still thinks it is. A capture that died is reported as a failure, with the
-     * reason, because a green "Stopped" over an empty log is how an afternoon gets
-     * thrown away without anyone noticing.
-     */
-    private fun reconcileWithService() {
-        val failure = CaptureService.lastWriterFailure
-        if (failure != null) {
-            applyRecordState(StepState.Failed("Capture failed — nothing recorded"))
-            log("\nCAPTURE FAILED\n  $failure\n  The session file holds nothing usable.")
-        } else {
-            applyRecordState(StepState.Done("Stopped — see Sessions tab"))
-        }
-        // However this capture ended, the next one is a new session and gets asked
-        // where the phone is again.
-        resetMountChoice()
-        refreshSessions()
-    }
-
-    // ── Preflight state ───────────────────────────────────────────────────────────────
-
-    private var lastPreflightWarningMs = 0L
-
-    // ── Activity lifecycle ────────────────────────────────────────────────────────────
+    // ── Lifecycle ─────────────────────────────────────────────────────────────────────
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setup = SetupMemory(this)
+        // The banner is the title. A window title bar on top of it hid the state line
+        // on the Pixel 10, where targetSdk 35+ draws the app edge-to-edge.
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         setContentView(buildLayout())
-        requestPermissionsIfNeeded()
+        PhoneCheck.observe(this)
         showStoredProfile()
-        // If a capture was already running when the activity was (re)created, restore UI.
         if (CaptureService.captureStartElapsedNanos != 0L) {
-            applyRecordState(StepState.Running("Capturing…"))
+            recordState = StepState.Running()
             startTimer()
         } else if (CaptureService.lastWriterFailure != null) {
             // The capture died while this screen did not exist. Say so on sight.
             reconcileWithService()
         }
+        render()
     }
 
     override fun onResume() {
         super.onResume()
-        // The Sessions tab is cheap to refresh; it only touches the directory listing.
+        if (setup.batteryPending) {
+            // Back from the system's battery dialog. Whatever it said is now in
+            // PowerManager; a "no" is remembered so it is not asked again as a wall.
+            setup.batteryPending = false
+            setup.batteryDeclined = !ignoringBatteryOptimisations()
+        }
+        render()
         refreshSessions()
     }
 
     override fun onDestroy() {
-        timerHandler.removeCallbacks(timerTick)
+        handler.removeCallbacksAndMessages(null)
+        PhoneCheck.observe(null)
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // An empty result is a dialog dismissed without an answer, which is not a "no".
+        if (grantResults.isNotEmpty()) {
+            when (requestCode) {
+                REQUEST_LOCATION -> setup.locationAsked = true
+                REQUEST_NOTIFICATIONS -> setup.notificationsAsked = true
+            }
+        }
+        render()
+    }
+
+    // ── State ─────────────────────────────────────────────────────────────────────────
+
+    private fun inputs(): Readiness.Inputs {
+        val fine = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val location = when {
+            fine -> Readiness.LocationAccess.PRECISE
+            coarse -> Readiness.LocationAccess.APPROXIMATE_ONLY
+            else -> Readiness.LocationAccess.NONE
+        }
+        // Android stops showing the dialog after the second refusal, and then the only
+        // way back is Settings. "Asked before, and no rationale offered" is how an app
+        // can tell; before the first ask the rationale is also false, hence the flag.
+        val askBlocked = location != Readiness.LocationAccess.PRECISE &&
+            setup.locationAsked &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+        val notifications = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> Readiness.Notifications.NOT_NEEDED
+            granted(Manifest.permission.POST_NOTIFICATIONS) -> Readiness.Notifications.GRANTED
+            setup.notificationsAsked -> Readiness.Notifications.REFUSED
+            else -> Readiness.Notifications.NOT_ASKED
+        }
+        val battery = when {
+            ignoringBatteryOptimisations() -> Readiness.Battery.UNRESTRICTED
+            setup.batteryUnavailable -> Readiness.Battery.UNAVAILABLE
+            setup.batteryDeclined -> Readiness.Battery.DECLINED
+            else -> Readiness.Battery.NOT_ASKED
+        }
+        return Readiness.Inputs(
+            location = location,
+            locationAskBlocked = askBlocked,
+            locationServicesOn = locationServicesOn(),
+            notifications = notifications,
+            phoneCheck = PhoneCheck.status(this),
+            battery = battery,
+        )
+    }
+
+    private val recording: Boolean get() = CaptureService.captureStartElapsedNanos != 0L
+
+    /** Everything on screen follows from [inputs] and the capture service. */
+    private fun render() {
+        val i = inputs()
+        renderBanner(i)
+        renderSetup(i)
+        renderRecord(i)
+        renderSectionOrder(Readiness.isSetUp(i))
+        sendAllButton.isEnabled = !recording && !sharing
+
+        // The probe needs GNSS in the foreground, which needs the screen on. A stranger
+        // will otherwise let it lock at thirty seconds and the check will see nothing.
+        if (PhoneCheck.isRunning) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun renderBanner(i: Readiness.Inputs) {
+        val failure = CaptureService.lastWriterFailure
+        val banner = Readiness.banner(i, recording, failure != null, justStopped)
+        val (colour, title, body) = when (banner) {
+            Readiness.Banner.SETUP -> Triple(
+                COLOUR_SETUP, getString(R.string.banner_setup_title), getString(R.string.banner_setup_body),
+            )
+            Readiness.Banner.CHECKING_PHONE -> Triple(
+                COLOUR_CHECKING,
+                getString(R.string.banner_checking_title),
+                getString(R.string.banner_checking_body, checkProgressText()),
+            )
+            Readiness.Banner.READY -> Triple(
+                COLOUR_READY, getString(R.string.banner_ready_title), getString(R.string.banner_ready_body),
+            )
+            Readiness.Banner.RECORDING -> Triple(
+                COLOUR_RECORDING,
+                getString(R.string.banner_recording_title),
+                getString(R.string.banner_recording_body),
+            )
+            Readiness.Banner.SAVED -> Triple(
+                COLOUR_READY, getString(R.string.banner_saved_title), getString(R.string.banner_saved_body),
+            )
+            Readiness.Banner.FAILED -> Triple(
+                COLOUR_FAILED,
+                getString(R.string.banner_failed_title),
+                getString(R.string.banner_failed_body, failure.orEmpty()),
+            )
+        }
+        bannerView.setBackgroundColor(colour)
+        bannerTitle.text = title
+        bannerBody.text = body
+        timerLabel.visibility = if (banner == Readiness.Banner.RECORDING) View.VISIBLE else View.GONE
+    }
+
+    private fun checkProgressText(): String {
+        val p = PhoneCheck.progress ?: return ""
+        return when (p.phase) {
+            CapabilityProbe.Phase.ACQUIRING ->
+                getString(R.string.check_progress_acquiring, p.elapsedSeconds, p.satellitesVisible)
+            CapabilityProbe.Phase.MEASURING ->
+                getString(R.string.check_progress_measuring, p.elapsedSeconds)
+        }
+    }
+
+    /**
+     * Set up first, until it is; then Record and the recordings first, with setup below
+     * them in its finished, one-line-per-step form. Only reorders when that changes, so
+     * the screen does not jump under a finger.
+     */
+    private fun renderSectionOrder(setUp: Boolean) {
+        if (sectionOrderSetUp == setUp) return
+        sectionOrderSetUp = setUp
+        content.removeAllViews()
+        val order = if (setUp) {
+            listOf(recordSection, sessionsSection, setupSection, toolsSection)
+        } else {
+            listOf(setupSection, recordSection, sessionsSection, toolsSection)
+        }
+        order.forEach { content.addView(it) }
+        setupHeading.setText(if (setUp) R.string.setup_heading_done else R.string.setup_heading)
     }
 
     // ── Layout ────────────────────────────────────────────────────────────────────────
 
-    private fun buildLayout(): ViewGroup {
+    private fun buildLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
+            // Edge-to-edge is enforced from API 35 for targetSdk 35+: without this the
+            // header sits under the status bar and the last button under the gesture bar.
+            setOnApplyWindowInsetsListener { v, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.setPadding(
+                        insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight, insets.systemWindowInsetBottom,
+                    )
+                }
+                insets
+            }
         }
 
-        // Header: title + build version
+        // Header: the app, the build, and this install's id — which the rider writes
+        // down against a name when he hands the phone over, because it is in the
+        // filename of everything this phone sends (ShareName).
         root.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(32, 48, 32, 8)
-                addView(
-                    TextView(this@MainActivity).apply {
-                        text = "trackday-buddy · phase 0"
-                        setTextColor(Color.WHITE)
-                        setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                        gravity = Gravity.CENTER
-                    },
-                )
-                addView(
-                    TextView(this@MainActivity).apply {
-                        text = BuildConfig.VERSION_NAME
-                        setTextColor(Color.GRAY)
-                        setTypeface(Typeface.MONOSPACE)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                        gravity = Gravity.CENTER
-                    },
-                )
+            text(
+                getString(R.string.app_name) + "  ·  " +
+                    getString(R.string.header_phone_id, InstallId.get(this)) + "\n" +
+                    BuildConfig.VERSION_NAME,
+                sizeSp = 11f,
+                colour = Color.GRAY,
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(20), dp(16), dp(6))
             },
         )
 
-        // Tab row
-        val tabRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(32, 8, 32, 0)
+        bannerTitle = text("", sizeSp = 26f, colour = Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
         }
-        val tabActions = tabButton("Actions") { showTab(0) }
-        val tabLogs = tabButton("Logs") { showTab(1) }
-        val tabSessions = tabButton("Sessions") { showTab(2) }
-        tabRow.addView(tabActions, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        tabRow.addView(tabLogs, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        tabRow.addView(tabSessions, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(tabRow)
+        timerLabel = text("", sizeSp = 40f, colour = Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.MONOSPACE
+            visibility = View.GONE
+        }
+        bannerBody = text("", sizeSp = 15f, colour = Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        }
+        bannerView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            addView(bannerTitle)
+            addView(timerLabel)
+            addView(bannerBody)
+        }
+        root.addView(bannerView)
 
-        // Tab content
-        actionsContainer = ScrollView(this).apply { addView(buildActionsTab()) }
-        logsContainer = buildLogsTab()
-        sessionsContainer = buildSessionsTab()
-
-        root.addView(actionsContainer, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
-        ))
-        root.addView(logsContainer, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
-        ))
-        root.addView(sessionsContainer, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
-        ))
-
-        showTab(0)
+        setupSection = buildSetupSection()
+        recordSection = buildRecordSection()
+        sessionsSection = buildSessionsSection()
+        toolsSection = buildToolsSection()
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(32))
+        }
+        root.addView(
+            ScrollView(this).apply { addView(content) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
         return root
     }
 
-    private fun tabButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        setTypeface(Typeface.MONOSPACE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setOnClickListener { onClick() }
+    private fun section(heading: TextView? = null): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(16), 0, dp(8))
+        heading?.let { addView(it) }
     }
 
-    private fun showTab(index: Int) {
-        actionsContainer.visibility = if (index == 0) android.view.View.VISIBLE else android.view.View.GONE
-        logsContainer.visibility = if (index == 1) android.view.View.VISIBLE else android.view.View.GONE
-        sessionsContainer.visibility = if (index == 2) android.view.View.VISIBLE else android.view.View.GONE
+    private fun heading(textRes: Int) =
+        text(getString(textRes), sizeSp = 18f, colour = Color.WHITE, bold = true).apply {
+            setPadding(0, 0, 0, dp(6))
+        }
+
+    // ── Setup section ─────────────────────────────────────────────────────────────────
+
+    private fun buildSetupSection(): LinearLayout {
+        setupHeading = heading(R.string.setup_heading)
+        val s = section(setupHeading)
+        for (step in Step.entries) {
+            val title = text("", sizeSp = 15f, colour = Color.WHITE, bold = true)
+            val body = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { setPadding(0, dp(2), 0, dp(4)) }
+            val primary = button("") { onStepPrimary(step) }
+            val secondary = button("") { onStepSecondary(step) }
+            val buttons = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(secondary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+                addView(title)
+                addView(body)
+                addView(buttons)
+            }
+            stepViews[step] = StepViews(container, title, body, primary, secondary)
+            s.addView(container)
+        }
+        return s
     }
 
-    // ── Actions tab ───────────────────────────────────────────────────────────────────
-
-    private fun buildActionsTab(): LinearLayout {
-        val tab = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 16)
+    private fun renderSetup(i: Readiness.Inputs) {
+        for ((step, status) in Readiness.steps(i)) {
+            val v = stepViews.getValue(step)
+            v.title.setTextColor(
+                when (status) {
+                    StepStatus.DONE, StepStatus.NOT_NEEDED -> COLOUR_DONE_TEXT
+                    StepStatus.NEXT -> Color.WHITE
+                    StepStatus.DECLINED -> COLOUR_WARN_TEXT
+                    StepStatus.WAITING -> Color.GRAY
+                },
+            )
+            v.title.text = when (status) {
+                StepStatus.DONE -> getString(doneText(step))
+                StepStatus.NOT_NEEDED -> getString(notNeededText(step))
+                else -> getString(titleText(step))
+            }
+            var body: String? = null
+            var primary: String? = null
+            var secondary: String? = null
+            var primaryEnabled = true
+            when (status) {
+                StepStatus.WAITING -> body = getString(R.string.step_waiting)
+                StepStatus.DONE, StepStatus.NOT_NEEDED ->
+                    if (step == Step.PHONE_CHECK && i.phoneCheck == Readiness.PhoneCheck.NO_SKY) {
+                        body = getString(R.string.step_check_no_sky)
+                        primary = getString(R.string.step_check_again)
+                        v.title.setTextColor(COLOUR_WARN_TEXT)
+                    }
+                StepStatus.DECLINED -> when (step) {
+                    Step.NOTIFICATIONS -> {
+                        body = getString(R.string.step_notifications_refused)
+                        primary = getString(R.string.open_settings)
+                    }
+                    Step.BATTERY -> {
+                        body = getString(R.string.step_battery_declined)
+                        primary = getString(R.string.step_battery_ask_again)
+                    }
+                    else -> Unit
+                }
+                StepStatus.NEXT -> when (step) {
+                    Step.LOCATION -> {
+                        body = when {
+                            i.locationAskBlocked -> getString(R.string.step_location_refused)
+                            i.location == Readiness.LocationAccess.APPROXIMATE_ONLY ->
+                                getString(R.string.step_location_approximate)
+                            else -> getString(R.string.step_location_why)
+                        }
+                        primary = getString(
+                            if (i.locationAskBlocked) R.string.open_settings else R.string.step_location_button,
+                        )
+                    }
+                    Step.LOCATION_SERVICES -> {
+                        body = getString(R.string.step_services_why)
+                        primary = getString(R.string.step_services_button)
+                    }
+                    Step.NOTIFICATIONS -> {
+                        body = getString(R.string.step_notifications_why)
+                        primary = getString(R.string.step_notifications_button)
+                    }
+                    Step.PHONE_CHECK -> if (PhoneCheck.isRunning) {
+                        body = getString(R.string.step_check_running, checkProgressText())
+                        primary = getString(R.string.step_check_button)
+                        primaryEnabled = false
+                    } else {
+                        body = getString(R.string.step_check_why)
+                        primary = getString(R.string.step_check_button)
+                    }
+                    Step.BATTERY -> {
+                        body = getString(R.string.step_battery_why)
+                        primary = getString(R.string.step_battery_button)
+                        secondary = getString(R.string.step_battery_decline)
+                    }
+                }
+            }
+            v.body.text = body.orEmpty()
+            v.body.visibility = if (body == null) View.GONE else View.VISIBLE
+            v.primary.text = primary.orEmpty()
+            v.primary.isEnabled = primaryEnabled
+            v.primary.visibility = if (primary == null) View.GONE else View.VISIBLE
+            v.secondary.text = secondary.orEmpty()
+            v.secondary.visibility = if (secondary == null) View.GONE else View.VISIBLE
+            // While recording, setup is not the moment: nothing in it can change a
+            // capture that is already running, and a mis-tap could start a probe.
+            if (recording) {
+                v.primary.isEnabled = false
+                v.secondary.isEnabled = false
+            } else {
+                v.secondary.isEnabled = true
+            }
         }
+    }
 
-        // Step 1 — Probe
-        probeButtonView = button("Run capability probe") { runProbe() }
-        probeStatusView = statusLabel()
-        tab.addView(buildStepLayout(
-            "1", "Check this phone",
-            "Once per phone, outdoors with a clear view of the sky. " +
-                "Takes up to two and a half minutes. Nothing else works until this has run.",
-            probeButtonView, probeStatusView,
-        ))
+    private fun titleText(step: Step) = when (step) {
+        Step.LOCATION -> R.string.step_location_title
+        Step.LOCATION_SERVICES -> R.string.step_services_title
+        Step.NOTIFICATIONS -> R.string.step_notifications_title
+        Step.PHONE_CHECK -> R.string.step_check_title
+        Step.BATTERY -> R.string.step_battery_title
+    }
 
-        tab.addView(divider())
+    private fun doneText(step: Step) = when (step) {
+        Step.LOCATION -> R.string.step_location_done
+        Step.LOCATION_SERVICES -> R.string.step_services_done
+        Step.NOTIFICATIONS -> R.string.step_notifications_done
+        Step.PHONE_CHECK -> R.string.step_check_done
+        Step.BATTERY -> R.string.step_battery_done
+    }
 
-        // Step 2 — Pre-flight
-        preflightButtonView = button("Pre-flight check") { runPreflight() }
-        preflightStatusView = statusLabel()
-        tab.addView(buildStepLayout(
-            "2", "Before you ride",
-            "Checks permissions, GPS, storage, battery and heat. Warns about problems; never stops you.",
-            preflightButtonView, preflightStatusView,
-        ))
+    private fun notNeededText(step: Step) = when (step) {
+        Step.BATTERY -> R.string.step_battery_unavailable
+        else -> R.string.step_notifications_not_needed
+    }
 
-        tab.addView(divider())
-
-        // Step 3 — Record (mount choice + button + timer)
-        mountGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
+    private fun onStepPrimary(step: Step) {
+        val i = inputs()
+        when (step) {
+            Step.LOCATION ->
+                if (i.locationAskBlocked) openAppSettings() else requestLocation()
+            Step.LOCATION_SERVICES -> launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            Step.NOTIFICATIONS ->
+                if (i.notifications == Readiness.Notifications.REFUSED) {
+                    openNotificationSettings()
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                }
+            Step.PHONE_CHECK -> runPhoneCheck()
+            Step.BATTERY -> askBatteryExemption()
         }
+    }
+
+    private fun onStepSecondary(step: Step) {
+        if (step == Step.BATTERY) {
+            setup.batteryDeclined = true
+            render()
+        }
+    }
+
+    /**
+     * Fine and coarse together. Since Android 12 the dialog offers precise or
+     * approximate, and asking for fine alone can come back approximate — which this
+     * app cannot use, and which the setup step then says plainly.
+     */
+    private fun requestLocation() {
+        requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            REQUEST_LOCATION,
+        )
+    }
+
+    /**
+     * Asks Android to leave this app alone with the screen off.
+     *
+     * A ride is 20–60 minutes in a pocket. The capture service is a foreground service
+     * with a partial wake lock, which is the right thing and is usually enough — but
+     * some OEMs' battery managers stop foreground services anyway, and a friend's first
+     * ride dying at minute twelve would look exactly like the GNSS faults this project
+     * is chasing. `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is the standard,
+     * one-dialog way to ask, and the user can say no.
+     *
+     * **It is Play-policy sensitive**, which is why lint flags it: Play allows it only
+     * for a short list of app types. This APK is side-loaded to a handful of riders and
+     * never goes near Play, and the request is a suggestion with a *Not now* beside it,
+     * never a gate. If this app is ever published, revisit. Falls back to the settings
+     * list when a phone does not offer the dialog, and gives up quietly when neither
+     * exists — that phone simply has nothing to allow.
+     */
+    @SuppressLint("BatteryLife")
+    private fun askBatteryExemption() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        )
+        for (intent in attempts) {
+            try {
+                setup.batteryPending = true
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                setup.batteryPending = false
+            }
+        }
+        setup.batteryUnavailable = true
+        render()
+    }
+
+    private fun runPhoneCheck() {
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            stepViews.getValue(Step.PHONE_CHECK).body.text = getString(R.string.step_check_needs_location)
+            return
+        }
+        if (recording) return
+        PhoneCheck.start(this)
+        render()
+    }
+
+    override fun onPhoneCheckChanged() {
+        val result = PhoneCheck.lastResult
+        if (!PhoneCheck.isRunning && result != null && result !== loggedResult) {
+            loggedResult = result
+            log("\n" + describe(result))
+        }
+        render()
+    }
+
+    override fun onPhoneCheckLog(line: String) = log(line)
+
+    // ── Record section ────────────────────────────────────────────────────────────────
+
+    private fun buildRecordSection(): LinearLayout {
+        val s = section(heading(R.string.record_heading))
+        mountPrompt = text(getString(R.string.record_where), sizeSp = 14f, colour = Color.LTGRAY)
+        mountGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         MountChoice.PRESETS.forEachIndexed { index, preset ->
             mountGroup.addView(mountRadio(index, preset.label))
         }
@@ -312,16 +681,15 @@ public class MainActivity : Activity() {
         mountField = EditText(this).apply {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setTypeface(Typeface.MONOSPACE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            hint = "where is it? e.g. jacket inside pocket, backpack"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            hint = getString(R.string.record_mount_hint)
             setSingleLine()
             // Never pre-filled, and nothing is restored into it. See MountChoice.
-            visibility = android.view.View.GONE
+            visibility = View.GONE
             addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) {
                     mountSelection = mountSelection.copy(freeText = s?.toString().orEmpty())
-                    renderMountChoice()
+                    render()
                 }
 
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -333,118 +701,467 @@ public class MainActivity : Activity() {
                 index = indexOfRadioId(checkedId),
                 freeText = mountField.text.toString(),
             )
-            renderMountChoice()
+            render()
         }
-        timerLabel = TextView(this).apply {
-            setTextColor(Color.CYAN)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            gravity = Gravity.CENTER
-            visibility = android.view.View.GONE
+        mountHintView = text("", sizeSp = 13f, colour = COLOUR_WARN_TEXT)
+        recordButton = Button(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            minHeight = dp(96)
+            setOnClickListener { if (recording) stopCapture() else startCapture() }
         }
-        recordButtonView = button("Start capture") { handleRecordButton() }
-        recordStatusView = statusLabel()
+        recordStatus = text("", sizeSp = 14f, colour = Color.LTGRAY).apply {
+            setPadding(0, dp(6), 0, 0)
+        }
+        s.addView(mountPrompt)
+        s.addView(mountGroup)
+        s.addView(mountField)
+        s.addView(mountHintView)
+        s.addView(
+            recordButton,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) },
+        )
+        s.addView(recordStatus)
+        return s
+    }
 
-        // Assemble step 3 manually so we can splice in mount + timer above the button.
-        val step3 = LinearLayout(this).apply {
+    /**
+     * START, ■ STOP, or a disabled START with the reason under it.
+     *
+     * While a capture runs the placement question is hidden: the answer is already in
+     * the manifest, so changing it here would only make the screen disagree with the log.
+     */
+    private fun renderRecord(i: Readiness.Inputs) {
+        val capturing = recording
+        val canRecord = Readiness.canRecord(i) && !PhoneCheck.isRunning
+        val showMount = !capturing && canRecord
+        for (view in listOf(mountPrompt, mountGroup)) {
+            view.visibility = if (showMount) View.VISIBLE else View.GONE
+        }
+        mountField.visibility = if (showMount && mountSelection.isOther) View.VISIBLE else View.GONE
+
+        val blockedByMount = MountChoice.whyBlocked(mountSelection)
+        mountHintView.text = blockedByMount.orEmpty()
+        mountHintView.visibility = if (showMount && blockedByMount != null) View.VISIBLE else View.GONE
+
+        if (capturing) {
+            recordButton.text = getString(R.string.record_stop)
+            recordButton.isEnabled = true
+            recordButton.setBackgroundColor(COLOUR_RECORDING)
+        } else {
+            recordButton.text = getString(R.string.record_start)
+            val enabled = canRecord && blockedByMount == null
+            recordButton.isEnabled = enabled
+            recordButton.setBackgroundColor(if (enabled) COLOUR_READY else COLOUR_DISABLED)
+        }
+
+        // The status line under the button: a failure the record step itself reported
+        // wins; otherwise, if Start cannot be pressed, say exactly why.
+        val stateText = (recordState as? StepState.Failed)?.message
+        val blocker = Readiness.whyCannotRecord(i)
+        val text = when {
+            capturing -> ""
+            stateText != null -> stateText
+            blocker != null -> getString(R.string.record_blocked_setup, getString(titleText(blocker)))
+            else -> ""
+        }
+        recordStatus.text = text
+        recordStatus.setTextColor(if (stateText != null) COLOUR_WARN_TEXT else Color.LTGRAY)
+        recordStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun mountRadio(index: Int, label: String) = RadioButton(this).apply {
+        id = index + MOUNT_RADIO_ID_BASE
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        // Gloves. The default radio is a 20 dp target in a 48 dp row; this is the row.
+        minHeight = dp(56)
+    }
+
+    /**
+     * A `RadioGroup` with nothing checked reports -1, which is also
+     * [MountChoice.NOTHING_PICKED]. The ids are offset off zero so that no real choice
+     * can ever collide with it.
+     */
+    private fun indexOfRadioId(checkedId: Int): Int =
+        if (checkedId == View.NO_ID) MountChoice.NOTHING_PICKED else checkedId - MOUNT_RADIO_ID_BASE
+
+    /** Back to unanswered, so the next session is asked as freshly as this one. */
+    private fun resetMountChoice() {
+        // Both of these fire their listeners, which write to mountSelection. Clear the
+        // views first and set the state afterwards, so the result does not depend on
+        // what order the framework delivers those callbacks in.
+        mountGroup.clearCheck()
+        mountField.setText("")
+        mountSelection = MountChoice.afterCaptureStarted()
+    }
+
+    private fun startCapture() {
+        val i = inputs()
+        if (!Readiness.canRecord(i) || PhoneCheck.isRunning) {
+            render()
+            return
+        }
+        // Decoded here rather than only checked for, because CaptureService refuses a
+        // profile it cannot decode — and when it does, its "capturing" flag is left set
+        // (see RESULT.md), so the screen would claim a recording that is not happening.
+        val profileFile = PhoneCheck.profileFile(this)
+        if (PhoneCheck.storedProfile(this) == null) {
+            recordState = StepState.Failed(getString(R.string.record_no_profile))
+            render()
+            return
+        }
+        val profile = profileFile.readText()
+
+        val report = preflight()
+        if (!report.isGo) {
+            // Not a refusal: a rider who wants the session anyway gets it, with the
+            // warning on record. But they are told before, not after, and on screen.
+            if (System.currentTimeMillis() - lastPreflightWarningMs > PREFLIGHT_OVERRIDE_MS) {
+                lastPreflightWarningMs = System.currentTimeMillis()
+                recordState = StepState.Failed(
+                    getString(
+                        R.string.record_preflight_problem,
+                        report.stops.joinToString("\n") { "${it.label}: ${it.detail}" },
+                    ),
+                )
+                render()
+                return
+            }
+        }
+
+        // The button is disabled until this is answered, so reaching here unanswered
+        // would be a bug in the gate rather than a rider mistake. Checked anyway: the
+        // one thing worse than blocking a session is recording one that lies about
+        // where the phone was.
+        val mount = MountChoice.mountNote(mountSelection) ?: run {
+            render()
+            return
+        }
+
+        startForegroundService(
+            Intent(this, CaptureService::class.java).apply {
+                putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
+                putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
+            },
+        )
+        recordState = StepState.Running()
+        justStopped = false
+        lastPreflightWarningMs = 0L
+        // Echo the placement back, so a wrong answer is visible in the log now rather
+        // than in a manifest three weeks later.
+        log("\nCapturing. Phone: $mount")
+        // The next session gets asked where the phone is, even ten minutes later in the
+        // same suit. That is the whole point of A5.
+        resetMountChoice()
+        // The service sets its start time on its own thread; give it a moment before the
+        // banner reads it.
+        handler.postDelayed({ render(); startTimer(); refreshSessions() }, 300L)
+        render()
+    }
+
+    private fun stopCapture() {
+        startService(Intent(this, CaptureService::class.java).apply { action = CaptureService.ACTION_STOP })
+        recordState = StepState.Done("")
+        justStopped = true
+        handler.removeCallbacks(timerTick)
+        log("\nStopped.")
+        // The writer closes the file on its own thread; list again once it has.
+        handler.postDelayed({ render(); refreshSessions() }, 400L)
+        handler.postDelayed({ refreshSessions() }, 2_000L)
+        render()
+        refreshSessions()
+    }
+
+    /**
+     * Makes the record step say what the service is actually doing, when the activity
+     * notices the capture is no longer running but the screen still thinks it is. A
+     * capture that died is reported as a failure, with the reason, because a green
+     * "Saved" over an empty log is how an afternoon gets thrown away unnoticed.
+     */
+    private fun reconcileWithService() {
+        val failure = CaptureService.lastWriterFailure
+        if (failure != null) {
+            recordState = StepState.Idle
+            justStopped = false
+            log("\nCAPTURE FAILED\n  $failure\n  The session file holds nothing usable.")
+        } else {
+            recordState = StepState.Done("")
+            justStopped = true
+        }
+        resetMountChoice()
+        refreshSessions()
+    }
+
+    private fun startTimer() {
+        handler.removeCallbacks(timerTick)
+        handler.post(timerTick)
+    }
+
+    // ── Sessions section ──────────────────────────────────────────────────────────────
+
+    private fun buildSessionsSection(): LinearLayout {
+        val s = section(heading(R.string.sessions_heading))
+        sendAllButton = button("") { sendAll() }.apply { visibility = View.GONE }
+        sessionsStatus = text("", sizeSp = 13f, colour = COLOUR_WARN_TEXT).apply { visibility = View.GONE }
+        sessionsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        s.addView(sendAllButton)
+        s.addView(sessionsStatus)
+        s.addView(sessionsList)
+        return s
+    }
+
+    private fun refreshSessions() {
+        sessionsList.removeAllViews()
+        val catalog = SessionCatalog.ofDirectory(sessionsDir(), ZoneId.systemDefault())
+        val sendable = catalog.entries.filter { !it.isEmpty }
+
+        sendAllButton.visibility = if (sendable.size >= 2) View.VISIBLE else View.GONE
+        sendAllButton.text = getString(R.string.sessions_send_all, sendable.size)
+        sendAllButton.isEnabled = !recording && !sharing
+
+        if (catalog.entries.isEmpty() && catalog.unreadable.isEmpty()) {
+            sessionsList.addView(text(getString(R.string.sessions_empty), sizeSp = 14f, colour = Color.GRAY))
+            return
+        }
+        if (recording) {
+            sessionsList.addView(text(getString(R.string.sessions_stop_to_send), sizeSp = 13f, colour = Color.GRAY))
+        }
+        for (entry in catalog.entries) {
+            sessionsList.addView(buildSessionRow(entry))
+            sessionsList.addView(divider())
+        }
+        for (name in catalog.unreadable) {
+            sessionsList.addView(
+                text(getString(R.string.session_unreadable, name), sizeSp = 13f, colour = COLOUR_WARN_TEXT),
+            )
+        }
+    }
+
+    private fun buildSessionRow(entry: SessionEntry): LinearLayout {
+        val zone = ZoneId.systemDefault()
+        val sizeText = "%.1f MB".format(entry.sizeBytes / 1_048_576.0)
+        val durationText = if (entry.durationSeconds > 0L) {
+            "%d min %02d s".format(entry.durationSeconds / 60, entry.durationSeconds % 60)
+        } else {
+            getString(R.string.session_duration_unknown)
+        }
+
+        val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 8, 0, 8)
+            addView(text(entry.label(zone), sizeSp = 16f, colour = Color.WHITE, bold = true))
+            addView(
+                text(
+                    if (entry.isEmpty) {
+                        // Empty sessions from a crash must be visibly different, in words
+                        // as well as colour. They are listed, never hidden.
+                        getString(R.string.session_empty)
+                    } else {
+                        getString(R.string.session_details, durationText, sizeText)
+                    },
+                    sizeSp = 13f,
+                    colour = if (entry.isEmpty) COLOUR_WARN_TEXT else Color.GRAY,
+                ),
+            )
         }
-        step3.addView(stepNumberedHeading("3", "Record"))
-        step3.addView(stepSubtext(
-            "Where is the phone, this session? Asked every time and never remembered — " +
-                "a session that does not honestly say how the phone was carried cannot " +
-                "be compared with any other, and placement is the biggest thing we get " +
-                "wrong.",
-        ))
-        mountHintView = TextView(this).apply {
-            setTextColor(Color.YELLOW)
-            setTypeface(Typeface.MONOSPACE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, 2, 0, 4)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        step3.addView(mountGroup)
-        step3.addView(mountField)
-        step3.addView(mountHintView)
-        step3.addView(recordButtonView)
-        step3.addView(timerLabel)
-        step3.addView(recordStatusView)
-        tab.addView(step3)
-        renderMountChoice()
+        if (!entry.isEmpty) {
+            val send = button(getString(R.string.session_send)) {}.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTypeface(typeface, Typeface.BOLD)
+                minWidth = dp(104)
+                minHeight = dp(56)
+                // The newest file is the one being written while a capture runs, and
+                // half a log is worse than none; nothing is sent until it stops.
+                isEnabled = !recording && !sharing
+            }
+            send.setOnClickListener {
+                send(listOf(File(sessionsDir(), entry.fileName)), entry.label(zone), send)
+            }
+            top.addView(send)
+        }
 
-        tab.addView(divider())
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            addView(top)
+        }
+        // The rider's own views of a session. Behind Rider tools because a city ride
+        // opened in a track debrief reads as nonsense to the friend who rode it.
+        if (toolsOpen && !entry.isEmpty) {
+            val status = text("", sizeSp = 12f, colour = Color.CYAN).apply { visibility = View.GONE }
+            row.addView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(
+                        button(getString(R.string.tools_debrief)) { openDebrief(entry) },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    addView(
+                        button(getString(R.string.tools_map)) { openMap(entry) },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                },
+            )
+            row.addView(status)
+            // Tapping the row dumps the summary and laps into the technical log.
+            row.setOnClickListener { openSession(entry, status) }
+        }
+        return row
+    }
 
-        // Step 4 — Download the imagery, at home, where there is signal.
-        mapsButtonView = button("Download track maps") { downloadTrackMaps() }
-        mapsStatusView = statusLabel()
-        tab.addView(buildStepLayout(
-            "4", "Before you leave the house",
-            "Downloads the satellite picture behind each track's map. A paddock has no " +
-                "signal; once this has run the map works there anyway. Do it on wi-fi.",
-            mapsButtonView, mapsStatusView,
-        ))
+    private fun sendAll() {
+        val zone = ZoneId.systemDefault()
+        val sendable = SessionCatalog.ofDirectory(sessionsDir(), zone).entries.filter { !it.isEmpty }
+        if (sendable.isEmpty()) return
+        val label = if (sendable.size == 1) {
+            sendable.first().label(zone)
+        } else {
+            "${sendable.size} × " + sendable.last().label(zone) + " … " + sendable.first().label(zone)
+        }
+        send(sendable.map { File(sessionsDir(), it.fileName) }, label, sendAllButton)
+    }
 
-        tab.addView(
-            button("Trackday checklist") {
+    /**
+     * Copies [files] (newest first) for sending and opens the system share sheet.
+     *
+     * The copy runs off the main thread: a 40 MB log, or a zip of several, is a second
+     * or two of disk work. The rider picks the destination; nothing here names one.
+     */
+    private fun send(files: List<File>, label: String, button: Button) {
+        if (sharing || recording) return
+        sharing = true
+        val oldText = button.text
+        button.text = getString(R.string.session_preparing)
+        button.isEnabled = false
+        sessionsStatus.visibility = View.GONE
+        val subject = getString(R.string.share_subject, "${Build.MANUFACTURER} ${Build.MODEL}", label)
+        thread(name = "share-prepare") {
+            val prepared = runCatching { SessionShare.prepare(this, files, subject) }
+            runOnUiThread {
+                sharing = false
+                button.text = oldText
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                prepared
+                    .onSuccess { p ->
+                        log("\nSending ${p.file.name} (${p.file.length()} bytes)")
+                        try {
+                            startActivity(SessionShare.chooser(this, p, getString(R.string.share_chooser_title)))
+                        } catch (_: ActivityNotFoundException) {
+                            showSessionsStatus(getString(R.string.share_no_app))
+                        }
+                    }
+                    .onFailure { showSessionsStatus(getString(R.string.share_failed, it.message ?: it.javaClass.simpleName)) }
+                refreshSessions()
+                render()
+            }
+        }
+    }
+
+    private fun showSessionsStatus(message: String) {
+        sessionsStatus.text = message
+        sessionsStatus.visibility = View.VISIBLE
+    }
+
+    // ── Rider tools ───────────────────────────────────────────────────────────────────
+
+    private fun buildToolsSection(): LinearLayout {
+        val s = section()
+        toolsToggle = button(getString(R.string.tools_show)) {
+            toolsOpen = !toolsOpen
+            toolsBody.visibility = if (toolsOpen) View.VISIBLE else View.GONE
+            toolsToggle.text = getString(if (toolsOpen) R.string.tools_hide else R.string.tools_show)
+            refreshSessions()
+        }
+        s.addView(toolsToggle)
+
+        toolsBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        preflightStatus = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { visibility = View.GONE }
+        toolsBody.addView(button(getString(R.string.tools_preflight)) { runPreflight() })
+        toolsBody.addView(preflightStatus)
+
+        mapsButton = button(getString(R.string.tools_maps)) { downloadTrackMaps() }
+        mapsStatus = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { visibility = View.GONE }
+        toolsBody.addView(mapsButton)
+        toolsBody.addView(text(getString(R.string.tools_maps_why), sizeSp = 12f, colour = Color.GRAY))
+        toolsBody.addView(mapsStatus)
+
+        toolsBody.addView(
+            button(getString(R.string.tools_checklist)) {
                 startActivity(Intent(this, ChecklistActivity::class.java))
             },
         )
-        tab.addView(
-            TextView(this).apply {
-                text = "What to do at the track, in order. Tick as you go."
-                setTextColor(Color.GRAY)
-                setTypeface(Typeface.MONOSPACE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, 8)
+        toolsBody.addView(button(getString(R.string.step_check_again)) { runPhoneCheck() })
+
+        toolsBody.addView(
+            text(getString(R.string.tools_log_heading), sizeSp = 14f, colour = Color.WHITE, bold = true).apply {
+                setPadding(0, dp(12), 0, dp(4))
             },
         )
-
-        tab.addView(divider())
-
-        // Footer pointing at Sessions tab — not a button.
-        tab.addView(
-            TextView(this).apply {
-                text = "Results are in the Sessions tab \u2192"
-                setTextColor(Color.GRAY)
-                setTypeface(Typeface.MONOSPACE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 8, 0, 0)
-            },
-        )
-
-        return tab
+        logView = TextView(this).apply {
+            setTextColor(Color.GREEN)
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextIsSelectable(true)
+        }
+        toolsBody.addView(logView)
+        s.addView(toolsBody)
+        return s
     }
 
+    private fun runPreflight() {
+        val report = preflight()
+        val lines = { level: PreflightCheck.Level ->
+            report.items.filter { it.level == level }.joinToString("\n") { "${it.label}: ${it.detail}" }
+        }
+        preflightStatus.text = when {
+            !report.isGo -> getString(R.string.tools_preflight_stop, lines(PreflightCheck.Level.STOP))
+            report.worst == PreflightCheck.Level.WARN ->
+                getString(R.string.tools_preflight_warn, lines(PreflightCheck.Level.WARN))
+            else -> getString(R.string.tools_preflight_go)
+        }
+        preflightStatus.setTextColor(if (report.worst == PreflightCheck.Level.OK) COLOUR_DONE_TEXT else COLOUR_WARN_TEXT)
+        preflightStatus.visibility = View.VISIBLE
+    }
 
     /**
      * Fetch and cache the satellite imagery for every track this phone holds.
      *
-     * This is the one thing that has to happen *before* a trackday rather than at one.
-     * The backdrop comes over the network, and the circuits this app is for have a bar
-     * of signal at best — so the picture is only ever going to be there if it was
-     * downloaded somewhere else. Framing it on the track rather than on a session is
-     * what makes that possible at all: the file does not depend on which session is
-     * being looked at, so one fetch here covers every session of the day
-     * ([com.trackdaybuddy.core.map.BackdropFrame]).
+     * The one thing that has to happen *before* a trackday rather than at one: the
+     * backdrop comes over the network and the circuits this app is for have a bar of
+     * signal at best. Framed on the track rather than on a session, so one fetch covers
+     * every session of the day ([BackdropFrame]). A build with no token (the `share`
+     * build) says so and does nothing.
      */
-    private fun showMapsState(state: StepState) {
-        renderStepState(mapsButtonView, mapsStatusView, "Download track maps", state)
-    }
-
     private fun downloadTrackMaps() {
         if (mapsWorker?.isAlive == true) return
+        fun show(message: String, ok: Boolean) {
+            mapsStatus.text = message
+            mapsStatus.setTextColor(if (ok) COLOUR_DONE_TEXT else COLOUR_WARN_TEXT)
+            mapsStatus.visibility = View.VISIBLE
+        }
         if (!Backdrop.hasToken()) {
-            showMapsState(StepState.Failed("This build has no Mapbox token."))
+            show(getString(R.string.tools_maps_no_token), false)
             return
         }
         val tracks = TrackStore(this).all()
             .mapNotNull { track -> BackdropFrame.trackBounds(track)?.let { track to it } }
         if (tracks.isEmpty()) {
-            showMapsState(StepState.Failed("No track on this phone has a shape to draw yet."))
+            show(getString(R.string.tools_maps_no_tracks), false)
             return
         }
-
-        showMapsState(StepState.Running("Downloading"))
+        show(getString(R.string.tools_maps_running), true)
+        mapsButton.isEnabled = false
         mapsWorker = thread(name = "track-maps") {
             val done = mutableListOf<String>()
             val failed = mutableListOf<String>()
@@ -455,392 +1172,36 @@ public class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                showMapsState(
-                    if (failed.isEmpty()) {
-                        StepState.Done("${done.size} on this phone: ${done.joinToString(", ")}")
-                    } else {
-                        StepState.Failed(failed.joinToString("\n"))
-                    },
-                )
-            }
-        }
-    }
-
-    /**
-     * Creates a status label for a step. Initially hidden; shown when the step is done or failed.
-     * Separate from [buildStepLayout] so callers can reference the view independently.
-     */
-    private fun statusLabel() = TextView(this).apply {
-        setTypeface(Typeface.MONOSPACE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setPadding(0, 4, 0, 0)
-        visibility = android.view.View.GONE
-    }
-
-
-
-    /** Assembles a standard step block (for steps 1 and 2 which need no extras). */
-    private fun buildStepLayout(
-        number: String,
-        heading: String,
-        subtext: String,
-        btn: Button,
-        status: TextView,
-    ): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, 8, 0, 8)
-        addView(stepNumberedHeading(number, heading))
-        addView(stepSubtext(subtext))
-        addView(btn)
-        addView(status)
-    }
-
-    private fun stepNumberedHeading(number: String, heading: String) = TextView(this).apply {
-        text = "$number.  $heading"
-        setTextColor(Color.WHITE)
-        setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-    }
-
-    private fun stepSubtext(text: String) = TextView(this).apply {
-        this.text = text
-        setTextColor(Color.LTGRAY)
-        setTypeface(Typeface.MONOSPACE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setPadding(0, 2, 0, 6)
-    }
-
-    private fun divider() = TextView(this).apply {
-        setBackgroundColor(Color.DKGRAY)
-        val lp = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 1,
-        ).apply { setMargins(0, 8, 0, 8) }
-        layoutParams = lp
-    }
-
-    // ── Mount choice ──────────────────────────────────────────────────────────────────
-
-    private fun mountRadio(index: Int, label: String) = RadioButton(this).apply {
-        id = index + MOUNT_RADIO_ID_BASE
-        text = label
-        setTextColor(Color.WHITE)
-        setTypeface(Typeface.MONOSPACE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        // Gloves. The default radio is a 20 dp target in a 48 dp row; this is the row.
-        minHeight = (56 * resources.displayMetrics.density).toInt()
-    }
-
-    /**
-     * A `RadioGroup` with nothing checked reports -1, which is also
-     * [MountChoice.NOTHING_PICKED]. The ids are offset off zero so that no real choice
-     * can ever collide with it.
-     */
-    private fun indexOfRadioId(checkedId: Int): Int =
-        if (checkedId == android.view.View.NO_ID) {
-            MountChoice.NOTHING_PICKED
-        } else {
-            checkedId - MOUNT_RADIO_ID_BASE
-        }
-
-    /**
-     * Makes the Record button match the answer.
-     *
-     * The button is **disabled** until the question is answered, rather than being
-     * tappable and then refusing. A button that takes a press and complains is one a
-     * rider learns to press twice; a button that is plainly not ready is a button that
-     * says what to do next. The reason is spelled out beside it either way, because a
-     * disabled control with no explanation is just a broken one.
-     *
-     * While a capture runs the choice is locked: the note is already in the manifest,
-     * so changing it here would only make the screen disagree with the log.
-     */
-    private fun renderMountChoice() {
-        val capturing = recordState.isRunning
-        mountField.visibility =
-            if (mountSelection.isOther) android.view.View.VISIBLE else android.view.View.GONE
-        for (i in 0 until mountGroup.childCount) {
-            mountGroup.getChildAt(i).isEnabled = !capturing
-        }
-        mountField.isEnabled = !capturing
-
-        if (capturing) {
-            mountHintView.visibility = android.view.View.GONE
-            return
-        }
-        val blocked = MountChoice.whyBlocked(mountSelection)
-        recordButtonView.isEnabled = blocked == null && recordState.isActionable
-        mountHintView.text = blocked.orEmpty()
-        mountHintView.visibility =
-            if (blocked == null) android.view.View.GONE else android.view.View.VISIBLE
-    }
-
-    /** Back to unanswered, so the next session is asked as freshly as this one. */
-    private fun resetMountChoice() {
-        // Both of these fire their listeners, which write to mountSelection. Clear the
-        // views first and set the state afterwards, so the result does not depend on
-        // what order the framework delivers those callbacks in.
-        mountGroup.clearCheck()
-        mountField.setText("")
-        mountSelection = MountChoice.afterCaptureStarted()
-        renderMountChoice()
-    }
-
-    // ── Step state rendering ──────────────────────────────────────────────────────────
-
-    private fun applyProbeState(state: StepState) {
-        probeState = state
-        renderStepState(probeButtonView, probeStatusView, "Run capability probe", state)
-    }
-
-    private fun applyPreflightState(state: StepState) {
-        preflightState = state
-        renderStepState(preflightButtonView, preflightStatusView, "Pre-flight check", state)
-    }
-
-    /**
-     * Capture is the one step whose Running state is not "wait".
-     *
-     * Every other step runs for seconds and finishes by itself, so disabling its button
-     * while it works is right. A capture runs until a rider ends it, which makes the
-     * moment it is running the only moment its button matters. On 2026-10-29 it was
-     * rendered like all the others — greyed out, labelled "⟳ Capturing…" — and a
-     * session recorded for sixty-eight minutes with no way to stop it from the app.
-     */
-    private fun applyRecordState(state: StepState) {
-        recordState = state
-        renderStepState(
-            recordButtonView,
-            recordStatusView,
-            idleLabel = "Start capture",
-            state = state,
-            runningLabel = "■  Stop capture",
-        )
-        // renderStepState re-enables the button for every non-Running state, so the
-        // mount gate has to be re-applied after it or an unanswered session becomes
-        // recordable again the moment any other step reports.
-        renderMountChoice()
-    }
-
-    /**
-     * Applies [state] to a button + status label pair.
-     *
-     * [Done] and [Failed] are deliberately shaped differently: Done is green with a
-     * "✓" prefix; Failed is red with a "✗" prefix. Colour alone is not enough to
-     * distinguish them at arm's length in sunlight, so shape (the symbol) and text
-     * (the label) differ too — as the brief requires.
-     *
-     * [runningLabel] is for a step that is stopped rather than waited for: given one,
-     * Running keeps the button enabled and shows that label instead of a spinner.
-     */
-    private fun renderStepState(
-        btn: Button,
-        statusView: TextView,
-        idleLabel: String,
-        state: StepState,
-        runningLabel: String? = null,
-    ) {
-        when (state) {
-            is StepState.Idle -> {
-                btn.text = idleLabel
-                btn.isEnabled = true
-                statusView.visibility = android.view.View.GONE
-            }
-            is StepState.Running -> {
-                btn.text = when {
-                    runningLabel != null -> runningLabel
-                    state.note.isNotEmpty() -> "⟳  ${state.note}"
-                    else -> "⟳  Working…"
+                mapsButton.isEnabled = true
+                if (failed.isEmpty()) {
+                    show(getString(R.string.tools_maps_done, done.size, done.joinToString(", ")), true)
+                } else {
+                    show(failed.joinToString("\n"), false)
                 }
-                btn.isEnabled = runningLabel != null
-                statusView.visibility = android.view.View.GONE
-            }
-            is StepState.Done -> {
-                btn.text = idleLabel
-                btn.isEnabled = true
-                statusView.text = "✓  ${state.message}"
-                statusView.setTextColor(Color.GREEN)
-                statusView.visibility = android.view.View.VISIBLE
-            }
-            is StepState.Failed -> {
-                btn.text = "↺  Retry"
-                btn.isEnabled = true
-                statusView.text = "✗  ${state.message}"
-                statusView.setTextColor(Color.RED)
-                statusView.visibility = android.view.View.VISIBLE
             }
         }
-    }
-
-    // ── Logs tab ──────────────────────────────────────────────────────────────────────
-
-    private fun buildLogsTab(): ScrollView {
-        logView = TextView(this).apply {
-            setTextColor(Color.GREEN)
-            setTypeface(Typeface.MONOSPACE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(32, 16, 32, 16)
-        }
-        return ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(logView)
-        }
-    }
-
-    // ── Sessions tab ──────────────────────────────────────────────────────────────────
-
-    private fun buildSessionsTab(): LinearLayout {
-        val tab = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        sessionsListView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 16)
-        }
-        tab.addView(ScrollView(this).apply {
-            addView(sessionsListView)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
-        return tab
-    }
-
-    private fun refreshSessions() {
-        sessionsListView.removeAllViews()
-        val catalog = SessionCatalog.ofDirectory(sessionsDir(), ZoneId.systemDefault())
-
-        if (catalog.entries.isEmpty() && catalog.unreadable.isEmpty()) {
-            sessionsListView.addView(
-                TextView(this).apply {
-                    text = "No sessions yet.\nFiles land in ${sessionsDir().absolutePath}"
-                    setTextColor(Color.GRAY)
-                    setTypeface(Typeface.MONOSPACE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                },
-            )
-            return
-        }
-
-        for (entry in catalog.entries) {
-            sessionsListView.addView(buildSessionRow(entry))
-            sessionsListView.addView(divider())
-        }
-
-        for (name in catalog.unreadable) {
-            sessionsListView.addView(
-                TextView(this).apply {
-                    text = "? $name"
-                    setTextColor(Color.YELLOW)
-                    setTypeface(Typeface.MONOSPACE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setPadding(0, 4, 0, 4)
-                },
-            )
-        }
-    }
-
-    private fun buildSessionRow(entry: SessionEntry): LinearLayout {
-        val zone = ZoneId.systemDefault()
-        val labelText = entry.label(zone)
-        val sizeText = "%.1f MB".format(entry.sizeBytes / 1_048_576.0)
-        val durationText = if (entry.durationSeconds > 0L) {
-            "%dm %02ds".format(entry.durationSeconds / 60, entry.durationSeconds % 60)
-        } else {
-            "--:--"
-        }
-        // Empty sessions from the SecurityException crash must be visibly different.
-        // Colour alone is not enough; the label is also "(empty)" in text.
-        val emptyMarker = if (entry.isEmpty) "  (empty)" else ""
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 8, 0, 8)
-        }
-
-        val mainLine = TextView(this).apply {
-            text = "$labelText$emptyMarker"
-            setTextColor(if (entry.isEmpty) Color.YELLOW else Color.WHITE)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        }
-        val detailLine = TextView(this).apply {
-            text = "$durationText  ·  $sizeText"
-            setTextColor(Color.GRAY)
-            setTypeface(Typeface.MONOSPACE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        }
-
-        // Status shown while a session is being opened (lap detection is not instant).
-        val rowStatus = TextView(this).apply {
-            setTextColor(Color.CYAN)
-            setTypeface(Typeface.MONOSPACE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            visibility = android.view.View.GONE
-        }
-
-        row.addView(mainLine)
-        row.addView(detailLine)
-        row.addView(rowStatus)
-
-        // Empty sessions cannot be opened; marking them is what they exist to do.
-        if (!entry.isEmpty) {
-            row.setOnClickListener {
-                openSession(entry, rowStatus)
-            }
-            // Tapping the row dumps raw output into the Logs tab, which is a developer
-            // tool. The debrief is the screen a rider reads, so it gets a button of its
-            // own rather than being something you discover.
-            row.addView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(
-                        button("Debrief") { openDebrief(entry) }.apply {
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                        },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                    // The map answers a different question from the debrief: not "how
-                    // did I ride" but "is this track file right". It is the only way
-                    // to catch a start/finish in the wrong place.
-                    addView(
-                        button("Map") { openMap(entry) }.apply {
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                        },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                },
-            )
-        }
-
-        return row
     }
 
     /**
-     * Opens a session: summarises it and times its laps against the nearest bundled
-     * track. Runs off the main thread because a session can be tens of megabytes and
-     * lap detection is not instant.
+     * Opens a session into the technical log: summarises it and times its laps against
+     * the nearest bundled track. Off the main thread because a session can be tens of
+     * megabytes and lap detection is not instant.
      */
     private fun openSession(entry: SessionEntry, statusView: TextView) {
         val file = File(sessionsDir(), entry.fileName)
-        statusView.text = "Opening…"
-        statusView.visibility = android.view.View.VISIBLE
-
-        Thread {
-            val summary = runCatching { summarise(file) }
-                .getOrElse { "could not read: ${it.message}" }
-            val laps = runCatching { timeLaps(file) }
-                .getOrElse { "could not time: ${it.message}" }
-            val combined = "SUMMARY\n$summary\nLAPS\n$laps"
+        statusView.text = getString(R.string.opening)
+        statusView.visibility = View.VISIBLE
+        thread(name = "open-session") {
+            val summary = runCatching { summarise(file) }.getOrElse { "could not read: ${it.message}" }
+            val laps = runCatching { timeLaps(file) }.getOrElse { "could not time: ${it.message}" }
             runOnUiThread {
-                statusView.visibility = android.view.View.GONE
+                statusView.visibility = View.GONE
                 log("\n=== ${entry.fileName} ===")
-                log(combined)
-                showTab(1) // Switch to Logs so the output is visible
+                log("SUMMARY\n$summary\nLAPS\n$laps")
             }
-        }.start()
+        }
     }
 
-    /** Opens the rider-facing debrief for a session. The work happens in there. */
     private fun openDebrief(entry: SessionEntry) {
         startActivity(
             Intent(this, DebriefActivity::class.java).putExtra(
@@ -850,7 +1211,6 @@ public class MainActivity : Activity() {
         )
     }
 
-    /** Opens the map for a session: the track, the ride on it, and the timing gates. */
     private fun openMap(entry: SessionEntry) {
         startActivity(
             Intent(this, MapActivity::class.java).putExtra(
@@ -860,144 +1220,14 @@ public class MainActivity : Activity() {
         )
     }
 
-    // ── Button helpers ────────────────────────────────────────────────────────────────
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { onClick() }
-    }
-
-    // ── Step actions ──────────────────────────────────────────────────────────────────
-
-    private fun runProbe() {
-        if (!hasLocationPermission()) {
-            log("Location permission is required before the probe can see GNSS.")
-            requestPermissionsIfNeeded()
-            applyProbeState(StepState.Failed("No location permission"))
-            return
-        }
-        applyProbeState(StepState.Running("Stand outside with a clear view of the sky"))
-        log("Probing. Stand outside with a clear view of the sky.")
-        log("It waits for GNSS to acquire, then measures for ${PROBE_SECONDS}s.\n")
-
-        CapabilityProbe(this).run(
-            observationSeconds = PROBE_SECONDS,
-            firstFixTimeoutSeconds = PROBE_FIX_TIMEOUT_SECONDS,
-            listener = object : CapabilityProbe.Listener {
-                override fun onProgress(message: String) = runOnUiThread {
-                    log(message)
-                    applyProbeState(StepState.Running(message))
-                }
-
-                override fun onComplete(profile: DeviceProfile) = runOnUiThread {
-                    profileFile().writeText(
-                        DeviceProfile.json.encodeToString(DeviceProfile.serializer(), profile),
-                    )
-                    val summary = describe(profile)
-                    log("\n$summary")
-                    log("\nSaved to ${profileFile().absolutePath}")
-                    applyProbeState(StepState.Done("Profile saved — see Logs for details"))
-                }
-            },
-        )
-    }
-
-    private fun runPreflight() {
-        val report = preflight()
-        if (report.isGo) {
-            applyPreflightState(StepState.Done("All clear"))
-        } else {
-            applyPreflightState(StepState.Failed("Problems found — see Logs"))
-        }
-    }
-
-    private fun handleRecordButton() {
-        if (recordState is StepState.Running) {
-            stopCapture()
-        } else {
-            startCapture()
-        }
-    }
-
-    private fun startCapture() {
-        if (!hasLocationPermission()) {
-            log("Location permission is required to capture.")
-            applyRecordState(StepState.Failed("No location permission"))
-            return
-        }
-        val profile = profileFile().takeIf { it.isFile }?.readText()
-        if (profile == null) {
-            log("Run the capability probe first — a session without a device profile is not replayable.")
-            applyRecordState(StepState.Failed("No device profile — run step 1 first"))
-            return
-        }
-
-        val report = preflight()
-        if (!report.isGo) {
-            // Not a refusal: a rider who wants the session anyway gets it, with the
-            // warning on record. But they are told before, not after.
-            log("Pre-flight found problems. Tap Record again within 10 s to record anyway.")
-            if (System.currentTimeMillis() - lastPreflightWarningMs > PREFLIGHT_OVERRIDE_MS) {
-                lastPreflightWarningMs = System.currentTimeMillis()
-                applyRecordState(StepState.Failed("Pre-flight problems — tap again within 10 s to override"))
-                return
-            }
-        }
-
-        // The button is disabled until this is answered, so reaching here unanswered
-        // would be a bug in the gate rather than a rider mistake. Checked anyway: the
-        // one thing worse than blocking a session is recording one that lies about
-        // where the phone was.
-        val mount = MountChoice.mountNote(mountSelection)
-        if (mount == null) {
-            log("Say where the phone is first — without it the session cannot be compared with any other.")
-            applyRecordState(StepState.Failed(MountChoice.whyBlocked(mountSelection).orEmpty()))
-            return
-        }
-
-        val intent = Intent(this, CaptureService::class.java).apply {
-            putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
-            putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
-        }
-        startForegroundService(intent)
-        applyRecordState(StepState.Running("Capturing…"))
-        // Echo the placement back, so a wrong answer is visible now rather than in a
-        // manifest three weeks later.
-        log("\nCapturing. Phone: $mount")
-        log("Screen can go off. Stop from here when you come in.")
-        startTimer()
-    }
-
-    private fun stopCapture() {
-        startService(
-            Intent(this, CaptureService::class.java).apply { action = CaptureService.ACTION_STOP },
-        )
-        applyRecordState(StepState.Done("Stopped — see Sessions tab"))
-        // The next session gets asked where the phone is, even if it is the same
-        // paddock, the same suit and ten minutes later. That is the whole point of A5.
-        resetMountChoice()
-        timerHandler.removeCallbacks(timerTick)
-        timerLabel.visibility = android.view.View.GONE
-        log("\nStopped.")
-        refreshSessions()
-    }
-
-    private fun startTimer() {
-        timerHandler.removeCallbacks(timerTick)
-        timerHandler.post(timerTick)
-    }
-
-    // ── Existing checks and reports ───────────────────────────────────────────────────
+    // ── Checks and reports (technical log) ────────────────────────────────────────────
 
     /**
-     * What would stop this session recording, said before it matters.
-     *
-     * Run from the button, and again automatically when arming. The twenty minutes you
-     * lose to a full disk or a flat battery are not recoverable, and nothing about the
-     * phone's outside tells you either is coming.
+     * What would stop this session recording, said before it matters. Run from the
+     * tools button and again automatically on Start.
      */
     private fun preflight(): PreflightCheck.Report {
-        val report = PreflightCheck.run(this, sessionsDir(), hasLocationPermission())
+        val report = PreflightCheck.run(this, sessionsDir(), granted(Manifest.permission.ACCESS_FINE_LOCATION))
         log("\nPRE-FLIGHT")
         log(report.render())
         return report
@@ -1074,8 +1304,7 @@ public class MainActivity : Activity() {
             appendLine("  track: ${track.name} (%.1f km from your first fix)".format(match.distanceKm))
             if (match.warning.isNotBlank()) appendLine("  ${match.warning}")
             // The frame carries the circuit's length, which is the floor on what can
-            // count as a lap (ADR 0015). Without it the detector derives that floor
-            // from its own crossings and a missed one raises the bar for the next.
+            // count as a lap (ADR 0015).
             val result = LapDetector.detect(
                 session,
                 track.startFinish!!,
@@ -1098,9 +1327,6 @@ public class MainActivity : Activity() {
             appendLine("  ${result.cleanLaps.size} clean of ${result.laps.size}")
             best?.let { appendLine("  best %.3f s".format(it.durationSeconds)) }
 
-            // Where the time went, not just how much. This is the thing a rider can act
-            // on in the next session, and it is why the app exists rather than another
-            // lap timer.
             MicroSectors.analyse(session, result)?.let { a ->
                 appendLine()
                 appendLine("  vs your lap ${a.referenceLapIndex}:")
@@ -1118,7 +1344,6 @@ public class MainActivity : Activity() {
             }
         }
     }
-
 
     private fun summarise(file: File): String {
         val summary = LogReader.open(file).use { reader ->
@@ -1149,67 +1374,92 @@ public class MainActivity : Activity() {
         }
     }
 
-    // ── Misc ──────────────────────────────────────────────────────────────────────────
-
     private fun showStoredProfile() {
-        val file = profileFile()
-        if (!file.isFile) {
-            log("No device profile yet. Run the capability probe before capturing.")
+        val profile = PhoneCheck.storedProfile(this)
+        if (profile == null) {
+            log("No device profile yet. Run the phone check before capturing.")
             return
         }
-        runCatching {
-            DeviceProfile.json.decodeFromString(DeviceProfile.serializer(), file.readText())
-        }
-            .onSuccess { log(describe(it)) }
-            .onFailure { log("Stored profile is unreadable: ${it.message}") }
+        loggedResult = PhoneCheck.lastResult
+        log(describe(profile))
     }
 
-    private fun profileFile() = File(getExternalFilesDir(null), "device-profile.json")
+    // ── Small helpers ─────────────────────────────────────────────────────────────────
 
-    private fun hasLocationPermission() =
-        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    private fun requestPermissionsIfNeeded() {
-        val wanted = mutableListOf<String>()
-        if (!hasLocationPermission()) {
-            // Both, together. Asking for FINE alone lets the system grant only the
-            // approximate variant, which would quietly produce useless lap times.
-            wanted += Manifest.permission.ACCESS_FINE_LOCATION
-            wanted += Manifest.permission.ACCESS_COARSE_LOCATION
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            wanted += Manifest.permission.POST_NOTIFICATIONS
-        }
-        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQUEST_PERMISSIONS)
+    private fun locationServicesOn(): Boolean =
+        runCatching { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).isLocationEnabled }
+            .getOrDefault(true)
+
+    private fun ignoringBatteryOptimisations(): Boolean =
+        runCatching { (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName) }
+            .getOrDefault(false)
+
+    private fun openAppSettings() =
+        launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    private fun openNotificationSettings() =
+        launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            .also { if (!it) openAppSettings() }
+
+    /** Starts a settings screen; false if this phone does not have that one. */
+    private fun launch(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 
     private fun log(message: String) {
         logView.append(message + "\n")
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun text(value: String, sizeSp: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value
+        setTextColor(colour)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        minHeight = dp(52)
+        setOnClickListener { onClick() }
+    }
+
+    private fun divider() = View(this).apply {
+        setBackgroundColor(Color.DKGRAY)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+    }
+
     private companion object {
-        const val REQUEST_PERMISSIONS = 1
+        const val REQUEST_LOCATION = 1
+        const val REQUEST_NOTIFICATIONS = 2
 
-        /** Measurement window, started at the first fix rather than at launch. */
-        const val PROBE_SECONDS = 30
-
-        /** A cold GNSS start outdoors can take a minute. Give it two. */
-        const val PROBE_FIX_TIMEOUT_SECONDS = 120
-
-        /** How long a pre-flight warning stays overridable by tapping Record again. */
+        /** How long a pre-flight warning stays overridable by pressing Start again. */
         const val PREFLIGHT_OVERRIDE_MS = 10_000L
 
         /**
-         * Offsets the mount radios' view ids off zero and off `View.NO_ID`.
-         *
+         * Offsets the mount radios' view ids off zero and off `View.NO_ID`, since
          * `RadioGroup` reports -1 for "nothing checked", which is also
-         * [MountChoice.NOTHING_PICKED], so a real choice must never be able to produce
-         * either value.
+         * [MountChoice.NOTHING_PICKED].
          */
         const val MOUNT_RADIO_ID_BASE = 0x7D0
+
+        // Six banner states, six looks. Colour is never the only difference — each has
+        // its own symbol and words — but at arm's length in sunlight it is the first.
+        val COLOUR_SETUP = Color.rgb(0x8A, 0x5A, 0x00)
+        val COLOUR_CHECKING = Color.rgb(0x0D, 0x47, 0xA1)
+        val COLOUR_READY = Color.rgb(0x1B, 0x5E, 0x20)
+        val COLOUR_RECORDING = Color.rgb(0xC6, 0x28, 0x28)
+        val COLOUR_FAILED = Color.rgb(0x5A, 0x00, 0x00)
+        val COLOUR_DISABLED = Color.rgb(0x42, 0x42, 0x42)
+        val COLOUR_DONE_TEXT = Color.rgb(0x81, 0xC7, 0x84)
+        val COLOUR_WARN_TEXT = Color.rgb(0xFF, 0xD5, 0x4F)
     }
 }
