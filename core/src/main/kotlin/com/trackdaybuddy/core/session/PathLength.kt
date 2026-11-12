@@ -77,12 +77,99 @@ public object PathLength {
      * collapsed — which is what Aruani showed, with chord ÷ Doppler at 1.127, 1.137 and
      * 1.001 across the three sessions. `tdb providers` prints both next to each other.
      */
-    public fun dopplerBetween(a: FixSample, b: FixSample): Double {
-        if (isStandstill(a, b)) return 0.0
+    public fun dopplerBetween(a: FixSample, b: FixSample): Double =
+        dopplerBetween(a, b, STANDSTILL_SPEED_MPS)
+
+    /**
+     * [dopplerBetween] with the standstill gate stated rather than assumed. A gate of
+     * `0.0` turns it off — no speed is below zero — which is what a raw, ungated
+     * integration means.
+     */
+    public fun dopplerBetween(a: FixSample, b: FixSample, standstillSpeedMps: Double): Double {
+        if (isStandstill(a, b, standstillSpeedMps)) return 0.0
         val dt = (b.tNanos - a.tNanos) / 1e9
         if (dt <= 0.0) return 0.0
         val integrated = (a.speedMps + b.speedMps) / 2.0 * dt
         return if (integrated.isFinite() && integrated > 0.0) integrated else 0.0
+    }
+
+    /**
+     * The Doppler distance over a run of fixes: **the one place it is summed.**
+     *
+     * Until 2026-11-13 three callers summed [dopplerBetween] themselves and a fourth,
+     * `tdb map`, integrated raw records with no gate at all, and the project had four
+     * values for one quantity on one ride. On `road-bangalore-pocket-r3-20261106`
+     * (GNSS stream), measured 2026-11-13:
+     *
+     * | population | gate | km |
+     * |---|---|---|
+     * | every fix record | none | 6.749 — what `tdb map` printed |
+     * | every fix record | 1.0 m/s | 6.705 |
+     * | `Session.usableFixes` | none | 6.728 |
+     * | `Session.usableFixes` | 1.0 m/s | 6.684 — what `tdb ride` prints |
+     *
+     * So two choices make the difference, about 44 m from the gate and 21 m from the
+     * population, and both are now the caller's to state: the population by which
+     * fixes it passes, the gate by [standstillSpeedMps]. Neither choice is known to be
+     * the more accurate one. The default is the pipeline's — usable fixes, gated at
+     * [STANDSTILL_SPEED_MPS] — so a caller that wants to agree with `tdb ride` passes
+     * `session.usableFixes` and nothing else.
+     *
+     * **One thing the population choice does that is easy to miss.** Dropping a fix
+     * does not drop its time: the trapezoid between the fixes either side of it spans
+     * the hole. On the 2026-11-08 Pixel walk the usable population integrates *further*
+     * than every record does (0.734 against 0.689 km ungated), for that reason. Nothing
+     * here caps the interval, because nothing measured says where a cap belongs.
+     *
+     * The uncertainty is the receiver's own speed accuracy, propagated the same way
+     * `tdb ride` always has: each counted step is `(v_a + v_b) / 2 * dt`, so its sigma
+     * is `dt / 2 * sqrt(σ_a² + σ_b²)`, summed in quadrature. Conservative — adjacent
+     * steps share an endpoint speed, so the quadrature total overstates the spread —
+     * and, like [uncertaintyBetween], silent about bias. A step the gate zeroes
+     * contributes no sigma either: asking for error on distance not counted would
+     * overstate it on a ride that spent half its time at traffic lights.
+     *
+     * @param fixes in time order. The caller's population, stated by what it passes.
+     * @param standstillSpeedMps pairs with both speeds below this contribute nothing.
+     *   `0.0` disables the gate.
+     */
+    public fun dopplerDistance(
+        fixes: List<FixSample>,
+        standstillSpeedMps: Double = STANDSTILL_SPEED_MPS,
+    ): DopplerDistance {
+        var distance = 0.0
+        var variance = 0.0
+        var gated = 0
+        var unusable = 0
+        for (i in 0 until fixes.size - 1) {
+            val a = fixes[i]
+            val b = fixes[i + 1]
+            if (isStandstill(a, b, standstillSpeedMps)) {
+                gated++
+                continue
+            }
+            val step = dopplerBetween(a, b, standstillSpeedMps)
+            if (step <= 0.0) {
+                // Not a standstill, so a speed was non-finite, the time did not advance,
+                // or the receiver reported a negative speed. Counted, not hidden.
+                if (!(a.speedMps.isFinite() && b.speedMps.isFinite())) unusable++
+                continue
+            }
+            distance += step
+            val dt = (b.tNanos - a.tNanos) / 1e9
+            val sa = a.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            val sb = b.speedAccuracyMps.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            val ss = dt / 2.0 * kotlin.math.sqrt(sa * sa + sb * sb)
+            variance += ss * ss
+        }
+        return DopplerDistance(
+            distanceM = distance,
+            sigmaM = kotlin.math.sqrt(variance),
+            standstillSpeedMps = standstillSpeedMps,
+            pairs = maxOf(fixes.size - 1, 0),
+            standstillPairs = gated,
+            nonFiniteSpeedPairs = unusable,
+        )
     }
 
     /**
@@ -130,8 +217,49 @@ public object PathLength {
      * case it is not treated as a standstill, and the chord stands. Guessing
      * "stationary" from a missing value is the failure P4 exists to prevent.
      */
-    private fun isStandstill(a: FixSample, b: FixSample): Boolean {
+    private fun isStandstill(
+        a: FixSample,
+        b: FixSample,
+        thresholdMps: Double = STANDSTILL_SPEED_MPS,
+    ): Boolean {
         if (!a.speedMps.isFinite() || !b.speedMps.isFinite()) return false
-        return a.speedMps < STANDSTILL_SPEED_MPS && b.speedMps < STANDSTILL_SPEED_MPS
+        return a.speedMps < thresholdMps && b.speedMps < thresholdMps
     }
+}
+
+/**
+ * How a distance figure was produced. Exposed so a caller can say the true thing in its
+ * own words, instead of `:core` carrying prose about its own method that can go stale —
+ * which is exactly what happened: [SessionDigest] told every rider for a week that its
+ * distance came from the Doppler channel while it was the chord sum.
+ *
+ * Neither is known to be the more accurate; see [PathLength].
+ */
+public enum class DistanceMethod {
+    /** Horizontal distances between successive positions, added up ([PathLength.between]). */
+    CHORD_SUM,
+
+    /** The receiver's reported speed integrated over time ([PathLength.dopplerDistance]). */
+    DOPPLER_INTEGRAL,
+}
+
+/**
+ * [PathLength.dopplerDistance]'s answer, with the choices that produced it.
+ *
+ * @property standstillSpeedMps the gate it was summed with; `0.0` means none.
+ * @property pairs consecutive fix pairs considered.
+ * @property standstillPairs pairs the gate zeroed.
+ * @property nonFiniteSpeedPairs pairs that could not be integrated because a speed was
+ *   missing. Non-zero means the figure is short by an unknown amount; a caller printing
+ *   it should say so, as `tdb map` does.
+ */
+public data class DopplerDistance(
+    val distanceM: Double,
+    val sigmaM: Double,
+    val standstillSpeedMps: Double,
+    val pairs: Int,
+    val standstillPairs: Int,
+    val nonFiniteSpeedPairs: Int,
+) {
+    val method: DistanceMethod get() = DistanceMethod.DOPPLER_INTEGRAL
 }

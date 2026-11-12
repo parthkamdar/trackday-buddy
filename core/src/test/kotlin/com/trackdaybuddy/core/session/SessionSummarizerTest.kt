@@ -141,6 +141,46 @@ class SessionSummarizerTest {
     }
 
     @Test
+    fun `a fix behind another provider's later fix is a reorder, not an integrity failure`() {
+        // The Pixel 2026-11-08 shape: FUSED stamped 27.31 s arrives before the GNSS fix
+        // stamped 27.22 s. Each provider is in order; only the merged stream is not.
+        val bytes = log {
+            writeFix(26_000_000_000L, FixProvider.GNSS)
+            writeFix(27_314_000_000L, FixProvider.FUSED)
+            writeFix(27_222_000_000L, FixProvider.GNSS)
+            writeFix(27_222_000_000L, FixProvider.GNSS_LEGACY_REQUEST)
+            writeFix(28_000_000_000L, FixProvider.FUSED)
+        }
+        val integrity = summarize(bytes).integrity
+        assertTrue(integrity.isClean)
+        assertEquals(0L, integrity.outOfOrderTimestamps)
+        assertEquals(2L, integrity.crossProviderReorders)
+        assertEquals(92_000_000L, integrity.maxCrossProviderReorderNanos)
+    }
+
+    @Test
+    fun `a provider stepping back against itself is still a failure`() {
+        val bytes = log {
+            writeFix(1_000_000_000L, FixProvider.GNSS)
+            writeFix(2_000_000_000L, FixProvider.GNSS)
+            writeFix(1_500_000_000L, FixProvider.GNSS)
+        }
+        val integrity = summarize(bytes).integrity
+        assertFalse(integrity.isClean)
+        assertEquals(1L, integrity.outOfOrderTimestamps)
+        assertEquals(0L, integrity.crossProviderReorders)
+    }
+
+    @Test
+    fun `a provider repeating a timestamp fails, because ingest would drop it`() {
+        val bytes = log {
+            writeFix(1_000_000_000L, FixProvider.FUSED)
+            writeFix(1_000_000_000L, FixProvider.FUSED)
+        }
+        assertEquals(1L, summarize(bytes).integrity.outOfOrderTimestamps)
+    }
+
+    @Test
     fun `a session with no records summarises without throwing`() {
         val summary = summarize(log { })
         assertEquals(0.0, summary.durationSeconds)
@@ -176,5 +216,15 @@ class SessionSummarizerTest {
         bearingAccuracyDeg = 1.5f, verticalAccuracyM = 4f,
         satellitesUsed = 22,
         provider = FixProvider.GNSS,
+    )
+
+    private fun LogWriter.writeFix(tNanos: Long, provider: FixProvider) = writeGnssFix(
+        tNanos = tNanos,
+        latDeg = 12.9716, lonDeg = 77.5946, altM = 900.0,
+        speedMps = 1f, bearingDeg = 90f,
+        horizontalAccuracyM = 5f, speedAccuracyMps = 0.2f,
+        bearingAccuracyDeg = 10f, verticalAccuracyM = 8f,
+        satellitesUsed = 12,
+        provider = provider,
     )
 }

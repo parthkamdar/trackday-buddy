@@ -275,6 +275,93 @@ class SessionDigestTest {
         }
     }
 
+    /**
+     * The digest says which method its distance came from as a fact, not a sentence.
+     *
+     * Until 2026-11-13 every digest carried "Distance and speed come from the
+     * receiver's Doppler channel, not from differencing positions" — false since
+     * 2026-11-06, and on the phone's debrief. The figures are built so the two methods
+     * give different answers: a speed channel reading 10 m/s while the positions move
+     * 20 m a second. The distance must be the chord, the method must say so, and no
+     * note may name a method at all.
+     */
+    @Test
+    fun `the digest names the method its distance actually used, and no note claims one`() {
+        val fixes = (0..100).map { i ->
+            fix(
+                tNanos = i * 1_000_000_000L,
+                north = 20.0 * i,
+                east = 0.0,
+                speedMps = 10.0,
+                speedAccuracy = 0.2,
+                bearingDeg = 0.0,
+            )
+        }
+        val digest = SessionDigest.of(fixes)
+        val distance = digest.distanceM as Metric.Known
+
+        assertEquals(DistanceMethod.CHORD_SUM, digest.distanceMethod)
+        val chord = (0 until fixes.size - 1).sumOf { PathLength.between(fixes[it], fixes[it + 1]) }
+        assertEquals(chord, distance.value, 1e-9)
+        assertEquals(2_000.0, distance.value, 1.0)
+        assertTrue(
+            abs(distance.value - PathLength.dopplerDistance(fixes).distanceM) > 900.0,
+            "the fixture must make the two methods disagree, or this pins nothing",
+        )
+        for (note in digest.notes) {
+            assertTrue(!note.contains("Doppler", ignoreCase = true), "a note claims a method: $note")
+            assertTrue(!note.contains("differencing", ignoreCase = true), "a note claims a method: $note")
+        }
+    }
+
+    @Test
+    fun `the Doppler sum's gate is a stated parameter, and zero turns it off`() {
+        // 60 s walking at 0.8 m/s, then 60 s riding at 20 m/s.
+        val slow = straight(seconds = 60, speedMps = 0.8)
+        val fast = straight(seconds = 60, speedMps = 20.0, startNanos = 61_000_000_000L)
+        val fixes = slow + fast
+
+        val gated = PathLength.dopplerDistance(fixes)
+        val ungated = PathLength.dopplerDistance(fixes, standstillSpeedMps = 0.0)
+
+        assertEquals(PathLength.STANDSTILL_SPEED_MPS, gated.standstillSpeedMps)
+        assertEquals(DistanceMethod.DOPPLER_INTEGRAL, gated.method)
+        assertEquals(60, gated.standstillPairs)
+        assertEquals(0, ungated.standstillPairs)
+        // The 60 walking seconds are the whole difference: 0.8 * 60 = 48 m.
+        assertEquals(48.0, ungated.distanceM - gated.distanceM, 1e-6)
+        // The one pair straddling the two halves is (0.8 + 20) / 2 for one second.
+        assertEquals(20.0 * 60 + 10.4, gated.distanceM, 1e-6)
+        assertEquals(fixes.size - 1, gated.pairs)
+        assertEquals(0, gated.nonFiniteSpeedPairs)
+
+        // The sum is exactly the per-pair primitive, so no caller can drift from it.
+        val summed = (0 until fixes.size - 1).sumOf { PathLength.dopplerBetween(fixes[it], fixes[it + 1]) }
+        assertEquals(summed, gated.distanceM, 1e-9)
+    }
+
+    @Test
+    fun `the Doppler sum's sigma is the speed channel's, and only over counted steps`() {
+        // 0.2 m/s at both ends of every 1 s step: dt/2 * sqrt(0.04 + 0.04) = 0.1414 m per
+        // step, 100 steps in quadrature = 1.414 m.
+        val d = PathLength.dopplerDistance(straight(seconds = 100, speedMps = 20.0, speedAccuracy = 0.2))
+        assertEquals(2_000.0, d.distanceM, 1e-6)
+        assertEquals(1.4142, d.sigmaM, 1e-3)
+
+        val still = PathLength.dopplerDistance(straight(seconds = 100, speedMps = 0.3, speedAccuracy = 0.2))
+        assertEquals(0.0, still.distanceM)
+        assertEquals(0.0, still.sigmaM, "no error on distance that was not counted")
+    }
+
+    @Test
+    fun `a missing speed is counted, not integrated as zero in silence`() {
+        val fixes = straight(seconds = 10, speedMps = 20.0).toMutableList()
+        fixes[5] = fixes[5].copy(speedMps = Double.NaN)
+        val d = PathLength.dopplerDistance(fixes)
+        assertEquals(2, d.nonFiniteSpeedPairs)
+        assertEquals(20.0 * 8, d.distanceM, 1e-6)
+    }
+
     // ---- fixtures ---------------------------------------------------------------------
 
     /** A ride in a straight line at one speed, one fix a second. */

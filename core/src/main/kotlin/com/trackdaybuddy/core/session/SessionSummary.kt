@@ -303,7 +303,46 @@ public data class IntegrityReport(
     val truncated: Boolean,
     val captureErrors: List<CaptureErrorSummary>,
     val totalRecords: Long,
+    /**
+     * Timestamps that went backwards **within one stream**: within one sensor channel,
+     * and — for fixes — within one [com.trackdaybuddy.format.FixProvider]. Any of these
+     * makes the session not clean.
+     *
+     * Until 2026-11-13 the fix channel was checked as one merged stream, and that asked
+     * for an invariant the log was never meant to hold. A v3+ log carries up to three
+     * fix streams (GNSS, FUSED, GNSS_LEGACY_REQUEST — ADR 0014), each delivered by its
+     * own listener and appended in arrival order, while each record's `tNanos` is the
+     * fix's own `Location.elapsedRealtimeNanos` — when the position was valid, not when
+     * it reached us. A fix from one provider that took longer to arrive than a later-
+     * stamped fix from another is therefore written after it, and the merged channel
+     * steps back. That is the raw log being faithful, not a defect: sorting it in the
+     * writer would destroy the arrival order and need a guessed buffering window.
+     *
+     * Measured over every committed session fixture on 2026-11-13: every backward step
+     * in any channel was on the fix channel, every one was between two different
+     * providers, the largest was 136 ms, and **no provider ever stepped back against
+     * itself** — so per-provider order is the invariant the data actually holds, and the
+     * one [SessionIngest] relies on, since it ingests one provider at a time. The two
+     * 2026-11-08 Pixel logs' "10 out-of-order timestamps" were five such moments, each
+     * hitting the GNSS and GNSS_LEGACY_REQUEST copies of one fix behind a FUSED fix; both
+     * logs show the same five because both apps were recording the same streams over the
+     * same minutes. Pinned in `FixOrderingFixtureTest`.
+     *
+     * The merged-stream count is not hidden: it is [crossProviderReorders].
+     */
     val outOfOrderTimestamps: Long,
+    /**
+     * Fixes in order for their own provider but behind another provider's latest fix.
+     * Informational — it does not affect [isClean]; see [outOfOrderTimestamps] for why.
+     */
+    val crossProviderReorders: Long = 0L,
+    /**
+     * The largest of those backward steps. Reported so a human can tell a delivery-
+     * latency reorder (tens of milliseconds) from something stranger: a provider whose
+     * clock runs seconds away from the others would show here and nowhere else, because
+     * its own stream would still be monotonic.
+     */
+    val maxCrossProviderReorderNanos: Long = 0L,
 ) {
     public val isClean: Boolean
         get() = !truncated && captureErrors.isEmpty() && outOfOrderTimestamps == 0L

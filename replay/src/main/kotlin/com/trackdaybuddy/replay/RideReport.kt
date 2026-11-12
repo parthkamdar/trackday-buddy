@@ -1,6 +1,7 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.session.DistanceMethod
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.session.SessionIngest
@@ -29,6 +30,11 @@ import java.util.Locale
  * it is not using is worse than one that names none, because the reader cannot tell it
  * is wrong. Both sums are now printed with their uncertainties and both are labelled,
  * and nothing here decides which is right — see [Distances].
+ *
+ * The headline row's label comes from [SessionDigest.distanceMethod], not from a string
+ * typed here, so the label and the arithmetic cannot part company again. The false note
+ * itself was deleted from `SessionDigest` on 2026-11-13, and the prefix filter this
+ * report used to drop it went with it.
  */
 internal object RideReport {
 
@@ -78,7 +84,7 @@ internal object RideReport {
         appendLine(sessionName)
         appendLine()
         appendLine("WHAT YOU RODE")
-        appendLine("  distance        ${metres(digest.distanceM)}   chord sum")
+        appendLine("  distance        ${metres(digest.distanceM)}   ${methodLabel(digest.distanceMethod)}")
         appendLine("  top speed       ${kmh(digest.topSpeedMps)}")
         appendLine("  moving          ${duration(digest.movingSeconds)}")
         appendLine("  average         ${kmh(digest.meanMovingSpeedMps)}")
@@ -140,7 +146,7 @@ internal object RideReport {
         digest.medianSpeedAccuracyMps?.let {
             appendLine("  speed           %.2f m/s typical".format(Locale.ROOT, it))
         }
-        val notes = digest.notes.filterNot { it.startsWith(SUPERSEDED_METHOD_NOTE_PREFIX) }
+        val notes = digest.notes
         if (notes.isNotEmpty()) {
             appendLine()
             appendLine("READ THIS WITH IT")
@@ -148,28 +154,11 @@ internal object RideReport {
         }
     }
 
-    /**
-     * The digest note this report refuses to print, and why it is dropped rather than
-     * corrected.
-     *
-     * `SessionDigest` appends "Distance and speed come from the receiver's Doppler
-     * channel, not from differencing positions" to every digest unconditionally. Since
-     * `PathLength` changed method on 2026-11-06 that sentence has been false about
-     * `distanceM`, which is the chord sum. The honest fix is in `core`, in
-     * `SessionDigest`, and this session was not allowed to touch
-     * `core/.../session/` — so the note is suppressed here and the `HOW FAR, BOTH WAYS`
-     * block above says what the numbers actually are.
-     *
-     * **This is a workaround and it only covers this one report.** Every other caller
-     * of `SessionDigest.of` — the phone's debrief included — still carries the false
-     * note. Removing it in `core` is the real fix and is still owed; see RESULT.md.
-     *
-     * Matched by prefix rather than in full so a reworded version of the same claim is
-     * still caught, and the match is deliberately narrow enough that a genuinely new
-     * note is never swallowed by it.
-     */
-    private const val SUPERSEDED_METHOD_NOTE_PREFIX =
-        "Distance and speed come from the receiver's Doppler channel"
+    /** The words for a method, the same ones the HOW FAR block uses. */
+    private fun methodLabel(method: DistanceMethod): String = when (method) {
+        DistanceMethod.CHORD_SUM -> "chord sum"
+        DistanceMethod.DOPPLER_INTEGRAL -> "Doppler"
+    }
 
     /**
      * Rider units at the edge, never earlier. SI runs the whole way through `:core`
