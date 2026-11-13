@@ -1,6 +1,7 @@
 package com.trackdaybuddy.core.session
 
 import com.trackdaybuddy.format.CaptureErrorKind
+import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogRecord
 import com.trackdaybuddy.format.SessionManifest
@@ -56,6 +57,14 @@ public class SessionSummarizer {
     private val horizontalAccuracies = BoundedSamples()
     private val speedAccuracies = BoundedSamples()
 
+    // Fix ordering is checked per provider, not on the merged channel. The reasoning is
+    // on IntegrityReport.outOfOrderTimestamps; the evidence is in FixOrderingFixtureTest.
+    private val lastFixTNanosByProvider = HashMap<FixProvider, Long>()
+    private var fixMaxTNanos = Long.MIN_VALUE
+    private var fixOutOfOrderWithinProvider = 0L
+    private var crossProviderReorders = 0L
+    private var maxCrossProviderReorderNanos = 0L
+
     public fun accept(record: LogRecord) {
         totalRecords++
         when (record) {
@@ -68,6 +77,7 @@ public class SessionSummarizer {
 
             is LogRecord.GnssFix -> {
                 channel(CH_GNSS_FIX).add(record.tNanos)
+                checkFixOrder(record)
                 maxSatellitesUsed = maxOf(maxSatellitesUsed, record.satellitesUsed)
                 if (record.horizontalAccuracyM > 0f) {
                     horizontalAccuracies.add(record.horizontalAccuracyM.toDouble())
@@ -181,7 +191,14 @@ public class SessionSummarizer {
                 truncated = truncated,
                 captureErrors = errors,
                 totalRecords = totalRecords,
-                outOfOrderTimestamps = channels.values.sumOf { it.outOfOrder },
+                // The merged fix channel's own count is left out on purpose: it counts
+                // cross-provider reorders, which are not a defect. The fix channel's
+                // contribution is the per-provider count instead.
+                outOfOrderTimestamps = channels
+                    .filterKeys { it != CH_GNSS_FIX }
+                    .values.sumOf { it.outOfOrder } + fixOutOfOrderWithinProvider,
+                crossProviderReorders = crossProviderReorders,
+                maxCrossProviderReorderNanos = maxCrossProviderReorderNanos,
             ),
             markers = markers.toList(),
             unknownRecordTypes = unknownTypes.toMap(),
@@ -206,6 +223,30 @@ public class SessionSummarizer {
             ),
             minThermalHeadroom = if (thermalHeadroomSeen) minThermalHeadroom.toDouble() else null,
         )
+    }
+
+    /**
+     * One provider's fixes must strictly increase in time. A repeated timestamp counts
+     * against it too, because [SessionIngest] drops a fix whose time is `<=` the last
+     * one it kept: a check that let a duplicate through would call a log clean while
+     * ingest quietly discarded part of it.
+     *
+     * A fix that is in order for its own provider but behind another provider's latest
+     * fix is a cross-provider reorder — counted and sized, never a failure.
+     */
+    private fun checkFixOrder(fix: LogRecord.GnssFix) {
+        val last = lastFixTNanosByProvider[fix.provider]
+        if (last != null && fix.tNanos <= last) {
+            fixOutOfOrderWithinProvider++
+        } else {
+            lastFixTNanosByProvider[fix.provider] = fix.tNanos
+            if (fix.tNanos < fixMaxTNanos) {
+                crossProviderReorders++
+                maxCrossProviderReorderNanos =
+                    maxOf(maxCrossProviderReorderNanos, fixMaxTNanos - fix.tNanos)
+            }
+        }
+        if (fix.tNanos > fixMaxTNanos) fixMaxTNanos = fix.tNanos
     }
 
     private fun parseManifest(record: LogRecord.Manifest) {

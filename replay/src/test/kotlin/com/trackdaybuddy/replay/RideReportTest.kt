@@ -1,6 +1,8 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.session.DistanceMethod
+import com.trackdaybuddy.core.session.PathLength
 import com.trackdaybuddy.core.session.SessionDigest
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.FixProvider
@@ -97,31 +99,63 @@ class RideReportTest {
     }
 
     /**
-     * The superseded digest note must not be printed, and the real notes must be.
+     * The false method note is gone from `core`, so there is nothing left to filter.
      *
-     * `SessionDigest` still appends "Distance and speed come from the receiver's
-     * Doppler channel" to every digest — it is in `core`, which the session that found
-     * this was not allowed to change. The report drops it. A filter written too wide
-     * would swallow genuine notes with it, so both halves are pinned.
+     * This test used to assert that `core` *still* emitted "Distance and speed come
+     * from the receiver's Doppler channel", so that it would fail the day the real fix
+     * landed and tell whoever was there to drop the prefix filter in [RideReport]. That
+     * day was 2026-11-13. It now asserts the opposite in both places — the digest
+     * carries no such note and the report prints no such sentence — and that every
+     * note the digest does carry reaches the report, since there is no filter any more
+     * to swallow one.
      */
     @Test
-    fun `the false method footnote is not printed`(@TempDir dir: Path) {
+    fun `no method footnote exists, and every real note is printed`(@TempDir dir: Path) {
         val session = syntheticSession(dir)
         val digest = SessionDigest.of(session)
         val out = RideReport.render(session, FixProvider.GNSS, "synthetic.tdblog")
 
-        assertTrue(
-            digest.notes.any { it.startsWith("Distance and speed come from the receiver's Doppler channel") },
-            "core no longer emits the stale note — drop the filter in RideReport and this test",
+        assertFalse(
+            digest.notes.any { it.contains("Doppler channel") || it.contains("differencing positions") },
+            "core emits a method note again: ${digest.notes}",
         )
         assertFalse(
-            out.contains("come from the receiver's Doppler channel, not from differencing"),
-            "the superseded footnote is still being printed:\n$out",
+            out.contains("come from the receiver's Doppler channel"),
+            "the superseded footnote is being printed:\n$out",
         )
         for (note in digest.notes) {
-            if (note.startsWith("Distance and speed come from the receiver's Doppler channel")) continue
-            assertTrue(out.contains(note), "the filter swallowed a genuine note: $note\n$out")
+            assertTrue(out.contains(note), "a genuine note is missing: $note\n$out")
         }
+    }
+
+    /** The headline row is labelled from the digest's own method, not a typed string. */
+    @Test
+    fun `the headline distance is labelled with the method the digest reports`(@TempDir dir: Path) {
+        val session = syntheticSession(dir)
+        val digest = SessionDigest.of(session)
+        val out = RideReport.render(session, FixProvider.GNSS, "synthetic.tdblog")
+
+        assertEquals(DistanceMethod.CHORD_SUM, digest.distanceMethod)
+        val headline = out.substringAfter("WHAT YOU RODE").lines().first { it.trimStart().startsWith("distance ") }
+        assertTrue(headline.endsWith("chord sum"), "headline row: $headline")
+    }
+
+    /**
+     * `tdb ride`'s Doppler figure and `core`'s one Doppler sum are the same number.
+     *
+     * [Distances] predates [PathLength.dopplerDistance] and still sums the steps
+     * itself; until it is moved onto the core function this pins the two together, so
+     * the fifth "Doppler distance" cannot appear here.
+     */
+    @Test
+    fun `the report's Doppler figure is core's canonical Doppler sum`(@TempDir dir: Path) {
+        val session = syntheticSession(dir)
+        val distances = Distances.of(session.usableFixes)
+        val canonical = PathLength.dopplerDistance(session.usableFixes)
+
+        assertTrue(canonical.distanceM > 0.0, "the synthetic ride produced no Doppler distance")
+        assertEquals(canonical.distanceM, distances.dopplerM, 1e-9)
+        assertEquals(canonical.sigmaM, distances.dopplerSigmaM, 1e-9)
     }
 
     /**

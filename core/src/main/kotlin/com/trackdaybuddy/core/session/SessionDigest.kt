@@ -43,8 +43,15 @@ public data class SessionDigest(
     /** First usable fix to last, including however long the bike stood still. */
     public val wallSeconds: Double,
     public val movingSeconds: Metric,
+    /**
+     * How far, by [distanceMethod] — the chord sum, positions differenced, standstill
+     * gated ([PathLength.between]). Not the Doppler integral: that is
+     * [PathLength.dopplerDistance], and the two disagree materially on the Note 10.
+     */
     public val distanceM: Metric,
+    /** The receiver's own reported speed, the highest that survives a 3-sample median. */
     public val topSpeedMps: Metric,
+    /** [distanceM]'s chord sum over the moving intervals, divided by [movingSeconds]. */
     public val meanMovingSpeedMps: Metric,
     /** Hardest sustained slowing, as a positive number. */
     public val hardestBrakingMps2: Metric,
@@ -61,9 +68,27 @@ public data class SessionDigest(
     public val medianHorizontalAccuracyM: Double?,
     public val medianSpeedAccuracyMps: Double?,
     public val dropouts: Int,
-    /** What a rider must be told for these figures not to mislead. */
+    /**
+     * What a rider must be told for these figures not to mislead.
+     *
+     * Every note is conditional and states a fact about *this* ride. Until 2026-11-13
+     * one was neither: "Distance and speed come from the receiver's Doppler channel,
+     * not from differencing positions" was appended to every digest, and had been false
+     * about [distanceM] since `PathLength` changed method on 2026-11-06 — 7.270 km of
+     * chord reported under the name of a method that reads 6.684 km on the same ride.
+     * It reached the phone's debrief. It was deleted rather than corrected, because a
+     * sentence about method is prose that goes stale silently; [distanceMethod] is the
+     * fact, and a caller that wants to name the method says it from that.
+     */
     public val notes: List<String>,
 ) {
+
+    /**
+     * Which method [distanceM] (and so [meanMovingSpeedMps]) came from. Read this
+     * rather than writing the method into a sentence; `SessionDigestTest` pins it to
+     * the arithmetic, so if the method changes this changes with it.
+     */
+    public val distanceMethod: DistanceMethod get() = DistanceMethod.CHORD_SUM
 
     public companion object {
 
@@ -240,8 +265,6 @@ public data class SessionDigest(
                     notes += "$rejected fixes were too poor to use and are not counted here."
                 }
             }
-            notes += "Distance and speed come from the receiver's Doppler channel, not " +
-                "from differencing positions. Check them against something you know."
 
             val topFix = topSpeedFix(fixes)
 
