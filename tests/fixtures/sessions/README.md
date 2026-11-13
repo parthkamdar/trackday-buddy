@@ -117,19 +117,26 @@ apart.
 | carrier phase (ADR) | absent | present, 57.2 % of measurements valid |
 | receiver clock | absent | present |
 | TDCP verdict | not ready | **`READY`** |
-| fix rate, per provider | GNSS 1.00 Hz | GNSS 1.00 Hz |
+| fix rate, per provider, measured | GNSS 0.87 Hz | GNSS 1.00 Hz |
 | median horizontal accuracy | 8.0 m | 6.80 m |
 | GNSS hardware | Broadcom BCM4775, 2016 | S.LSI K042, 2023 |
 | chord / Doppler | **1.208** | **0.981** |
 
-**The fix-rate row says "per provider" for a reason.** An earlier version of this table
-claimed 1.00 Hz against 2.13 Hz, which was wrong and flattered the Pixel. 2.13 Hz is the
-*merged* rate across three location providers: the Pixel's GNSS and legacy streams share
-timestamps and collapse to one epoch, while FUSED runs at 1.23 Hz and does not align, so
-the merge yields about 2.1 distinct fix timestamps per second. Per provider both phones
-deliver GNSS at 1.00 Hz. The Note 10's merged figure reads ~1.00 Hz only because its
-three providers happen to share timestamps, so **the two merged numbers are not measuring
-the same thing and must never be compared across devices.** The same caution applies to
+**The fix-rate row says "per provider, measured" for a reason, and it has been wrong
+twice.** It first claimed 1.00 Hz against 2.13 Hz. 2.13 Hz is the *merged* rate across
+three location providers: the Pixel's GNSS and legacy streams share timestamps and
+collapse to one epoch, while FUSED runs at 1.23 Hz and does not align, so the merge
+yields about 2.1 distinct fix timestamps per second. The Note 10's merged figure reads
+~1.00 Hz only because its three providers do share timestamps, so **the two merged
+numbers are not measuring the same thing and must never be compared across devices.**
+
+The correction then overshot, claiming both phones deliver GNSS at 1.00 Hz. That is the
+*requested* rate, which both ask for and neither is free to change. **Measured** —
+`tdb providers` over these two logs — the Note 10's GNSS stream runs at 0.87 Hz and the
+Pixel's at 1.00 Hz, with FUSED at 1.05 and 1.23 respectively. The 0.87 is the Note 10's
+three fix dropouts, worst 7.78 s, spread over a 218 s session; it is a real difference
+and it is the receiver failing to deliver, not a different configuration. Quote the
+measured figure and say which it is. The same caution applies to
 the 46 % jitter `tdb inspect` reports on the Pixel's `gnss_fix` channel: both that and
 `GnssObservations.medianFixRateHz` run over the merged stream, so for a log whose
 providers do not align they describe the merge, not the receiver.
