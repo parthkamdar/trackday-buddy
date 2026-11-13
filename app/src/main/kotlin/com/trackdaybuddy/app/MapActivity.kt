@@ -53,6 +53,7 @@ public class MapActivity : Activity() {
     private lateinit var notes: TextView
     private lateinit var placeButton: Button
     private lateinit var saveButton: Button
+    private lateinit var downloadButton: Button
     private var worker: Thread? = null
     private var backdropWorker: Thread? = null
 
@@ -85,6 +86,19 @@ public class MapActivity : Activity() {
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
                 )
                 addView(notes)
+                // Shown only when a fetch is waiting on the rider's say-so: on mobile
+                // data, an image of up to a couple of megabytes is their call.
+                addView(
+                    Button(this@MapActivity).apply {
+                        text = "Download satellite image"
+                        visibility = android.view.View.GONE
+                        downloadButton = this
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
                 addView(
                     LinearLayout(this@MapActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -170,10 +184,16 @@ public class MapActivity : Activity() {
             session.frame,
         )
 
+        // The headline names the track only when the picture draws it. A city ride
+        // used to open under "Aruani Grid" with "That is 16 km away" beneath it — true,
+        // and it reads as the map being about the wrong place. The scene's own note
+        // says how far the nearest track is when it was dropped.
         val caption = buildString {
-            append(match?.track?.name ?: "No track matched")
+            append(scene.trackName ?: "No track here")
             append("  ·  %d fixes  ·  top %.0f km/h".format(usable.size, scene.topSpeedMps * 3.6))
-            if (match != null && match.warning.isNotBlank()) append("\n${match.warning}")
+            if (scene.trackName != null && match != null && match.warning.isNotBlank()) {
+                append("\n${match.warning}")
+            }
         }
         return Drawn(scene, caption, session, match?.track)
     }
@@ -216,6 +236,16 @@ public class MapActivity : Activity() {
             track = if (drawn.scene.centreline.isEmpty()) null else drawn.track,
             frame = frame,
             note = ::appendNote,
+            offer = { label, start ->
+                appendNote(label)
+                downloadButton.visibility = android.view.View.VISIBLE
+                downloadButton.setOnClickListener {
+                    downloadButton.isEnabled = false
+                    downloadButton.text = "Downloading…"
+                    backdropWorker = start()
+                    downloadButton.visibility = android.view.View.GONE
+                }
+            },
         )
     }
 

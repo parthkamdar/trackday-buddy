@@ -11,6 +11,7 @@ import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.SpeedScale
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.map.WebMercator
+import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.FixProvider
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.LogRecord
@@ -79,27 +80,6 @@ internal object MapSvg {
     private const val OVERLAY_A = "#4ec9ff"
     private const val OVERLAY_B = "#ffb14e"
 
-    /**
-     * The colour a ride is drawn in when its speed channel cannot colour it.
-     *
-     * **`tdb map` throws on every one of this project's real fixtures**, and has since
-     * before this change: `MapScene` takes the session's top speed as
-     * `fixes.maxOfOrNull { it.speedMps }`, a single non-finite speed makes that NaN,
-     * every `speedFraction` becomes NaN, and `SpeedScale.rgb` calls `roundToInt()` on
-     * it and throws *"Cannot round NaN value"*. A fix whose speed the receiver never
-     * reported is exactly what the Aruani sessions are full of
-     * (docs/17-first-trackday-rca.html §F5), so the one command that would have shown
-     * the speed collapse as a picture could not open the sessions that had it.
-     *
-     * The real fix is in `:core` — either `MapScene` must not let a non-finite speed
-     * reach the ramp, or `SpeedScale` must not round a NaN — and this session was not
-     * allowed to change `core/`. So the renderer here checks before it draws and falls
-     * back to one flat colour, with a line in the legend saying the colour means
-     * nothing. **It invents no speed**: drawing an unreported speed as "slowest" would
-     * be a measurement nobody made, and that is the failure this whole project is
-     * organised against. See RESULT.md.
-     */
-    private const val NO_SPEED_COLOUR = "#9aa4b4"
 
 
     fun run(args: List<String>): Int {
@@ -174,15 +154,11 @@ internal object MapSvg {
         val overlayFixes = overlayRead?.chosen
 
         val frame = EnuFrame(GeoPoint(fixes[0].latDeg, fixes[0].lonDeg))
-        val geoPoints = fixes.map { GeoPoint(it.latDeg, it.lonDeg) }
         val lines = buildList {
             track?.startFinish?.let { add(TrackMap.lineGeometry(it, frame) to true) }
             track?.sectors?.forEach { add(TrackMap.lineGeometry(it, frame) to false) }
             track?.unclassifiedLines?.forEach { add(TrackMap.lineGeometry(it, frame) to false) }
         }
-        // Bound the trajectory and the lines together, so an imported line far from where
-        // the session was ridden is visible rather than cropped out.
-        val lineGeo = lines.flatMap { listOf(frame.toGeo(it.first.a), frame.toGeo(it.first.b)) }
 
         var satellite: Satellite.Image? = null
         if (wantSatellite) {
@@ -190,19 +166,21 @@ internal object MapSvg {
             if (token == null) {
                 System.err.println(Satellite.missingTokenHelp())
             } else {
-                // The same framing the phone uses: the track when the ride is a ride
-                // of it, so one download serves every session there, and the ride's own
-                // bounds otherwise (BackdropFrame).
-                val centrelineGeo = track?.centerline.orEmpty()
-                    .map { GeoPoint(it.latDeg, it.lonDeg) }
-                val overlayGeo = overlayFixes.orEmpty().map { GeoPoint(it.latDeg, it.lonDeg) }
-                val bounds = BackdropFrame.of(
-                    geoPoints + overlayGeo + lineGeo + centrelineGeo, track,
-                )
-                val req = Satellite.request(bounds, token)
-                Satellite.fetch(req)
-                    .onSuccess { satellite = it }
-                    .onFailure { System.err.println("satellite backdrop skipped: ${it.message}") }
+                when (val plan = satellitePlan(session, overlayFile, provider, track)) {
+                    is BackdropFrame.Plan.Suppressed ->
+                        System.err.println("satellite backdrop skipped: ${plan.reason}")
+                    is BackdropFrame.Plan.Fetch -> {
+                        val req = Satellite.request(plan.bounds, token)
+                        // Satellite sizes its own request from the bounds. If that ever
+                        // drifts from the plan, this is no longer the phone's image.
+                        check(req.view == plan.view) {
+                            "tdb asked for ${req.view} where the phone would ask for ${plan.view}"
+                        }
+                        Satellite.fetch(req)
+                            .onSuccess { satellite = it }
+                            .onFailure { System.err.println("satellite backdrop skipped: ${it.message}") }
+                    }
+                }
             }
         }
 
@@ -277,6 +255,44 @@ internal object MapSvg {
             print(svg)
         }
         return 0
+    }
+
+    /**
+     * What to fetch behind this map: the phone's own decision, made by the phone's own
+     * function.
+     *
+     * The phone opens a session as `SessionIngest.ingest` over the log and frames the
+     * imagery on what it draws, which is the usable fixes ([BackdropFrame.plan]). This
+     * reads the log the same way, with the same provider, so for a single session the
+     * two ask Mapbox for the same file — the property the cache and every
+     * desktop-versus-phone comparison rest on. Framing on this map's own trajectory
+     * instead, which holds every record including the rejected ones, asked for
+     * 242x465 where the phone asked for 240x462 on the Pixel walk.
+     *
+     * With `--overlay` there is no phone equivalent, so both rides' usable fixes are
+     * framed together, still through the same function.
+     */
+    internal fun satellitePlan(
+        log: File,
+        overlay: File?,
+        provider: FixProvider,
+        track: TrackDefinition?,
+    ): BackdropFrame.Plan {
+        val session = LogReader.open(log).use { SessionIngest.ingest(it.records(), provider) }
+        if (overlay == null) return BackdropFrame.plan(session, track)
+        val other = LogReader.open(overlay).use { SessionIngest.ingest(it.records(), provider) }
+        val sceneTrack = if (session.usableFixes.isEmpty()) {
+            null
+        } else {
+            MapScene.of(
+                session.usableFixes.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+                track,
+                session.frame,
+            ).takeIf { it.centreline.isNotEmpty() }?.let { track }
+        }
+        val ride = (session.usableFixes + other.usableFixes).map { GeoPoint(it.geo.latDeg, it.geo.lonDeg) } +
+            sceneTrack?.centerline.orEmpty().map { GeoPoint(it.latDeg, it.lonDeg) }
+        return BackdropFrame.plan(ride, sceneTrack)
     }
 
     /** Walks up for the repository root, so the token file is found from any working directory. */
@@ -370,7 +386,7 @@ internal object MapSvg {
         scaleBar(mpp, w, h)
         legend(sessionName, scene, fixCount, w, h, satellite = true, providerLabel = providerLabel)
         overlayLegend(sessionName, overlayName, overlay, h)
-        noSpeedNote(scene, overlay, h)
+        outsideNote(scene, overlay, w, h) { project(it) }
         appendLine("</svg>")
     }
 
@@ -401,7 +417,6 @@ internal object MapSvg {
             scaleBar(scene.bounds.metresPerUnit(w, h), VIEW_WIDTH, VIEW_HEIGHT)
             legend(sessionName, scene, fixCount, VIEW_WIDTH, VIEW_HEIGHT, satellite = false, providerLabel = providerLabel)
             overlayLegend(sessionName, overlayName, overlay, VIEW_HEIGHT)
-            noSpeedNote(scene, overlay, VIEW_HEIGHT)
             appendLine("</svg>")
         }
 
@@ -440,12 +455,9 @@ internal object MapSvg {
         project: (Vec3) -> Pair<Double, Double>,
     ) {
         if (overlay == null) {
-            val fractions = scene.trajectory.map { it.speedFraction }
-            if (fractions.any { !it.isFinite() }) {
-                flatTrajectory(scene.trajectory.map { project(it.enu) }, NO_SPEED_COLOUR)
-            } else {
-                trajectory(scene.trajectory.map { project(it.enu) }, fractions)
-            }
+            // A fix with no speed carries a NaN fraction, which SpeedScale draws grey;
+            // the scene's notes say what grey means.
+            trajectory(scene.trajectory.map { project(it.enu) }, scene.trajectory.map { it.speedFraction })
             return
         }
         // B first, A on top: A is the session named in the title, so it is the one
@@ -479,18 +491,30 @@ internal object MapSvg {
      * authoritative and is not.
      */
     /**
-     * The caveat for a ride whose speed channel could not colour it.
+     * How many fixes the satellite image cuts off.
      *
-     * Next to the picture and not only on the console, because the SVG is the thing
-     * that gets looked at later and a grey trajectory with no explanation reads as a
-     * style choice.
+     * The image is framed on the fixes the phone draws — the usable ones — and on the
+     * track when the ride is a ride of it, where up to a tenth of the ride may sit
+     * outside ([BackdropFrame.MIN_RIDE_INSIDE_FRACTION]). This map draws every record
+     * of the provider, rejected fixes included, so a few can land past the edge of
+     * the picture, where SVG crops them without a trace. Said, rather than left for
+     * someone to wonder where the out lap went.
      */
-    private fun StringBuilder.noSpeedNote(scene: MapScene, overlay: MapScene?, h: Double) {
-        if (overlay != null) return
-        val missing = scene.trajectory.count { !it.speedFraction.isFinite() }
-        if (missing == 0) return
-        appendLine("""<line x1="${fmt(MARGIN)}" y1="${fmt(h - 92.0)}" x2="${fmt(MARGIN + 22)}" y2="${fmt(h - 92.0)}" stroke="$NO_SPEED_COLOUR" stroke-width="3"/>""")
-        appendLine("""<text x="${fmt(MARGIN + 28)}" y="${fmt(h - 88.0)}" font-size="10.5" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">no speed reported for $missing of ${scene.trajectory.size} fixes, so colour means nothing</text>""")
+    private fun StringBuilder.outsideNote(
+        scene: MapScene,
+        overlay: MapScene?,
+        w: Double,
+        h: Double,
+        project: (Vec3) -> Pair<Double, Double>,
+    ) {
+        val points = scene.trajectory + overlay?.trajectory.orEmpty()
+        val outside = points.count { p ->
+            val (x, y) = project(p.enu)
+            x < 0.0 || x > w || y < 0.0 || y > h
+        }
+        if (outside == 0) return
+        val y = if (overlay == null) h - 92.0 else h - 118.0
+        appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(y)}" font-size="10.5" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">$outside of ${points.size} fixes fall outside the image and are not shown</text>""")
     }
 
     private fun StringBuilder.overlayLegend(
@@ -579,9 +603,10 @@ internal object MapSvg {
     ) {
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(26.0)}" font-size="14" fill="#ffffff" stroke="#000" stroke-width="3" paint-order="stroke">${escape(sessionName)}</text>""")
         val detail = buildString {
+            append("%d %s fixes at 1 Hz · ".format(fixCount, providerLabel))
             append(
-                "%d %s fixes at 1 Hz · top %.0f km/h"
-                    .format(fixCount, providerLabel, scene.topSpeedMps * 3.6),
+                if (scene.topSpeedKnown) "top %.0f km/h".format(scene.topSpeedMps * 3.6)
+                else "no speed reported",
             )
             scene.trackName?.let { append(" · track: $it") }
             if (scene.attribution.isNotBlank()) append(" · ${scene.attribution}")
@@ -594,12 +619,6 @@ internal object MapSvg {
         // rider would be squinting at a screen in the sun.
         appendLine("""<text x="${fmt(w - MARGIN)}" y="${fmt(h - 60.0)}" font-size="10.5" fill="#aab2c0" stroke="#000" stroke-width="2.5" paint-order="stroke" text-anchor="end">${escape(scene.notes.joinToString(" · "))}</text>""")
         appendLine("""<text x="${fmt(MARGIN)}" y="${fmt(h - 44.0)}" font-size="11" fill="#dfe3ea" stroke="#000" stroke-width="2.5" paint-order="stroke">${escape(detail)}</text>""")
-    }
-
-    /** Blue (slow) through to yellow (fastest in this session). Relative, never absolute. */
-    private fun speedColour(fraction: Double): String {
-        val t = fraction.coerceIn(0.0, 1.0)
-        return "rgb(${(60 + 195 * t).roundToInt()},${(110 + 100 * t).roundToInt()},${(230 - 150 * t).roundToInt()})"
     }
 
     /**

@@ -41,7 +41,21 @@ public data class MapScene(
      * ~28 m apart, so the line between two dots is drawn and not measured.
      */
     public val notes: List<String>,
+    /**
+     * Fixes the receiver reported no speed for. They are drawn, in
+     * [SpeedScale.NO_SPEED_RGB], because their positions are real; their colour is not
+     * a speed, and [notes] says so whenever this is not zero.
+     */
+    public val fixesWithoutSpeed: Int = 0,
 ) {
+    /**
+     * Whether [topSpeedMps] is a speed anyone measured.
+     *
+     * False when not one fix carried a speed. [topSpeedMps] is then only the floor the
+     * colour ramp divides by, and printing it as "top 0 km/h" would state a
+     * measurement nobody made.
+     */
+    public val topSpeedKnown: Boolean get() = fixesWithoutSpeed < trajectory.size
     public val isEmpty: Boolean get() = trajectory.isEmpty() && centreline.isEmpty()
 
     public companion object {
@@ -100,7 +114,18 @@ public data class MapScene(
 
             // The top speed in THIS session, never an absolute scale: a slow session
             // must not render as a failure (docs/10-product-spec.html §2.6).
-            val top = fixes.maxOfOrNull { it.speedMps }
+            //
+            // Over the speeds the receiver reported, and only those. A fix with no
+            // speed is NaN from log v3 on, and `maxOfOrNull` returns NaN if any element
+            // is NaN — so one unreported speed used to make the whole session's top
+            // speed NaN, every colour NaN, and `SpeedScale.rgb` threw on the first
+            // fix. That was 49 of 2907 records on road-bangalore-pocket-r3 and 9 of
+            // 800 on the Pixel walk: the ordinary case, not an edge.
+            val withoutSpeed = fixes.count { !it.speedMps.isFinite() }
+            val top = fixes.asSequence()
+                .map { it.speedMps }
+                .filter { it.isFinite() }
+                .maxOrNull()
                 ?.takeIf { it > MIN_MEANINGFUL_TOP_SPEED_MPS }
                 ?: MIN_MEANINGFUL_TOP_SPEED_MPS
 
@@ -135,6 +160,12 @@ public data class MapScene(
                 if (lines.any { !it.geometry.bearingKnown }) {
                     add("a dashed gate has no bearing, so its drawn angle is a guess")
                 }
+                if (withoutSpeed > 0) {
+                    add(
+                        "no speed reported for %d of %d fixes; those are grey, not slow"
+                            .format(withoutSpeed, fixes.size),
+                    )
+                }
             }
 
             return MapScene(
@@ -151,7 +182,12 @@ public data class MapScene(
                     MapPoint(
                         enu = enu,
                         speedMps = fixes[i].speedMps,
-                        speedFraction = (fixes[i].speedMps / top).coerceIn(0.0, 1.0),
+                        // NaN for a fix with no speed, deliberately: `coerceIn` would
+                        // pass a NaN through anyway, and any finite stand-in would be a
+                        // speed nobody measured. SpeedScale turns it into grey.
+                        speedFraction = fixes[i].speedMps.let { v ->
+                            if (v.isFinite()) (v / top).coerceIn(0.0, 1.0) else Double.NaN
+                        },
                     )
                 },
                 timingLines = lines,
@@ -159,6 +195,7 @@ public data class MapScene(
                 trackName = drawnTrack?.name,
                 attribution = drawnTrack?.attribution.orEmpty(),
                 notes = notes,
+                fixesWithoutSpeed = withoutSpeed,
             )
         }
 
@@ -222,10 +259,18 @@ public data class MapFix(
 /** One fix, placed and coloured. */
 public data class MapPoint(
     public val enu: Vec3,
+    /** The receiver's speed, or NaN when it reported none. */
     public val speedMps: Double,
-    /** 0 at a standstill, 1 at this session's top speed. Relative, never absolute. */
+    /**
+     * 0 at a standstill, 1 at this session's top speed. Relative, never absolute.
+     *
+     * NaN when [speedKnown] is false. Hand it to [SpeedScale], which draws that as
+     * grey; never coerce it to a number.
+     */
     public val speedFraction: Double,
-)
+) {
+    public val speedKnown: Boolean get() = speedMps.isFinite()
+}
 
 public data class MapLine(
     public val geometry: LineGeometry,
@@ -244,7 +289,25 @@ public data class MapLine(
  */
 public object SpeedScale {
 
+    /**
+     * A fix whose speed was never reported: neutral grey, outside the ramp.
+     *
+     * Not the ramp's slow end. Drawing an unreported speed as "slowest" would be a
+     * measurement nobody made, and on a pocket ride that is mostly the stretches the
+     * receiver struggled on — exactly where a false "slow" would be believed.
+     */
+    public const val NO_SPEED_RGB: Int = 0x9aa4b4
+
+    /**
+     * The colour for [fraction] of this session's top speed.
+     *
+     * Total: a non-finite fraction is [NO_SPEED_RGB] rather than an exception.
+     * `coerceIn` passes NaN straight through, because every comparison against NaN is
+     * false, and `roundToInt` then throws — which is how one missing speed used to
+     * stop `tdb map` drawing anything at all.
+     */
     public fun rgb(fraction: Double): Int {
+        if (!fraction.isFinite()) return NO_SPEED_RGB
         val t = fraction.coerceIn(0.0, 1.0)
         val r = (60 + 195 * t).roundToInt()
         val g = (110 + 100 * t).roundToInt()
