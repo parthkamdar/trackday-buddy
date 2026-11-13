@@ -12,7 +12,7 @@ package com.trackdaybuddy.app.ui
  *
  * ```
  * tdb_<stamp>_<device>_<phoneId>_<build>.tdblog
- * tdb_20261108-112319_Google-Pixel-10_k7q2_5a9c1c6-share.tdblog
+ * tdb_20261108-112319_Google-Pixel-10_k7q2_5a9c1c6.tdblog
  * ```
  *
  * and each field is there for a reason:
@@ -34,7 +34,7 @@ package com.trackdaybuddy.app.ui
  *    note which id is whose when he hands the phone back.
  *  - **`<build>`** is the part of the manifest's `appVersion` after the `+`: the commit,
  *    plus `-dirty.<hash>` for an uncommitted build and the build type's suffix
- *    (`-share`, `-probe`). It names the code that wrote the bytes.
+ *    (`-probe`). It names the code that wrote the bytes.
  *
  * Everything is reduced to `[A-Za-z0-9.-]`, with `_` reserved as the field separator, so
  * the name survives every messaging app, every filesystem and a content URI without
@@ -64,7 +64,7 @@ internal object ShareName {
      * @param onPhoneName the file's own name, e.g. `20261108-112319.tdblog`.
      * @param manufacturer from the manifest's device identity, or null if unreadable.
      * @param model as [manufacturer].
-     * @param appVersion the manifest's `appVersion`, e.g. `0.1.0-phase0+5a9c1c6-share`.
+     * @param appVersion the manifest's `appVersion`, e.g. `0.1.0-phase0+5a9c1c6`.
      * @param phoneId this install's id.
      */
     fun forSession(

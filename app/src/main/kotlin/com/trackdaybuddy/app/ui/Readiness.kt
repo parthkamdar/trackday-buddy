@@ -18,8 +18,13 @@ package com.trackdaybuddy.app.ui
  *     then the "Recording" notification and its Stop button are hidden, so it is asked
  *     before the ride rather than discovered during it.
  *  4. [Step.PHONE_CHECK] — the capability probe. Needs location, so it comes after it.
- *     It writes the device profile capture refuses to start without.
- *  5. [Step.BATTERY] — optional, a suggestion the rider can decline. Last because it is
+ *     It writes the device profile capture refuses to start without. Never started by
+ *     itself: it takes up to two and a half minutes outdoors and the rider must know it
+ *     is running. A profile [ProfileQuality] distrusts keeps this step as the next one.
+ *  5. [Step.RIDER] — optional: a short label (a name, a bike) passed into every session
+ *     manifest, so logs from three friends can be told apart by who rode, not only by
+ *     which phone. Not an account; nothing leaves the phone except in a shared file.
+ *  6. [Step.BATTERY] — optional, a suggestion the rider can decline. Last because it is
  *     the only one that is not about whether recording can start.
  *
  * Optional steps that were declined count as finished: a declined suggestion is
@@ -27,7 +32,7 @@ package com.trackdaybuddy.app.ui
  */
 internal object Readiness {
 
-    enum class Step { LOCATION, LOCATION_SERVICES, NOTIFICATIONS, PHONE_CHECK, BATTERY }
+    enum class Step { LOCATION, LOCATION_SERVICES, NOTIFICATIONS, PHONE_CHECK, RIDER, BATTERY }
 
     enum class LocationAccess { PRECISE, APPROXIMATE_ONLY, NONE }
 
@@ -36,12 +41,15 @@ internal object Readiness {
     /**
      * The capability probe's state.
      *
-     * [NO_SKY] is its own state, not a failure and not a pass: the probe ran and wrote a
-     * profile, but never acquired a satellite, so every GNSS rate in it is unmeasured.
-     * Capture will accept that profile and the session it records is still raw data
-     * worth having — so recording is allowed — but the screen says to re-run it outdoors.
+     * [NO_FIX] and [NO_MEASUREMENTS] are [ProfileQuality]'s two distrusted verdicts:
+     * the probe ran and wrote a profile, but it is not one to believe. Capture accepts
+     * that profile and the session it records is still data worth having, so recording
+     * stays possible — as a secondary "record anyway" — while running the check again,
+     * outside, is the one primary action offered.
      */
-    enum class PhoneCheck { NOT_RUN, RUNNING, PASSED, NO_SKY }
+    enum class PhoneCheck { NOT_RUN, RUNNING, PASSED, NO_FIX, NO_MEASUREMENTS }
+
+    enum class Rider { GIVEN, SKIPPED, NOT_ASKED }
 
     enum class Battery { UNRESTRICTED, NOT_ASKED, DECLINED, UNAVAILABLE }
 
@@ -53,7 +61,12 @@ internal object Readiness {
         val notifications: Notifications,
         val phoneCheck: PhoneCheck,
         val battery: Battery,
-    )
+        val rider: Rider = Rider.NOT_ASKED,
+    ) {
+        /** The profile exists but [ProfileQuality] does not believe it. */
+        val phoneCheckSuspect: Boolean
+            get() = phoneCheck == PhoneCheck.NO_FIX || phoneCheck == PhoneCheck.NO_MEASUREMENTS
+    }
 
     /** How one setup step stands. */
     enum class StepStatus {
@@ -73,7 +86,8 @@ internal object Readiness {
         NOT_NEEDED,
     }
 
-    fun isOptional(step: Step): Boolean = step == Step.NOTIFICATIONS || step == Step.BATTERY
+    fun isOptional(step: Step): Boolean =
+        step == Step.NOTIFICATIONS || step == Step.RIDER || step == Step.BATTERY
 
     private fun rawStatus(step: Step, i: Inputs): StepStatus = when (step) {
         Step.LOCATION ->
@@ -86,9 +100,12 @@ internal object Readiness {
             Notifications.REFUSED -> StepStatus.DECLINED
             Notifications.NOT_ASKED -> StepStatus.NEXT
         }
-        Step.PHONE_CHECK -> when (i.phoneCheck) {
-            PhoneCheck.PASSED, PhoneCheck.NO_SKY -> StepStatus.DONE
-            PhoneCheck.NOT_RUN, PhoneCheck.RUNNING -> StepStatus.NEXT
+        Step.PHONE_CHECK ->
+            if (i.phoneCheck == PhoneCheck.PASSED) StepStatus.DONE else StepStatus.NEXT
+        Step.RIDER -> when (i.rider) {
+            Rider.GIVEN -> StepStatus.DONE
+            Rider.SKIPPED -> StepStatus.DECLINED
+            Rider.NOT_ASKED -> StepStatus.NEXT
         }
         Step.BATTERY -> when (i.battery) {
             Battery.UNRESTRICTED -> StepStatus.DONE
@@ -130,7 +147,16 @@ internal object Readiness {
     fun canRecord(i: Inputs): Boolean =
         i.location == LocationAccess.PRECISE &&
             i.locationServicesOn &&
-            (i.phoneCheck == PhoneCheck.PASSED || i.phoneCheck == PhoneCheck.NO_SKY)
+            (i.phoneCheck == PhoneCheck.PASSED || i.phoneCheck == PhoneCheck.NO_FIX ||
+                i.phoneCheck == PhoneCheck.NO_MEASUREMENTS)
+
+    /**
+     * Whether START is the one dominant action. False while a distrusted profile makes
+     * the phone check the thing to do — START then stays available, as a secondary
+     * "record anyway", because a friend whose phone never passes must still be able to
+     * record.
+     */
+    fun startIsPrimary(i: Inputs): Boolean = canRecord(i) && !i.phoneCheckSuspect
 
     /**
      * The first thing stopping a recording, or null. What the Start area says instead of
@@ -144,7 +170,7 @@ internal object Readiness {
     }
 
     /** What the big banner at the top says. One of these, always. */
-    enum class Banner { SETUP, CHECKING_PHONE, READY, RECORDING, SAVED, FAILED }
+    enum class Banner { SETUP, CHECK_AGAIN, CHECKING_PHONE, READY, RECORDING, SAVED, FAILED }
 
     /**
      * @param recording the capture service is running.
@@ -158,6 +184,7 @@ internal object Readiness {
         captureFailed -> Banner.FAILED
         !canRecord(i) -> Banner.SETUP
         justStopped -> Banner.SAVED
+        i.phoneCheckSuspect -> Banner.CHECK_AGAIN
         else -> Banner.READY
     }
 }

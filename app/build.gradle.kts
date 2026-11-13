@@ -187,45 +187,6 @@ android {
         }
     }
 
-    /**
-     * The APK to hand to other riders: everything the debug build has, and **no Mapbox
-     * token**.
-     *
-     * The token is compiled into `BuildConfig`, and anything inside an APK given to
-     * someone else is extractable and billable to the rider. This build blanks it. That
-     * costs nothing the friends need: the satellite backdrop already degrades silently
-     * and completely when the token is empty (`Backdrop.hasToken()`, ADR 0006), the map
-     * still draws its geometry, and the rider reads their logs on his desktop, where
-     * `tdb map --satellite` uses his own token.
-     *
-     * - `applicationIdSuffix ".share"` so it installs beside the rider's own builds
-     *   rather than over them, which also means it can be tried on his own phone exactly
-     *   as a friend would meet it: no permissions, no device profile, nothing.
-     * - `versionNameSuffix "-share"`, because CaptureService stamps `VERSION_NAME` into
-     *   every session manifest and the shared filename carries it (`ShareName`). A log
-     *   from a friend's phone says so inside and out.
-     * - Debug-signed and debuggable, like `probe`: these go to a handful of riders by
-     *   hand, not through a store, and a release key would be one more thing to have
-     *   set up before tomorrow morning. Debuggable keeps `adb run-as` working when one of
-     *   those phones comes back with a problem. It also keeps capture behaving exactly
-     *   as the builds that recorded every fixture so far.
-     *
-     * Built with `./gradlew :app:assembleShare`; the APK is
-     * `app/build/outputs/apk/share/app-share.apk`.
-     */
-    buildTypes {
-        create("share") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".share"
-            versionNameSuffix = "-share"
-            manifestPlaceholders["appLabel"] = "@string/app_name"
-            // Overrides defaultConfig's field: a build type's field wins.
-            buildConfigField("String", "MAPBOX_TOKEN", "\"\"")
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("debug")
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

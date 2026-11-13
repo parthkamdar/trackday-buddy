@@ -100,7 +100,7 @@
             a one-off read grant. Not exported, read-only, and serving one flat cache
             folder of copies made for sending - ShareProvider says why it is not
             androidx's FileProvider. The authority carries the application id so the
-            debug, probe and share builds can be installed side by side.
+            debug and probe builds can be installed side by side.
         -->
         <provider
             android:name=".ShareProvider"

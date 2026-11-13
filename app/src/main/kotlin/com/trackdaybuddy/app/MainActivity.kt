@@ -111,7 +111,12 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         val body: TextView,
         val primary: Button,
         val secondary: Button,
+        /** Only the rider step has one. */
+        val input: EditText?,
     )
+
+    /** The rider step is open for editing although a label is already saved. */
+    private var editingRider = false
 
     private val stepViews = mutableMapOf<Step, StepViews>()
 
@@ -132,12 +137,22 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
 
     /** A capture ended cleanly since the screen last started one — the SAVED banner. */
     private var justStopped = false
-    private var lastPreflightWarningMs = 0L
+
+    /** The last automatic pre-flight; null until the first one lands. */
+    private var preflightReport: PreflightCheck.Report? = null
+    private var preflightRunning = false
+    private var preflightAgain = false
+
+    /** The pre-flight has outlasted [PREFLIGHT_SHOW_WAIT_MS]; say so. */
+    private var preflightSlow = false
 
     // ── Sessions ──────────────────────────────────────────────────────────────────────
     private lateinit var sendAllButton: Button
     private lateinit var sessionsStatus: TextView
     private lateinit var sessionsList: LinearLayout
+
+    /** One line on what MAP costs in data, shown once under the list, not per row. */
+    private lateinit var sessionsMapNote: TextView
     private var sharing = false
 
     // ── Rider tools ───────────────────────────────────────────────────────────────────
@@ -203,6 +218,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         }
         render()
         refreshSessions()
+        refreshPreflight()
     }
 
     override fun onDestroy() {
@@ -225,6 +241,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             }
         }
         render()
+        refreshPreflight()
     }
 
     // ── State ─────────────────────────────────────────────────────────────────────────
@@ -262,6 +279,11 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             notifications = notifications,
             phoneCheck = PhoneCheck.status(this),
             battery = battery,
+            rider = when {
+                setup.riderLabel != null -> Readiness.Rider.GIVEN
+                setup.riderSkipped -> Readiness.Rider.SKIPPED
+                else -> Readiness.Rider.NOT_ASKED
+            },
         )
     }
 
@@ -291,6 +313,11 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         val (colour, title, body) = when (banner) {
             Readiness.Banner.SETUP -> Triple(
                 COLOUR_SETUP, getString(R.string.banner_setup_title), getString(R.string.banner_setup_body),
+            )
+            Readiness.Banner.CHECK_AGAIN -> Triple(
+                COLOUR_SETUP,
+                getString(R.string.banner_check_again_title),
+                getString(R.string.banner_check_again_body),
             )
             Readiness.Banner.CHECKING_PHONE -> Triple(
                 COLOUR_CHECKING,
@@ -380,7 +407,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                     getString(R.string.header_phone_id, InstallId.get(this)) + "\n" +
                     BuildConfig.VERSION_NAME,
                 sizeSp = 11f,
-                colour = Color.GRAY,
+                colour = COLOUR_SECONDARY_TEXT,
             ).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(16), dp(20), dp(16), dp(6))
@@ -441,9 +468,19 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         val s = section(setupHeading)
         for (step in Step.entries) {
             val title = text("", sizeSp = 15f, colour = Color.WHITE, bold = true)
-            val body = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { setPadding(0, dp(2), 0, dp(4)) }
+            val body = text("", sizeSp = 13f, colour = COLOUR_SECONDARY_TEXT).apply { setPadding(0, dp(2), 0, dp(4)) }
             val primary = button("") { onStepPrimary(step) }
             val secondary = button("") { onStepSecondary(step) }
+            val input = if (step != Step.RIDER) null else EditText(this).apply {
+                setTextColor(Color.WHITE)
+                setHintTextColor(COLOUR_HINT_TEXT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = Typeface.MONOSPACE
+                hint = getString(R.string.step_rider_hint)
+                setSingleLine()
+                filters = arrayOf(android.text.InputFilter.LengthFilter(SetupMemory.RIDER_LABEL_MAX))
+                minHeight = dp(48)
+            }
             val buttons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -454,47 +491,55 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                 setPadding(0, dp(6), 0, dp(6))
                 addView(title)
                 addView(body)
+                input?.let { addView(it) }
                 addView(buttons)
             }
-            stepViews[step] = StepViews(container, title, body, primary, secondary)
+            stepViews[step] = StepViews(container, title, body, primary, secondary, input)
             s.addView(container)
         }
         return s
     }
 
     private fun renderSetup(i: Readiness.Inputs) {
-        for ((step, status) in Readiness.steps(i)) {
+        for ((step, statusRaw) in Readiness.steps(i)) {
             val v = stepViews.getValue(step)
-            v.title.setTextColor(
-                when (status) {
-                    StepStatus.DONE, StepStatus.NOT_NEEDED -> COLOUR_DONE_TEXT
-                    StepStatus.NEXT -> Color.WHITE
-                    StepStatus.DECLINED -> COLOUR_WARN_TEXT
-                    StepStatus.WAITING -> Color.GRAY
-                },
-            )
-            v.title.text = when (status) {
-                StepStatus.DONE -> getString(doneText(step))
+            // "Change" on a saved rider label reopens the step as if it were next.
+            val status = if (step == Step.RIDER && editingRider) StepStatus.NEXT else statusRaw
+            var titleColour = when (status) {
+                StepStatus.DONE, StepStatus.NOT_NEEDED -> COLOUR_DONE_TEXT
+                StepStatus.NEXT -> Color.WHITE
+                StepStatus.DECLINED -> COLOUR_WARN_TEXT
+                StepStatus.WAITING -> COLOUR_SECONDARY_TEXT
+            }
+            var title = when (status) {
+                StepStatus.DONE -> if (step == Step.RIDER) {
+                    getString(R.string.step_rider_done, setup.riderLabel.orEmpty())
+                } else {
+                    getString(doneText(step))
+                }
                 StepStatus.NOT_NEEDED -> getString(notNeededText(step))
+                StepStatus.DECLINED -> if (step == Step.RIDER) {
+                    getString(R.string.step_rider_skipped)
+                } else {
+                    getString(titleText(step))
+                }
                 else -> getString(titleText(step))
             }
             var body: String? = null
             var primary: String? = null
             var secondary: String? = null
             var primaryEnabled = true
+            var showInput = false
             when (status) {
                 StepStatus.WAITING -> body = getString(R.string.step_waiting)
-                StepStatus.DONE, StepStatus.NOT_NEEDED ->
-                    if (step == Step.PHONE_CHECK && i.phoneCheck == Readiness.PhoneCheck.NO_SKY) {
-                        body = getString(R.string.step_check_no_sky)
-                        primary = getString(R.string.step_check_again)
-                        v.title.setTextColor(COLOUR_WARN_TEXT)
-                    }
+                StepStatus.DONE -> if (step == Step.RIDER) primary = getString(R.string.step_rider_change)
+                StepStatus.NOT_NEEDED -> Unit
                 StepStatus.DECLINED -> when (step) {
                     Step.NOTIFICATIONS -> {
                         body = getString(R.string.step_notifications_refused)
                         primary = getString(R.string.open_settings)
                     }
+                    Step.RIDER -> primary = getString(R.string.step_rider_change)
                     Step.BATTERY -> {
                         body = getString(R.string.step_battery_declined)
                         primary = getString(R.string.step_battery_ask_again)
@@ -521,13 +566,33 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                         body = getString(R.string.step_notifications_why)
                         primary = getString(R.string.step_notifications_button)
                     }
-                    Step.PHONE_CHECK -> if (PhoneCheck.isRunning) {
-                        body = getString(R.string.step_check_running, checkProgressText())
-                        primary = getString(R.string.step_check_button)
-                        primaryEnabled = false
-                    } else {
-                        body = getString(R.string.step_check_why)
-                        primary = getString(R.string.step_check_button)
+                    Step.PHONE_CHECK -> when {
+                        PhoneCheck.isRunning -> {
+                            body = getString(R.string.step_check_running, checkProgressText())
+                            primary = getString(R.string.step_check_button)
+                            primaryEnabled = false
+                        }
+                        // Lead with what to do: the verdict is the reason, not the headline.
+                        i.phoneCheck == Readiness.PhoneCheck.NO_FIX -> {
+                            body = getString(R.string.step_check_no_fix)
+                            primary = getString(R.string.step_check_again)
+                            titleColour = COLOUR_WARN_TEXT
+                        }
+                        i.phoneCheck == Readiness.PhoneCheck.NO_MEASUREMENTS -> {
+                            body = getString(R.string.step_check_no_measurements)
+                            primary = getString(R.string.step_check_again)
+                            titleColour = COLOUR_WARN_TEXT
+                        }
+                        else -> {
+                            body = getString(R.string.step_check_why)
+                            primary = getString(R.string.step_check_button)
+                        }
+                    }
+                    Step.RIDER -> {
+                        body = getString(R.string.step_rider_why)
+                        primary = getString(R.string.step_rider_save)
+                        secondary = getString(R.string.step_rider_skip)
+                        showInput = true
                     }
                     Step.BATTERY -> {
                         body = getString(R.string.step_battery_why)
@@ -536,21 +601,26 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                     }
                 }
             }
+            v.title.text = title
+            v.title.setTextColor(titleColour)
             v.body.text = body.orEmpty()
             v.body.visibility = if (body == null) View.GONE else View.VISIBLE
+            v.input?.let { field ->
+                if (showInput && field.visibility != View.VISIBLE && field.text.isEmpty()) {
+                    field.setText(setup.riderLabel.orEmpty())
+                }
+                field.visibility = if (showInput) View.VISIBLE else View.GONE
+            }
             v.primary.text = primary.orEmpty()
-            v.primary.isEnabled = primaryEnabled
             v.primary.visibility = if (primary == null) View.GONE else View.VISIBLE
             v.secondary.text = secondary.orEmpty()
             v.secondary.visibility = if (secondary == null) View.GONE else View.VISIBLE
             // While recording, setup is not the moment: nothing in it can change a
             // capture that is already running, and a mis-tap could start a probe.
-            if (recording) {
-                v.primary.isEnabled = false
-                v.secondary.isEnabled = false
-            } else {
-                v.secondary.isEnabled = true
-            }
+            v.primary.isEnabled = primaryEnabled && !recording
+            v.secondary.isEnabled = !recording
+            // The one thing to do next is the one dominant button on the screen.
+            styleButton(v.primary, primary = status == StepStatus.NEXT)
         }
     }
 
@@ -559,6 +629,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         Step.LOCATION_SERVICES -> R.string.step_services_title
         Step.NOTIFICATIONS -> R.string.step_notifications_title
         Step.PHONE_CHECK -> R.string.step_check_title
+        Step.RIDER -> R.string.step_rider_title
         Step.BATTERY -> R.string.step_battery_title
     }
 
@@ -567,6 +638,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         Step.LOCATION_SERVICES -> R.string.step_services_done
         Step.NOTIFICATIONS -> R.string.step_notifications_done
         Step.PHONE_CHECK -> R.string.step_check_done
+        Step.RIDER -> R.string.step_rider_title
         Step.BATTERY -> R.string.step_battery_done
     }
 
@@ -588,15 +660,38 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
                 }
             Step.PHONE_CHECK -> runPhoneCheck()
+            Step.RIDER -> if (stepViews.getValue(Step.RIDER).input?.visibility == View.VISIBLE) {
+                saveRider()
+            } else {
+                editingRider = true
+                render()
+            }
             Step.BATTERY -> askBatteryExemption()
         }
     }
 
     private fun onStepSecondary(step: Step) {
-        if (step == Step.BATTERY) {
-            setup.batteryDeclined = true
-            render()
+        when (step) {
+            Step.RIDER -> {
+                setup.riderSkipped = true
+                editingRider = false
+                render()
+            }
+            Step.BATTERY -> {
+                setup.batteryDeclined = true
+                render()
+            }
+            else -> Unit
         }
+    }
+
+    /** An empty answer is a skip, not a blank label. */
+    private fun saveRider() {
+        val typed = stepViews.getValue(Step.RIDER).input?.text?.toString().orEmpty().trim()
+        setup.riderLabel = typed
+        setup.riderSkipped = typed.isEmpty()
+        editingRider = false
+        render()
     }
 
     /**
@@ -662,6 +757,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         if (!PhoneCheck.isRunning && result != null && result !== loggedResult) {
             loggedResult = result
             log("\n" + describe(result))
+            refreshPreflight()
         }
         render()
     }
@@ -672,7 +768,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
 
     private fun buildRecordSection(): LinearLayout {
         val s = section(heading(R.string.record_heading))
-        mountPrompt = text(getString(R.string.record_where), sizeSp = 14f, colour = Color.LTGRAY)
+        mountPrompt = text(getString(R.string.record_where), sizeSp = 14f, colour = COLOUR_SECONDARY_TEXT)
         mountGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         MountChoice.PRESETS.forEachIndexed { index, preset ->
             mountGroup.addView(mountRadio(index, preset.label))
@@ -680,7 +776,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         mountGroup.addView(mountRadio(MountChoice.OTHER_INDEX, MountChoice.OTHER_LABEL))
         mountField = EditText(this).apply {
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            setHintTextColor(COLOUR_SECONDARY_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             hint = getString(R.string.record_mount_hint)
             setSingleLine()
@@ -711,7 +807,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             minHeight = dp(96)
             setOnClickListener { if (recording) stopCapture() else startCapture() }
         }
-        recordStatus = text("", sizeSp = 14f, colour = Color.LTGRAY).apply {
+        recordStatus = text("", sizeSp = 14f, colour = COLOUR_SECONDARY_TEXT).apply {
             setPadding(0, dp(6), 0, 0)
         }
         s.addView(mountPrompt)
@@ -728,7 +824,18 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     }
 
     /**
-     * START, ■ STOP, or a disabled START with the reason under it.
+     * START, ■ STOP, START ANYWAY, or a disabled START with the reason under it.
+     *
+     * - Everything passes → START, green, the one dominant thing on screen.
+     * - The phone check is distrusted → START stays usable but secondary; the check is
+     *   the primary action ([Readiness.startIsPrimary]).
+     * - Pre-flight found a problem (storage, battery, heat) → the one thing to fix, and
+     *   START ANYWAY. The pre-flight has always promised it "warns, never stops you":
+     *   a recording with a caveat beats a refusal.
+     * - Setup is unfinished (no precise location, Location off, never checked) →
+     *   disabled, with the step to do. These are not overridable: capture's foreground
+     *   service cannot start without location, and CaptureService refuses a session with
+     *   no device profile.
      *
      * While a capture runs the placement question is hidden: the answer is already in
      * the manifest, so changing it here would only make the screen disagree with the log.
@@ -746,30 +853,105 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         mountHintView.text = blockedByMount.orEmpty()
         mountHintView.visibility = if (showMount && blockedByMount != null) View.VISIBLE else View.GONE
 
-        if (capturing) {
-            recordButton.text = getString(R.string.record_stop)
-            recordButton.isEnabled = true
-            recordButton.setBackgroundColor(COLOUR_RECORDING)
-        } else {
-            recordButton.text = getString(R.string.record_start)
-            val enabled = canRecord && blockedByMount == null
-            recordButton.isEnabled = enabled
-            recordButton.setBackgroundColor(if (enabled) COLOUR_READY else COLOUR_DISABLED)
+        val report = preflightReport
+        val problems = report?.stops.orEmpty()
+        var status = ""
+        var statusColour = COLOUR_SECONDARY_TEXT
+        when {
+            capturing -> {
+                recordButton.text = getString(R.string.record_stop)
+                recordButton.isEnabled = true
+                recordButton.setBackgroundColor(COLOUR_RECORDING)
+            }
+            !canRecord -> {
+                recordButton.text = getString(R.string.record_start)
+                recordButton.isEnabled = false
+                recordButton.setBackgroundColor(COLOUR_DISABLED)
+                Readiness.whyCannotRecord(i)?.let {
+                    status = getString(R.string.record_blocked_setup, getString(titleText(it)))
+                }
+            }
+            report == null -> {
+                // The checks are milliseconds of work; the "checking" words appear only
+                // if they actually outlast PREFLIGHT_SHOW_WAIT_MS, so they never flicker.
+                recordButton.text = getString(if (preflightSlow) R.string.record_checking else R.string.record_start)
+                recordButton.isEnabled = false
+                recordButton.setBackgroundColor(COLOUR_DISABLED)
+            }
+            problems.isNotEmpty() -> {
+                recordButton.text = getString(R.string.record_start_anyway)
+                recordButton.isEnabled = blockedByMount == null
+                recordButton.setBackgroundColor(if (recordButton.isEnabled) COLOUR_SETUP else COLOUR_DISABLED)
+                status = getString(R.string.record_problem, problems.first().detail) + "\n" +
+                    getString(R.string.record_problem_anyway)
+                statusColour = COLOUR_WARN_TEXT
+            }
+            else -> {
+                val primary = Readiness.startIsPrimary(i)
+                recordButton.text = getString(if (primary) R.string.record_start else R.string.record_start_anyway)
+                recordButton.isEnabled = blockedByMount == null
+                recordButton.setBackgroundColor(
+                    when {
+                        !recordButton.isEnabled -> COLOUR_DISABLED
+                        primary -> COLOUR_READY
+                        else -> COLOUR_SECONDARY_BUTTON
+                    },
+                )
+                if (!primary) {
+                    status = getString(R.string.record_suspect)
+                    statusColour = COLOUR_WARN_TEXT
+                }
+            }
         }
+        // A start the record step itself reported as failed wins over everything else.
+        (recordState as? StepState.Failed)?.let {
+            status = it.message
+            statusColour = COLOUR_WARN_TEXT
+        }
+        recordStatus.text = status
+        recordStatus.setTextColor(statusColour)
+        recordStatus.visibility = if (status.isEmpty() || capturing) View.GONE else View.VISIBLE
+    }
 
-        // The status line under the button: a failure the record step itself reported
-        // wins; otherwise, if Start cannot be pressed, say exactly why.
-        val stateText = (recordState as? StepState.Failed)?.message
-        val blocker = Readiness.whyCannotRecord(i)
-        val text = when {
-            capturing -> ""
-            stateText != null -> stateText
-            blocker != null -> getString(R.string.record_blocked_setup, getString(titleText(blocker)))
-            else -> ""
+    /**
+     * Runs the pre-flight off the main thread and re-renders when it lands.
+     *
+     * Never blocks the first frame: the screen draws at once with START disabled, and
+     * resolves to START, START ANYWAY or the blocking step when the report arrives. On
+     * the Pixel 10 that is a few milliseconds — battery, free space, thermal, a provider
+     * flag and a 7 kB JSON file — so the "checking" words are only shown if the work
+     * outlasts [PREFLIGHT_SHOW_WAIT_MS]. Re-run on every resume, because the rider
+     * leaves to turn Location on and the screen must be right when they come back.
+     */
+    private fun refreshPreflight() {
+        if (preflightRunning) {
+            preflightAgain = true
+            return
         }
-        recordStatus.text = text
-        recordStatus.setTextColor(if (stateText != null) COLOUR_WARN_TEXT else Color.LTGRAY)
-        recordStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        preflightRunning = true
+        val showWait = Runnable {
+            preflightSlow = true
+            render()
+        }
+        handler.postDelayed(showWait, PREFLIGHT_SHOW_WAIT_MS)
+        val hasLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        thread(name = "preflight") {
+            val report = runCatching { PreflightCheck.run(this, sessionsDir(), hasLocation) }.getOrNull()
+            runOnUiThread {
+                handler.removeCallbacks(showWait)
+                preflightRunning = false
+                preflightSlow = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                // A report that could not be made at all must not block a recording: the
+                // pre-flight is advice, so its absence is an empty report.
+                preflightReport = report ?: PreflightCheck.Report(emptyList())
+                render()
+                if (preflightAgain) {
+                    preflightAgain = false
+                    refreshPreflight()
+                }
+            }
+        }
     }
 
     private fun mountRadio(index: Int, label: String) = RadioButton(this).apply {
@@ -777,6 +959,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         text = label
         setTextColor(Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = Typeface.MONOSPACE
         // Gloves. The default radio is a 20 dp target in a 48 dp row; this is the row.
         minHeight = dp(56)
     }
@@ -816,23 +999,6 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         }
         val profile = profileFile.readText()
 
-        val report = preflight()
-        if (!report.isGo) {
-            // Not a refusal: a rider who wants the session anyway gets it, with the
-            // warning on record. But they are told before, not after, and on screen.
-            if (System.currentTimeMillis() - lastPreflightWarningMs > PREFLIGHT_OVERRIDE_MS) {
-                lastPreflightWarningMs = System.currentTimeMillis()
-                recordState = StepState.Failed(
-                    getString(
-                        R.string.record_preflight_problem,
-                        report.stops.joinToString("\n") { "${it.label}: ${it.detail}" },
-                    ),
-                )
-                render()
-                return
-            }
-        }
-
         // The button is disabled until this is answered, so reaching here unanswered
         // would be a bug in the gate rather than a rider mistake. Checked anyway: the
         // one thing worse than blocking a session is recording one that lies about
@@ -842,23 +1008,30 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             return
         }
 
+        // Pre-flight is advice, already on screen as START ANYWAY when it found
+        // something; it is re-run here only so the technical log records what was true
+        // at the moment of starting.
+        preflight()
+
         startForegroundService(
             Intent(this, CaptureService::class.java).apply {
                 putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
                 putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
+                // Who rode, on what — the only manifest field the phone can set besides
+                // the mount. Absent when the rider skipped the question.
+                setup.riderLabel?.let { putExtra(CaptureService.EXTRA_VEHICLE_ID, it) }
             },
         )
         recordState = StepState.Running()
         justStopped = false
-        lastPreflightWarningMs = 0L
         // Echo the placement back, so a wrong answer is visible in the log now rather
         // than in a manifest three weeks later.
-        log("\nCapturing. Phone: $mount")
+        log("\nCapturing. Phone: $mount. Rider: ${setup.riderLabel ?: "(not given)"}")
         // The next session gets asked where the phone is, even ten minutes later in the
         // same suit. That is the whole point of A5.
         resetMountChoice()
-        // The service sets its start time on its own thread; give it a moment before the
-        // banner reads it.
+        // The service sets its start time on the main thread after this message; give
+        // it a moment before the banner reads it.
         handler.postDelayed({ render(); startTimer(); refreshSessions() }, 300L)
         render()
     }
@@ -870,7 +1043,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         handler.removeCallbacks(timerTick)
         log("\nStopped.")
         // The writer closes the file on its own thread; list again once it has.
-        handler.postDelayed({ render(); refreshSessions() }, 400L)
+        handler.postDelayed({ render(); refreshSessions(); refreshPreflight() }, 400L)
         handler.postDelayed({ refreshSessions() }, 2_000L)
         render()
         refreshSessions()
@@ -906,11 +1079,14 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     private fun buildSessionsSection(): LinearLayout {
         val s = section(heading(R.string.sessions_heading))
         sendAllButton = button("") { sendAll() }.apply { visibility = View.GONE }
+        styleButton(sendAllButton, primary = false)
         sessionsStatus = text("", sizeSp = 13f, colour = COLOUR_WARN_TEXT).apply { visibility = View.GONE }
         sessionsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sessionsMapNote = text(getString(R.string.sessions_map_note), sizeSp = 14f, colour = COLOUR_SECONDARY_TEXT)
         s.addView(sendAllButton)
         s.addView(sessionsStatus)
         s.addView(sessionsList)
+        s.addView(sessionsMapNote)
         return s
     }
 
@@ -923,12 +1099,13 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         sendAllButton.text = getString(R.string.sessions_send_all, sendable.size)
         sendAllButton.isEnabled = !recording && !sharing
 
+        sessionsMapNote.visibility = if (sendable.isEmpty()) View.GONE else View.VISIBLE
         if (catalog.entries.isEmpty() && catalog.unreadable.isEmpty()) {
-            sessionsList.addView(text(getString(R.string.sessions_empty), sizeSp = 14f, colour = Color.GRAY))
+            sessionsList.addView(text(getString(R.string.sessions_empty), sizeSp = 16f, colour = COLOUR_SECONDARY_TEXT))
             return
         }
         if (recording) {
-            sessionsList.addView(text(getString(R.string.sessions_stop_to_send), sizeSp = 13f, colour = Color.GRAY))
+            sessionsList.addView(text(getString(R.string.sessions_stop_to_send), sizeSp = 13f, colour = COLOUR_SECONDARY_TEXT))
         }
         for (entry in catalog.entries) {
             sessionsList.addView(buildSessionRow(entry))
@@ -943,78 +1120,99 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
 
     private fun buildSessionRow(entry: SessionEntry): LinearLayout {
         val zone = ZoneId.systemDefault()
-        val sizeText = "%.1f MB".format(entry.sizeBytes / 1_048_576.0)
+        val file = File(sessionsDir(), entry.fileName)
+        val sizeText = sizeLabel(entry.sizeBytes)
         val durationText = if (entry.durationSeconds > 0L) {
             "%d min %02d s".format(entry.durationSeconds / 60, entry.durationSeconds % 60)
         } else {
             getString(R.string.session_duration_unknown)
         }
 
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(entry.label(zone), sizeSp = 16f, colour = Color.WHITE, bold = true))
-            addView(
-                text(
-                    if (entry.isEmpty) {
-                        // Empty sessions from a crash must be visibly different, in words
-                        // as well as colour. They are listed, never hidden.
-                        getString(R.string.session_empty)
-                    } else {
-                        getString(R.string.session_details, durationText, sizeText)
-                    },
-                    sizeSp = 13f,
-                    colour = if (entry.isEmpty) COLOUR_WARN_TEXT else Color.GRAY,
-                ),
-            )
-        }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        if (!entry.isEmpty) {
-            val send = button(getString(R.string.session_send)) {}.apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTypeface(typeface, Typeface.BOLD)
-                minWidth = dp(104)
-                minHeight = dp(56)
-                // The newest file is the one being written while a capture runs, and
-                // half a log is worse than none; nothing is sent until it stops.
-                isEnabled = !recording && !sharing
-            }
-            send.setOnClickListener {
-                send(listOf(File(sessionsDir(), entry.fileName)), entry.label(zone), send)
-            }
-            top.addView(send)
-        }
-
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            addView(top)
+            setPadding(0, dp(10), 0, dp(10))
         }
-        // The rider's own views of a session. Behind Rider tools because a city ride
+        row.addView(text(entry.label(zone), sizeSp = 16f, colour = Color.WHITE, bold = true))
+        row.addView(
+            text(
+                if (entry.isEmpty) {
+                    // Empty sessions from a crash must be visibly different, in words as
+                    // well as colour. They are listed, never hidden.
+                    getString(R.string.session_empty)
+                } else {
+                    getString(R.string.session_details, durationText, sizeText)
+                },
+                sizeSp = 14f,
+                colour = if (entry.isEmpty) COLOUR_WARN_TEXT else COLOUR_SECONDARY_TEXT,
+            ),
+        )
+
+        // SEND is the reason this list exists, so it is the dominant button. MAP is the
+        // one thing a stranger would want to look at afterwards. Delete is last, smaller
+        // in effect than it looks: it always asks first. All three are disabled while a
+        // capture runs, because the newest file is the one being written.
+        val idle = !recording && !sharing
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        fun add(button: Button, weight: Float) = actions.addView(
+            button,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply {
+                marginEnd = dp(8)
+            },
+        )
+        if (!entry.isEmpty) {
+            val send = button(getString(R.string.session_send)) {}.apply { isEnabled = idle }
+            send.setOnClickListener { send(listOf(file), entry.label(zone), send) }
+            styleButton(send, primary = true)
+            add(send, 1.4f)
+            add(button(getString(R.string.session_map)) { openMap(entry) }.apply { isEnabled = idle }, 1f)
+        }
+        add(button(getString(R.string.session_delete)) { confirmDelete(entry) }.apply { isEnabled = idle }, 1f)
+        row.addView(actions)
+
+        // The rider's own view of a session. Behind Rider tools because a city ride
         // opened in a track debrief reads as nonsense to the friend who rode it.
         if (toolsOpen && !entry.isEmpty) {
-            val status = text("", sizeSp = 12f, colour = Color.CYAN).apply { visibility = View.GONE }
-            row.addView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(
-                        button(getString(R.string.tools_debrief)) { openDebrief(entry) },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                    addView(
-                        button(getString(R.string.tools_map)) { openMap(entry) },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                },
-            )
+            val status = text("", sizeSp = 14f, colour = COLOUR_LIVE).apply { visibility = View.GONE }
+            row.addView(button(getString(R.string.tools_debrief)) { openDebrief(entry) })
             row.addView(status)
             // Tapping the row dumps the summary and laps into the technical log.
             row.setOnClickListener { openSession(entry, status) }
         }
         return row
+    }
+
+    private fun sizeLabel(bytes: Long) = "%.1f MB".format(bytes / 1_048_576.0)
+
+    /**
+     * Deletes one recording, after saying exactly which and that it cannot be undone.
+     *
+     * Exists because a full phone was otherwise a dead end: pre-flight stops below
+     * ~512 MB free, and without delete the only way out for a non-technical rider was to
+     * uninstall, which destroys every recording. Send, then delete, is the loop that keeps
+     * the app usable on someone else's phone. One at a time, always confirmed — there is
+     * deliberately no delete-all for one mis-tap to fire.
+     */
+    private fun confirmDelete(entry: SessionEntry) {
+        if (recording) return
+        val zone = ZoneId.systemDefault()
+        val file = File(sessionsDir(), entry.fileName)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.delete_title)
+            .setMessage(getString(R.string.delete_body, entry.label(zone), sizeLabel(entry.sizeBytes)))
+            .setPositiveButton(R.string.delete_confirm) { _, _ ->
+                if (recording) return@setPositiveButton
+                val deleted = file.delete() || !file.exists()
+                SessionCache.forget(file.absolutePath)
+                log("\nDeleted ${file.name}: $deleted")
+                if (!deleted) showSessionsStatus(getString(R.string.delete_failed, entry.label(zone)))
+                refreshSessions()
+                refreshPreflight()
+            }
+            .setNegativeButton(R.string.delete_keep, null)
+            .show()
     }
 
     private fun sendAll() {
@@ -1042,7 +1240,8 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         button.text = getString(R.string.session_preparing)
         button.isEnabled = false
         sessionsStatus.visibility = View.GONE
-        val subject = getString(R.string.share_subject, "${Build.MANUFACTURER} ${Build.MODEL}", label)
+        val who = listOfNotNull(setup.riderLabel, "${Build.MANUFACTURER} ${Build.MODEL}").joinToString(", ")
+        val subject = getString(R.string.share_subject, who, label)
         thread(name = "share-prepare") {
             val prepared = runCatching { SessionShare.prepare(this, files, subject) }
             runOnUiThread {
@@ -1086,14 +1285,14 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        preflightStatus = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { visibility = View.GONE }
+        preflightStatus = text("", sizeSp = 13f, colour = COLOUR_SECONDARY_TEXT).apply { visibility = View.GONE }
         toolsBody.addView(button(getString(R.string.tools_preflight)) { runPreflight() })
         toolsBody.addView(preflightStatus)
 
         mapsButton = button(getString(R.string.tools_maps)) { downloadTrackMaps() }
-        mapsStatus = text("", sizeSp = 13f, colour = Color.LTGRAY).apply { visibility = View.GONE }
+        mapsStatus = text("", sizeSp = 13f, colour = COLOUR_SECONDARY_TEXT).apply { visibility = View.GONE }
         toolsBody.addView(mapsButton)
-        toolsBody.addView(text(getString(R.string.tools_maps_why), sizeSp = 12f, colour = Color.GRAY))
+        toolsBody.addView(text(getString(R.string.tools_maps_why), sizeSp = 12f, colour = COLOUR_SECONDARY_TEXT))
         toolsBody.addView(mapsStatus)
 
         toolsBody.addView(
@@ -1140,8 +1339,8 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
      * The one thing that has to happen *before* a trackday rather than at one: the
      * backdrop comes over the network and the circuits this app is for have a bar of
      * signal at best. Framed on the track rather than on a session, so one fetch covers
-     * every session of the day ([BackdropFrame]). A build with no token (the `share`
-     * build) says so and does nothing.
+     * every session of the day ([BackdropFrame]). A build with no token
+     * says so and does nothing.
      */
     private fun downloadTrackMaps() {
         if (mapsWorker?.isAlive == true) return
@@ -1417,19 +1616,46 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    /**
+     * Every piece of text on this screen. Monospace, as this app has always been: a
+     * utility read in Indian daylight. Never smaller than [MIN_TEXT_SP], in `sp` so the
+     * system font size still applies — 13 sp monospace was a developer's size.
+     */
     private fun text(value: String, sizeSp: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
         text = value
         setTextColor(colour)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        if (bold) setTypeface(typeface, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, maxOf(sizeSp, MIN_TEXT_SP))
+        setTypeface(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        setLineSpacing(0f, 1.1f)
     }
 
+    /** At least 52 dp tall — gloves, sunlight, a hurry — and spaced from its neighbours. */
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = Typeface.MONOSPACE
         minHeight = dp(52)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(4); bottomMargin = dp(4) }
         setOnClickListener { onClick() }
+    }
+
+    /**
+     * One primary action per screen. The primary is filled and bold; everything else is
+     * the outlined default. Called again whenever which button is primary changes.
+     */
+    private fun styleButton(button: Button, primary: Boolean) {
+        if (primary) {
+            button.setBackgroundColor(if (button.isEnabled) COLOUR_PRIMARY else COLOUR_DISABLED)
+            button.setTextColor(Color.WHITE)
+            button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+        } else {
+            button.setBackgroundColor(COLOUR_SECONDARY_BUTTON)
+            button.setTextColor(Color.WHITE)
+            button.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
     }
 
     private fun divider() = View(this).apply {
@@ -1441,8 +1667,11 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         const val REQUEST_LOCATION = 1
         const val REQUEST_NOTIFICATIONS = 2
 
-        /** How long a pre-flight warning stays overridable by pressing Start again. */
-        const val PREFLIGHT_OVERRIDE_MS = 10_000L
+        /**
+         * Below this a progress indicator reads as a flicker rather than as feedback, so
+         * the "checking" state is only shown once the pre-flight has outlasted it.
+         */
+        const val PREFLIGHT_SHOW_WAIT_MS = 200L
 
         /**
          * Offsets the mount radios' view ids off zero and off `View.NO_ID`, since
@@ -1459,7 +1688,19 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         val COLOUR_RECORDING = Color.rgb(0xC6, 0x28, 0x28)
         val COLOUR_FAILED = Color.rgb(0x5A, 0x00, 0x00)
         val COLOUR_DISABLED = Color.rgb(0x42, 0x42, 0x42)
+        val COLOUR_PRIMARY = Color.rgb(0x15, 0x65, 0xC0)
+        val COLOUR_SECONDARY_BUTTON = Color.rgb(0x30, 0x30, 0x30)
+
+        // Text on black, each at 4.5:1 or better: secondary #B0B0B0 is ~10:1, the hint
+        // #9E9E9E ~8:1, green and amber well above. COLOUR_SECONDARY_TEXT was replaced everywhere.
         val COLOUR_DONE_TEXT = Color.rgb(0x81, 0xC7, 0x84)
         val COLOUR_WARN_TEXT = Color.rgb(0xFF, 0xD5, 0x4F)
+        val COLOUR_SECONDARY_TEXT = Color.rgb(0xB0, 0xB0, 0xB0)
+        val COLOUR_HINT_TEXT = Color.rgb(0x9E, 0x9E, 0x9E)
+
+        /** Cyan for values that change while you look: the recording clock. */
+        val COLOUR_LIVE = Color.rgb(0x80, 0xDE, 0xEA)
+
+        const val MIN_TEXT_SP = 14f
     }
 }

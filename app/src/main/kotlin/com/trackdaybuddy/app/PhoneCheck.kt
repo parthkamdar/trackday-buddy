@@ -3,6 +3,7 @@ package com.trackdaybuddy.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.trackdaybuddy.app.ui.ProfileQuality
 import com.trackdaybuddy.app.ui.Readiness
 import com.trackdaybuddy.format.DeviceProfile
 import java.io.File
@@ -73,7 +74,11 @@ internal object PhoneCheck {
     fun status(context: Context): Readiness.PhoneCheck {
         if (running) return Readiness.PhoneCheck.RUNNING
         val profile = storedProfile(context) ?: return Readiness.PhoneCheck.NOT_RUN
-        return if (acquired(profile)) Readiness.PhoneCheck.PASSED else Readiness.PhoneCheck.NO_SKY
+        return when (ProfileQuality.assess(profile)) {
+            ProfileQuality.Verdict.GOOD -> Readiness.PhoneCheck.PASSED
+            ProfileQuality.Verdict.NO_FIX -> Readiness.PhoneCheck.NO_FIX
+            ProfileQuality.Verdict.NO_MEASUREMENTS -> Readiness.PhoneCheck.NO_MEASUREMENTS
+        }
     }
 
     fun storedProfile(context: Context): DeviceProfile? {
@@ -83,9 +88,6 @@ internal object PhoneCheck {
             DeviceProfile.json.decodeFromString(DeviceProfile.serializer(), file.readText())
         }.getOrNull()
     }
-
-    /** The probe got a position fix, so its GNSS rates are measured rather than absent. */
-    fun acquired(profile: DeviceProfile): Boolean = profile.gnss.timeToFirstFixSeconds != null
 
     /** Starts a run. Does nothing if one is already going. The caller checks permission. */
     fun start(context: Context) {

@@ -9,6 +9,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
+import com.trackdaybuddy.app.ui.ProfileQuality
+import com.trackdaybuddy.format.DeviceProfile
 import java.io.File
 
 /**
@@ -158,15 +160,28 @@ internal object PreflightCheck {
         }
     }
 
+    /**
+     * Not just "the file exists": until 2026-11-13 that was the whole test, and a
+     * profile with zero satellites passed it as "present" (see [ProfileQuality]). A
+     * distrusted profile is a WARN, never a STOP — the session will still record, and
+     * the rider is told to run the check again outside.
+     */
     private fun profile(context: Context): Item {
         val label = context.getString(R.string.pf_label_profile)
         val file = File(context.getExternalFilesDir(null), "device-profile.json")
-        return if (file.isFile && file.length() > 0) {
-            Item(Level.OK, label, context.getString(R.string.pf_profile_ok))
-        } else {
+        if (!file.isFile || file.length() == 0L) {
             // Without it a session is data we cannot interpret later: which sensors, at
             // what rates, with which permissions held. CaptureService refuses to start.
-            Item(Level.STOP, label, context.getString(R.string.pf_profile_missing))
+            return Item(Level.STOP, label, context.getString(R.string.pf_profile_missing))
+        }
+        val profile = runCatching {
+            DeviceProfile.json.decodeFromString(DeviceProfile.serializer(), file.readText())
+        }.getOrNull() ?: return Item(Level.STOP, label, context.getString(R.string.pf_profile_unreadable))
+        return when (ProfileQuality.assess(profile)) {
+            ProfileQuality.Verdict.GOOD -> Item(Level.OK, label, context.getString(R.string.pf_profile_ok))
+            ProfileQuality.Verdict.NO_FIX -> Item(Level.WARN, label, context.getString(R.string.pf_profile_no_fix))
+            ProfileQuality.Verdict.NO_MEASUREMENTS ->
+                Item(Level.WARN, label, context.getString(R.string.pf_profile_no_measurements))
         }
     }
 

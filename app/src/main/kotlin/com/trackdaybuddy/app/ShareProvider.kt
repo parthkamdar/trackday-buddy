@@ -35,7 +35,7 @@ import java.io.FileNotFoundException
  * the equivalent scoping is [resolve], and it is narrower than `<cache-path>` would be.
  *
  * The authority is `<applicationId>.files`, placed in the manifest from the build's own
- * application id, so the debug, `probe` and `share` installs can live on one phone —
+ * application id, so the debug and `probe` installs can live on one phone —
  * two providers claiming one authority is an install failure.
  */
 public class ShareProvider : ContentProvider() {

@@ -31,6 +31,7 @@ class ReadinessTest {
         notifications = Notifications.GRANTED,
         phoneCheck = PhoneCheck.PASSED,
         battery = Battery.UNRESTRICTED,
+        rider = Readiness.Rider.GIVEN,
     )
 
     @Test
@@ -50,6 +51,8 @@ class ReadinessTest {
         i = i.copy(notifications = Notifications.GRANTED)
         assertEquals(Step.PHONE_CHECK, Readiness.next(i))
         i = i.copy(phoneCheck = PhoneCheck.PASSED)
+        assertEquals(Step.RIDER, Readiness.next(i))
+        i = i.copy(rider = Readiness.Rider.SKIPPED)
         assertEquals(Step.BATTERY, Readiness.next(i))
         i = i.copy(battery = Battery.UNRESTRICTED)
         assertNull(Readiness.next(i))
@@ -118,10 +121,23 @@ class ReadinessTest {
     }
 
     @Test
-    fun `a phone check that saw no sky still allows recording`() {
-        // The profile is written and capture accepts it; the screen says to re-run it.
-        val i = allDone.copy(phoneCheck = PhoneCheck.NO_SKY)
+    fun `a distrusted phone check is the next thing to do, but recording stays possible`() {
+        for (verdict in listOf(PhoneCheck.NO_FIX, PhoneCheck.NO_MEASUREMENTS)) {
+            val i = allDone.copy(phoneCheck = verdict)
+            assertTrue(Readiness.canRecord(i), "a friend whose phone never passes must still record")
+            assertFalse(Readiness.startIsPrimary(i), "the check, not Start, is the primary action")
+            assertEquals(Step.PHONE_CHECK, Readiness.next(i))
+            assertEquals(Banner.CHECK_AGAIN, Readiness.banner(i, false, false, false))
+        }
+        assertTrue(Readiness.startIsPrimary(allDone))
+    }
+
+    @Test
+    fun `the rider label is optional`() {
+        val i = allDone.copy(rider = Readiness.Rider.NOT_ASKED)
         assertTrue(Readiness.canRecord(i))
+        assertEquals(Step.RIDER, Readiness.next(i))
+        assertTrue(Readiness.isSetUp(allDone.copy(rider = Readiness.Rider.SKIPPED)))
     }
 
     @Test
