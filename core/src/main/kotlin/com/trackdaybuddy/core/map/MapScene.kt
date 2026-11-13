@@ -122,12 +122,12 @@ public data class MapScene(
             // fix. That was 49 of 2907 records on road-bangalore-pocket-r3 and 9 of
             // 800 on the Pixel walk: the ordinary case, not an edge.
             // Throttle and brakes, where the receiver's own figures support saying so.
-            val phases = RideDynamics.classify(
-                fixes.map {
-                    RideDynamics.Sample(it.tSeconds, it.speedMps, it.speedAccuracyMps)
-                },
-            )
+            val samples = fixes.map {
+                RideDynamics.Sample(it.tSeconds, it.speedMps, it.speedAccuracyMps)
+            }
+            val phases = RideDynamics.classify(samples)
             val withoutPhase = phases.count { it == RidePhase.UNKNOWN }
+            val phaseResolutionMps2 = RideDynamics.resolutionMps2(samples)
 
             val withoutSpeed = fixes.count { !it.speedMps.isFinite() }
             val top = fixes.asSequence()
@@ -182,6 +182,16 @@ public data class MapScene(
                         ("throttle and braking colours need speed accuracy this receiver " +
                             "did not give for %d of %d fixes; those keep the speed colours")
                             .format(withoutPhase, fixes.size),
+                    )
+                } else if (phaseResolutionMps2.isFinite()) {
+                    // The sensitivity, not just the colours. Blue is "no change this
+                    // receiver could see", which is a limit of the measurement and not
+                    // a description of the riding — and a rider reading a blue line
+                    // through a corner deserves to know which of the two it is.
+                    add(
+                        ("green is on the throttle and red on the brakes; this receiver " +
+                            "resolves about %.1f m/s\u00b2, so gentler than that reads as steady")
+                            .format(phaseResolutionMps2),
                     )
                 }
             }

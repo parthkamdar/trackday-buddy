@@ -93,45 +93,79 @@ public object RideDynamics {
         return samples.indices.map { i -> phaseAt(samples, i) }
     }
 
-    private fun phaseAt(s: List<Sample>, i: Int): RidePhase {
-        val t = s[i].tSeconds
-        if (!t.isFinite()) return RidePhase.UNKNOWN
+    /**
+     * The smallest acceleration this data could have called, in m/s².
+     *
+     * The median of the per-fix thresholds, or NaN when none could be computed. Worth
+     * saying out loud on the map: with a receiver reporting 1.5 m/s of speed accuracy
+     * the threshold is about 2.1 m/s², so anything gentler than firm braking reads as
+     * steady — and a rider looking at a blue line deserves to know that is a limit of
+     * the measurement rather than a description of their riding.
+     */
+    public fun resolutionMps2(samples: List<Sample>): Double {
+        if (samples.size < 2) return Double.NaN
+        val thresholds = samples.indices
+            .mapNotNull { windowAt(samples, it)?.threshold }
+            .sorted()
+        if (thresholds.isEmpty()) return Double.NaN
+        return thresholds[thresholds.size / 2]
+    }
 
-        val lo = reach(s, i, forward = false) ?: return RidePhase.UNKNOWN
-        val hi = reach(s, i, forward = true) ?: return RidePhase.UNKNOWN
-        if (lo == hi) return RidePhase.UNKNOWN
+    /** The difference a fix is judged on, and the bar it has to clear. */
+    private class Window(val accelMps2: Double, val threshold: Double)
+
+    private fun windowAt(s: List<Sample>, i: Int): Window? {
+        if (!s[i].tSeconds.isFinite()) return null
+
+        val lo = reach(s, i, forward = false) ?: return null
+        val hi = reach(s, i, forward = true) ?: return null
+        if (lo == hi) return null
 
         val dt = s[hi].tSeconds - s[lo].tSeconds
-        if (!dt.isFinite() || dt <= 0.0) return RidePhase.UNKNOWN
+        if (!dt.isFinite() || dt <= 0.0) return null
 
         val dv = s[hi].speedMps - s[lo].speedMps
-        if (!dv.isFinite()) return RidePhase.UNKNOWN
-        val a = dv / dt
+        if (!dv.isFinite()) return null
 
         // The receiver's own uncertainty, propagated. Without it there is no threshold
         // to set, and a guessed one would be the fabrication this whole object exists
         // to avoid.
         val sLo = s[lo].speedAccuracyMps
         val sHi = s[hi].speedAccuracyMps
-        if (!sLo.isFinite() || !sHi.isFinite()) return RidePhase.UNKNOWN
+        if (!sLo.isFinite() || !sHi.isFinite()) return null
         val sigmaA = sqrt(sLo * sLo + sHi * sHi) / dt
 
         val threshold = max(MIN_MEANINGFUL_MPS2, SIGMA_MULTIPLE * sigmaA)
+        if (!threshold.isFinite()) return null
+        return Window(dv / dt, threshold)
+    }
+
+    private fun phaseAt(s: List<Sample>, i: Int): RidePhase {
+        val w = windowAt(s, i) ?: return RidePhase.UNKNOWN
         return when {
-            !threshold.isFinite() -> RidePhase.UNKNOWN
-            a > threshold -> RidePhase.ACCELERATING
-            a < -threshold -> RidePhase.BRAKING
-            abs(a) <= threshold -> RidePhase.STEADY
+            w.accelMps2 > w.threshold -> RidePhase.ACCELERATING
+            w.accelMps2 < -w.threshold -> RidePhase.BRAKING
+            abs(w.accelMps2) <= w.threshold -> RidePhase.STEADY
             else -> RidePhase.UNKNOWN
         }
     }
 
     /**
-     * The furthest sample within [HALF_WINDOW_SECONDS] of `i`, without crossing a gap.
+     * The furthest usable sample on one side of `i`: always the immediate neighbour,
+     * then as far as [HALF_WINDOW_SECONDS] reaches.
+     *
+     * **The first neighbour is taken whatever the window says**, and that is not a
+     * detail. With a plain `> HALF_WINDOW` test, a receiver delivering at exactly
+     * 1.000 s lands precisely on the boundary and floating-point rounding decides
+     * whether it is inside — so a perfectly regular 1 Hz stream got no window at all
+     * and every segment came back [RidePhase.UNKNOWN], while a jittery one was fine.
+     * Measured 2026-11-13: the Pixel 10 walk, whose fix channel runs at 1.00 Hz with
+     * zero jitter, classified 0% of its segments; the Note 10's irregular 0.87 Hz
+     * classified 17%. The better receiver scored worse, which is how this was found.
      *
      * Null when the walk cannot move at all — at the very first and last fix, and on
-     * either side of a dropout. Those segments are [RidePhase.UNKNOWN], which is the
-     * truth about them.
+     * either side of a dropout longer than [MAX_GAP_SECONDS]. Those segments are
+     * [RidePhase.UNKNOWN], which is the truth about them.
      */
     private fun reach(s: List<Sample>, i: Int, forward: Boolean): Int? {
         val step = if (forward) 1 else -1
@@ -143,8 +177,9 @@ public object RideDynamics {
             val tAt = s[at].tSeconds
             val tNext = s[next].tSeconds
             if (!tNext.isFinite()) break
+            // A dropout is never bridged, however few samples that leaves.
             if (abs(tNext - tAt) > MAX_GAP_SECONDS) break
-            if (abs(tNext - s[i].tSeconds) > HALF_WINDOW_SECONDS) break
+            if (moved && abs(tNext - s[i].tSeconds) > HALF_WINDOW_SECONDS) break
             at = next
             moved = true
         }

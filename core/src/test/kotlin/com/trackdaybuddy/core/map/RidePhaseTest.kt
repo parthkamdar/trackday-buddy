@@ -101,6 +101,46 @@ class RidePhaseTest {
         assertTrue(middle.all { it == RidePhase.STEADY }, "got $middle")
     }
 
+    /**
+     * The regression that found itself.
+     *
+     * A receiver delivering at exactly 1.000 s sits on the window boundary, and with a
+     * plain `> HALF_WINDOW` test floating-point rounding decided whether it counted.
+     * Measured 2026-11-13 over the committed fixtures: the Pixel 10 walk, whose fix
+     * channel runs at 1.00 Hz with zero jitter, classified 0% of its segments while
+     * the Note 10's irregular 0.87 Hz classified 17%. The better receiver scoring
+     * worse is what gave it away.
+     */
+    @Test
+    fun `a perfectly regular 1 Hz stream is still classified`() {
+        // Timestamps built the way the real ones are: nanoseconds divided out, so the
+        // values carry the same rounding as a log does.
+        val samples = (0 until 12).map { i ->
+            Sample((i * 1_000_000_000L) / 1e9, 30.0 - 4.0 * i, 0.45)
+        }
+        val phases = RideDynamics.classify(samples)
+        val middle = phases.subList(1, phases.size - 1)
+        assertTrue(
+            middle.all { it == RidePhase.BRAKING },
+            "a clean 1 Hz stream fell off the window boundary: $phases",
+        )
+    }
+
+    @Test
+    fun `a jittery stream and a clean one at the same rate agree`() {
+        val clean = RideDynamics.classify(
+            (0 until 10).map { Sample(it.toDouble(), 25.0 - 3.0 * it, 0.45) },
+        )
+        val jittery = RideDynamics.classify(
+            (0 until 10).map { Sample(it * 1.03, 25.0 - 3.0 * it * 1.03, 0.45) },
+        )
+        assertEquals(
+            clean.count { it == RidePhase.BRAKING } > 0,
+            jittery.count { it == RidePhase.BRAKING } > 0,
+            "the result depended on timing jitter rather than on the riding",
+        )
+    }
+
     @Test
     fun `missing speeds and empty input do not throw`() {
         assertEquals(emptyList<RidePhase>(), RideDynamics.classify(emptyList()))
