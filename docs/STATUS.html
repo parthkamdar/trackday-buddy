@@ -31,7 +31,7 @@ tdblog file</code></strong> rather than skipping, while <code>:core</code>'s thr
 <code>FixOrderingFixtureTest</code> cases skip with a message that names the cause. <em>Hit
 2026-11-13 in this worktree.</em> One test is missing the guard its siblings have — defect list.</p>
 <p><strong>This file is where the work is right now, and nothing else.</strong> History is in <code>git log</code>. Measurements are in <a href="16-what-we-measured.html">16-what-we-measured.html</a>. Decisions are in <a href="decisions/">decisions/</a>. Keep this <strong>under about 4,000 words</strong>: a handoff nobody reads to the end is not a handoff.</p>
-<p><strong>It is still over that budget: about 5,570 words, against 5,912 before this edit.</strong>
+<p><strong>It is still over that budget: about 5,610 words, against 5,912 before this edit.</strong>
 It got shorter while gaining two days' work — the 2026-11-06 pre-ride card and the
 second-trackday card went (both fully carried by <a href="16-what-we-measured.html">16</a> and
 <a href="19-second-trackday.html">19</a>), with eight rows of <em>Done</em> and four defect rows
@@ -127,18 +127,19 @@ first fix</strong> — a convenience at session start, <em>not</em> accuracy dur
 than GNSS, never finer. The one network option that would touch accuracy is
 <strong>RTK/NTRIP or PPP corrections</strong> — a large project, dependent on CORS coverage
 near Indian circuits, and <strong>an open question rather than a plan</strong>.</p>
-<p><strong>And the ephemeris claim that came with it was wrong, checked the same day.</strong>
-<em>"Every log says <code>satellite ephemeris NO (registered, none arrived)</code>, on both
-phones"</em> is not what the logs say: <strong>every committed session of format v4 or later
-carries an ephemeris</strong> — 160 to 641 navigation messages, both phones — and both Pixel
-walk logs read <code>READY — this session can support TDCP</code>. The two that read
-<code>none arrived</code> are 72-second desk recordings made <strong>indoors</strong>, and
-indoors/outdoors is the only split in the evidence. Table, probe figures and the A-GNSS
-hypothesis it makes unnecessary:
-<a href="16-what-we-measured.html#the-ephemeris-arrives-and-it-tracks-the-sky-not-the-network">16</a>.
-<strong>It is 0006's own lesson one level down</strong> — two sessions' property generalised into
-a claim about two phones and a chipset, when <code>./tdb inspect</code> over sixteen fixtures
-costs a minute.</p>
+<p><strong>And the ephemeris claim that came with it was wrong, checked the same day and
+withdrawn by the session that made it.</strong> <em>"Every log says <code>satellite ephemeris NO
+(registered, none arrived)</code>, on both phones"</em> is not what the logs say:
+<strong>every committed session of format v4 or later carries an ephemeris</strong> — 160 to 641
+navigation messages, both phones — and both Pixel walk logs read <code>READY — this session can
+support TDCP</code>. The two that read <code>none arrived</code> are <strong>76-second desk
+recordings made indoors</strong>, which is the only split in the evidence. <strong>So there is
+no ephemeris blocker on either phone</strong>, and no A-GNSS explanation is needed: all four
+2026-11-08 logs had the network up <em>and</em> delivered navigation messages. The one line
+worth keeping is that <code>tdb inspect</code> reporting <code>satellite ephemeris NO</code> on
+a short indoor log is <strong>the expected indoor result, not a device limitation</strong> —
+<a href="16-what-we-measured.html#the-ephemeris-arrives-and-it-tracks-the-sky-not-the-network">16</a>
+says so where someone reading that output will find it.</p>
 </div>
 
 <div class="status-card">
@@ -218,7 +219,7 @@ logs of 2026-11-08 — and <code>.tdblog</code> is no longer gitignored anywhere
 (<a href="12-working-agreement.html#25-recorded-sessions">12 §2.5</a>). Everything in
 <a href="19-second-trackday.html">19</a> and <a href="16-what-we-measured.html">16</a> reproduces
 after <code>git lfs pull</code>. <em>The two Pixel desk logs of 2026-11-13 are not fixtures —
-they are 72-second indoor export tests with no ride in them.</em></p>
+they are 76-second indoor export tests with no ride in them.</em></p>
 <h3 id="what-the-app-does-today">What the app does today</h3>
 <p>Record → debrief → map → <strong>send or save</strong>, offline. Two debrief tabs, a page
 per lap, a satellite backdrop framed on the track, a 24-item checklist. <strong>A session opens
@@ -310,11 +311,6 @@ Per-provider rate and jitter, and a provider column in <code>tdb fixes</code>.</
 so <strong>nothing under test exercises the primary device</strong>. The two committed Pixel walk
 logs are the cheapest start; a walk has no laps, so it carries determinism, no-Android and golden
 regression but not the timing gates (<a href="11-engineering.html#5-accuracy-gates">11 §5</a>).</li>
-<li><strong>What the network actually does for the receiver — fifteen minutes outdoors.</strong>
-Two capability-probe runs on the Pixel, network up then aeroplane mode, same patch of sky.
-Measures TTFF, which is the only thing connectivity is claimed to buy and has never been measured
-without a network, and closes the A-GNSS hypothesis as a side effect.
-<a href="reviews/network-and-first-fix.html">reviews/network-and-first-fix.html</a>.</li>
 <li><strong>The second-GNSS-consumer test — partly run.</strong> The heaviest block ran as a walk
 on both phones and showed nothing on the position channel. Left: the stationary hour with its
 A-block discipline, the Google Maps block, and <strong>part 2, which needs a track</strong>.</li>
@@ -351,7 +347,7 @@ running our app <strong>and</strong> RaceChrono</em>; what happened was the mirr
 app and RaceChrono both on the Note&nbsp;10, Pixel running RaceChrono only. That was the better
 half, because the same-receiver comparison landed on the phone that actually fails. Our code has
 since recorded on the Pixel: one 700&nbsp;m walk, two installs, the capability probe, and two
-72-second indoor export tests. <strong>No riding.</strong></p>
+76-second indoor export tests. <strong>No riding.</strong></p>
 </div>
 
 <h2 id="blocked">Blocked</h2>
