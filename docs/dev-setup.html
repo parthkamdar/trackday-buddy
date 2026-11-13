@@ -93,14 +93,18 @@ the better one</strong>. And when the two disagree by more than both uncertainti
 says so outright, because a reader trusting the ± would otherwise conclude they agree.</p>
 
 <div class="status-card">
-<p><strong><code>tdb ride</code> is honest about its method and the phone's debrief is
-not.</strong> <code>SessionDigest</code> in <code>:core</code> appends, unconditionally,
-<em>"Distance and speed come from the receiver's Doppler channel, not from differencing
-positions."</em> <strong>That is false</strong> — the number is the chord sum, and has been since
-<code>PathLength</code> changed method on 2026-11-06. <code>tdb</code> suppresses the sentence by
-prefix as a <em>labelled workaround</em>, and a test asserts <code>:core</code> still emits it so
-that the test fails and says to drop the workaround once the real fix lands. <strong>Every other
-caller still prints it, the phone's own debrief included</strong>
+<p><strong><code>tdb ride</code> is honest about its method; the phone's debrief is not, until a
+branch merges.</strong> <code>SessionDigest</code> in <code>:core</code> appends,
+unconditionally, <em>"Distance and speed come from the receiver's Doppler channel, not from
+differencing positions."</em> <strong>That is false</strong> — the number is the chord sum, and has
+been since <code>PathLength</code> changed method on 2026-11-06.</p>
+<p><strong>Fixed on <code>claude/honest-integrity</code>, not yet merged.</strong> That branch
+deletes the prose outright and replaces it with <code>SessionDigest.distanceMethod</code> — a fact
+a caller can read instead of a sentence a caller must trust. <strong>Once it lands the phone
+prints <em>no</em> method rather than a false one</strong>, which is the right order to fix it in.
+Until then <code>tdb</code> suppresses the sentence by prefix as a <em>labelled workaround</em>,
+every other caller still prints it, and a test asserting <code>:core</code> still emits it is
+designed to fail at the merge and tell you to drop the workaround
 (<a href="STATUS.html#defects-found-and-not-yet-fixed">STATUS, defect list</a>).</p>
 </div>
 

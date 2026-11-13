@@ -355,14 +355,15 @@ the Doppler integration side by side, each with its uncertainty, the signed diff
 ratio, and it says so when the two disagree by more than both uncertainties together. The
 headline <code>distance</code> row is labelled <code>chord sum</code>, which is what the pipeline
 returns today — <strong>not a claim that the chord is the better one.</strong></p>
-<p><strong>The stale footnote is fixed in <code>tdb</code> and <em>not</em> in the app.</strong>
-<code>SessionDigest</code> in <code>:core</code> still appends <em>"Distance and speed come from
-the receiver's Doppler channel, not from differencing positions"</em> unconditionally, and that
-is false — the number is the chord. <code>tdb</code> suppresses it as a labelled workaround;
-<strong>every other caller still prints it, the phone's own debrief included</strong>
-(<a href="../STATUS.html#defects-found-and-not-yet-fixed">STATUS, defect list</a>). So if you
-read the ride on the phone rather than on the laptop, the sentence under the distance names the
-wrong method.</p>
+<p><strong>On the phone, check what the sentence under the distance says — or whether there is
+one.</strong> <code>SessionDigest</code> in <code>:core</code> appended <em>"Distance and speed
+come from the receiver's Doppler channel"</em> unconditionally, and that is false: the number is
+the chord. <strong>A branch (<code>claude/honest-integrity</code>) deletes it, so once that merges
+the debrief names <em>no</em> method at all</strong> rather than a wrong one. So: a Doppler
+sentence means you are on a build from before the fix and the figure above it is the chord;
+no sentence means the fix has landed. Either way <strong>the laptop is the honest reader</strong>
+— <code>tdb ride</code> names both methods (<a href="../STATUS.html#defects-found-and-not-yet-fixed">STATUS,
+defect list</a>).</p>
 </div>
 
 <hr>

@@ -1198,22 +1198,32 @@ two-consumer hypothesis is exonerated on the position channel only. Note that th
 <em>cannot</em> settle it: two raw clients were served completely on the K042, and the chipsets
 differ, so that is evidence about the K042 and nothing else.</p>
 
-<h3 id="both-pixel-logs-fail-their-own-integrity-check">Both Pixel logs fail their own integrity check — 10 out-of-order timestamps each</h3>
+<h3 id="both-pixel-logs-fail-their-own-integrity-check">Both Pixel logs fail their own integrity check — and the logs are fine; the check is wrong</h3>
 
 <p><code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code> on both Pixel logs, where both
 Note&nbsp;10 logs are <code>clean</code>. <strong>Exactly 10 in each</strong>, on sessions of
-248.2&nbsp;s and 293.2&nbsp;s — so it does <strong>not</strong> scale with session length the way
-the 2026-11-06 steps did (5, 1 and 63 across three sessions of different lengths), which is the
-reason those were attributed to provider interleave.</p>
+248.2&nbsp;s and 293.2&nbsp;s, so it does not scale with session length the way the 2026-11-06
+steps did (5, 1 and 63 across three sessions of different lengths).</p>
 
-<p><strong>This is ours</strong> — our writer, or how Android 17 delivers location callbacks —
-<strong>and it is unexplained.</strong> Ingest drops such fixes and reports the count
-(<code>Session.outOfOrderDropped</code>), so nothing silently believes them, and 10 fixes of 800
-is not a measurement problem today. <strong>It is on the list because the Pixel is now the
-primary device and its logs do not currently pass their own integrity check</strong>
-(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html#what-it-costs">ADR 0021</a>).
-Per-provider monotonicity has not been checked here either, for the same reason as 2026-11-06:
-<code>tdb fixes</code> emits no provider column.</p>
+<p><strong>Explained 2026-11-13, and the explanation is the one the 2026-11-06 note offered as a
+guess.</strong> Measured across <strong>all 16 committed fixtures</strong>: every out-of-order
+timestamp is on the fix channel, <strong>every one is between two <em>different</em>
+providers</strong>, and there are <strong>zero backward steps within any single
+provider</strong>.</p>
+
+<p>So <strong>no receiver stream is out of order and the logs are written correctly.</strong> What
+is wrong is the check: it walks the merged stream as if it were one receiver. The Pixel shows it
+and the Note&nbsp;10 does not because of the provider alignment measured above — the Pixel's
+<code>FUSED</code> runs at 1.23&nbsp;Hz and does not line up with <code>gps</code>, while the
+Note&nbsp;10's three providers share timestamps, so interleaving them cannot produce a backward
+step. <em>[That last clause is the mechanism this walk's rates imply, not a separate measurement.]</em></p>
+
+<p><strong>Nothing is at risk today</strong> — ingest drops such fixes and reports the count
+(<code>Session.outOfOrderDropped</code>), so nothing silently believes them. What it costs is a
+false alarm on the primary device: <code>tdb inspect</code> <strong>exits non-zero</strong> on an
+unclean log, so a script gated on it over Pixel data fails for no real reason. It is the same
+defect as the merged fix rate and the 46.1&nbsp;% jitter — one cause, three symptoms, on the
+<a href="STATUS.html#defects-found-and-not-yet-fixed">defect list</a>.</p>
 
 <h3 id="how-to-reproduce-the-two-phone-walk">How to reproduce any of this</h3>
 

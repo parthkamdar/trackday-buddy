@@ -232,13 +232,16 @@ wrong; none of it is known to transfer.</li>
 depends on the difference, and the phone measures the rider rather than the motorcycle
 (<a href="0004-no-live-ui-body-carried-phone.html">ADR 0004</a>), so this is a real cost and a
 small one.</li>
-<li><strong>The Pixel's logs do not currently pass their own integrity check.</strong> Both
-report <code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code>, where both Note&nbsp;10
-logs are clean. Exactly 10 in each, on sessions of 248&nbsp;s and 294&nbsp;s, so it does not
-scale with length the way the 2026-11-06 steps did. <strong>It is ours — our writer, or how
-Android 17 delivers — and it is unexplained.</strong> The primary device having an open defect
-in its own log integrity is the most uncomfortable consequence of this decision and it is an
-open item on the board.</li>
+<li><strong>The Pixel's logs do not pass their own integrity check — a false alarm, and it is
+still a cost.</strong> Both report <code>INTEGRITY NOT CLEAN — 10 out-of-order timestamps</code>
+where the Note&nbsp;10's are clean. <em>[Called "ours and unexplained" when this ADR was written.
+Explained 2026-11-13:</em> across all 16 committed fixtures every out-of-order step is between two
+<em>different</em> providers and there are <strong>zero</strong> within any single provider, so the
+logs are written correctly and the <em>check</em> is what reads the merged stream as one receiver.
+The Pixel shows it because its <code>FUSED</code> does not align with <code>gps</code>.<em>]</em>
+It remains a cost of choosing this phone: <code>tdb inspect</code> exits non-zero on an unclean
+log, so a script gated on it over primary-device data fails today, and the fix is in
+<code>:core</code>.</li>
 <li><strong>No session has been ridden on the Pixel.</strong> Our code has recorded one
 four-minute walk on it. There is no Pixel session with a lap, a corner, a breast pocket or a
 motorcycle in it.</li>
