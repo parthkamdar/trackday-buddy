@@ -849,6 +849,79 @@ ten-30-bit-word structure. <strong>Read that against the negative result above:<
 would make the <em>same</em> comparison on a full session rather than a 4–32&nbsp;% sample,
 which is worth having — it is not a route to the missing distance.</p>
 
+<h3 id="the-ephemeris-arrives-and-it-tracks-the-sky-not-the-network">The ephemeris arrives, on both phones, and it tracks the sky — not the network</h3>
+
+<p><strong>Checked 2026-11-13 over every committed fixture and both of that day's Pixel
+logs</strong>, because a session had read <code>satellite ephemeris NO (registered, none
+arrived)</code> on a fresh Pixel log and concluded that <em>no</em> log this project holds
+carries an ephemeris, on either phone. <strong>That is not what the logs say.</strong> Every
+session of format v4 or later carries one, and the two that do not are both 72-second desk
+recordings made indoors.</p>
+
+<table>
+<thead>
+<tr><th>log</th><th>phone</th><th>where</th><th>nav messages</th><th>raw-GNSS verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><code>track-aruani-s1-20261107</code></td><td>Note 10</td><td>circuit</td><td><strong>474</strong>, 26 satellites</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>track-aruani-s2-20261107</code></td><td>Note 10</td><td>circuit</td><td><strong>641</strong>, 25 satellites</td><td><code>READY — this session can support TDCP</code></td></tr>
+<tr><td><code>track-aruani-s3-20261107</code></td><td>Note 10</td><td>circuit</td><td><strong>160</strong>, 21 satellites</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>track-aruani-s4-20261107</code></td><td>Note 10</td><td>circuit</td><td><strong>167</strong>, 20 satellites</td><td>Doppler velocity path <strong>yes</strong></td></tr>
+<tr><td><code>walk-twoapp-note10-main-20261108</code></td><td>Note 10</td><td>street</td><td><strong>191</strong>, 15 satellites</td><td><code>NOT READY — missing carrier phase (ADR), receiver clock</code></td></tr>
+<tr><td><code>walk-twoapp-note10-probe-20261108</code></td><td>Note 10</td><td>street</td><td><strong>296</strong>, 17 satellites</td><td>same — and the ephemeris is <em>not</em> what is missing</td></tr>
+<tr><td><code>walk-twoapp-pixel-main-20261108</code></td><td><strong>Pixel 10</strong></td><td>street</td><td><strong>222</strong>, 17 satellites</td><td><code>READY — this session can support TDCP</code>, 57.2&nbsp;% valid ADR</td></tr>
+<tr><td><code>walk-twoapp-pixel-probe-20261108</code></td><td><strong>Pixel 10</strong></td><td>street</td><td><strong>300</strong>, 17 satellites</td><td><code>READY — this session can support TDCP</code></td></tr>
+<tr><td><code>20261113-174818</code> <em>(not a fixture)</em></td><td><strong>Pixel 10</strong></td><td><strong>indoors, 72 s</strong></td><td><strong>none</strong> — <code>registered, none arrived</code></td><td><code>NOT READY — missing satellite ephemeris, carrier phase (ADR)</code></td></tr>
+<tr><td><code>20261113-182938</code> <em>(not a fixture)</em></td><td><strong>Pixel 10</strong></td><td><strong>indoors, 72 s</strong></td><td><strong>none</strong> — <code>registered, none arrived</code></td><td>same, plus no azimuth/elevation</td></tr>
+</tbody>
+</table>
+
+<p><strong>The split is indoors against outdoors, and it is the only split in the table.</strong>
+Broadcast navigation messages are decoded from the signal, so a receiver that cannot hold a
+satellite long enough through a roof decodes none; 72 seconds is also short against the time a
+cold ephemeris takes per satellite. The committed capability probes agree — <strong>every
+profile that carries the field saw navigation messages</strong>: 61 and 33 on the Pixel's two
+installs, 72 and 41 on the Note&nbsp;10's, all outdoors
+(<code>tests/fixtures/sessions/*-device-profile-20261108.json</code>).</p>
+
+<p><strong>So what holds the raw channels back is not the ephemeris</strong>, and the
+<a href="#the-uncertainty-sentinel-is-the-binding-constraint">uncertainty sentinel</a> section
+above already says what does. On the Note&nbsp;10 the 2026-11-08 blocker is <strong>zero raw
+measurements</strong> — no receiver clock and no carrier phase, with 191 navigation messages
+sitting in the same file. On the Pixel, outdoors, nothing is blocked at all.</p>
+
+<div class="status-card">
+<p><strong>An A-GNSS explanation was proposed for this and is not needed.</strong> The
+hypothesis was that assistance data fetched over the network feeds the chip its orbits, so it
+never decodes navigation messages from the signal and our callback stays quiet. It was offered
+as an untested inference and it is recorded here as one — <strong>but there is nothing left for
+it to explain</strong>, because the messages do arrive whenever the phone can see sky, and all
+four 2026-11-08 logs were recorded with the network up. <code>onStatusChanged</code> is a
+separate and real caveat: deprecated at API&nbsp;31 and, from Android&nbsp;S, invoked once with
+<code>STATUS_READY</code> whatever the device supports, so
+<code>GnssCapability.navigationMessagesRegistered</code> is <strong>not</strong> evidence of
+support. <code>navigationMessagesSeen</code> is, and it is the field to read.</p>
+<p><strong>The general lesson is ADR 0006's, repeating.</strong> Two indoor desk logs became a
+claim about two phones and a chipset. One device's property generalised into a rule is the
+failure 0006 was written about; one <em>session's</em> property is the same failure, one level
+down. <code>./tdb inspect</code> over the sixteen committed fixtures costs a minute and would
+have answered it.</p>
+</div>
+
+<p><strong>What connectivity does and does not buy, since the question was asked.</strong> It
+does not make a GNSS fix more accurate: GNSS is receive-only, and network and fused positioning
+are coarser than it, never finer. What it buys is <strong>A-GNSS, i.e. time to first
+fix</strong> — <strong>7.85&nbsp;s</strong> on the Note&nbsp;10 over Wi-Fi on 2026-10-28, and
+<strong>0.07&nbsp;s and 0.56&nbsp;s</strong> on the Pixel's two installs on 2026-11-08, against
+<strong>34.1&nbsp;s</strong> on the Note&nbsp;10's probe install the same day. That is a
+convenience at session start, not accuracy during a lap, and <strong>no comparison has been run
+with the radios off</strong>
+(<a href="reviews/network-and-first-fix.html">reviews/network-and-first-fix.html</a>). The one
+network option that would touch accuracy is RTK/NTRIP or PPP corrections, which is a large
+project and turns on CORS coverage near Indian circuits — <strong>an open question, not a
+plan</strong>. And ADR 0006's rule is unchanged by any of it: <strong>no value a rider is shown
+may be computed from, or blocked by, a tile or a network call.</strong></p>
+
 <h3 id="the-line-of-sight-cannot-come-from-gnss-status">The line of sight cannot come from <code>GNSS_STATUS</code> azimuth and elevation</h3>
 
 <p><code>format/src/main/kotlin/com/trackdaybuddy/format/LogFormat.kt</code>’s

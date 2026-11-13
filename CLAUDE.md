@@ -102,6 +102,7 @@ Then read *only* what the task needs:
 | [10-product-spec.html](docs/10-product-spec.html) | when code cites a section number at you, or before changing what a metric means |
 | [16-what-we-measured.html](docs/16-what-we-measured.html) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
 | [13-metrics-feasibility.html](docs/13-metrics-feasibility.html) | before proposing a new metric — it says what is impossible and why |
+| [decisions/0006](docs/decisions/0006-satellite-backdrop-with-an-offline-data-layer.html) | before arguing anything about the network, in **either** direction. It retired "the phone has no network" on 2026-10-29 — that was one spare handset's property, not the product's — and set the rule that replaced it: **no value a rider is shown may be computed from, or blocked by, a tile or a network call.** "We will always have a network" is the same mistake pointing the other way; rural Indian circuits have poor signal with a SIM. |
 | [decisions/](docs/decisions/) | when you are about to re-litigate something. Check here first. |
 | [12-working-agreement.html](docs/12-working-agreement.html) | cross-machine workflow and session handoff |
 | [14-road-testing.html](docs/14-road-testing.html) | planning a ride, or deciding whether something needs a trackday |

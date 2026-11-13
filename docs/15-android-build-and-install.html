@@ -181,6 +181,70 @@ lose; the tree-wide LFS rule is what prevents that.</p>
 <p>Delete the old ones off the phone when storage gets tight:</p>
 <pre><code class="language-bash">adb shell rm /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/20261028-134747.tdblog</code></pre>
 <hr>
+<h2 id="sending-a-recording-off-the-phone-without-a-cable">Sending a recording off the phone, without a cable — <strong>verified on hardware</strong></h2>
+
+<p><strong>This is how a friend's log comes back, and until 2026-11-13 none of it had ever
+run.</strong> The code compiled and was unit-tested, but no share sheet had opened. It has now
+been driven end to end on a <strong>Pixel&nbsp;10, Android&nbsp;17 (API&nbsp;37)</strong>, with
+the bytes hashed at every step.</p>
+
+<p>The debrief list gives each recording two buttons.</p>
+
+<ul>
+<li><strong>SEND</strong> — <code>ACTION_SEND</code> through <code>ShareProvider</code>, for
+messaging, mail and cloud apps.</li>
+<li><strong>SAVE</strong> — <code>ACTION_CREATE_DOCUMENT</code>, for the phone's own storage.
+<strong>It exists because SEND cannot reach a file manager</strong>: see below.</li>
+</ul>
+
+<p>With the phone attached, the same bytes can be hashed on both sides:</p>
+
+<pre><code class="language-bash">adb shell md5sum /sdcard/Android/data/com.trackdaybuddy.app/files/sessions/*.tdblog</code></pre>
+
+<p>and after a SAVE into Downloads:</p>
+
+<pre><code class="language-bash">adb shell md5sum /sdcard/Download/*.tdblog</code></pre>
+
+<p><strong>What 2026-11-13 established.</strong> The share name carries the phone and the build —
+<code>tdb_20261113-174818_Google-Pixel-10_p4ze_0c1d829.tdblog</code> — and the recording it was
+made from is md5 <code>8d5f97d7510a764bb33cf94ed84feb6f</code>, <strong>1,571,711
+bytes</strong>.</p>
+
+<table>
+<thead>
+<tr><th>Step</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr><td>Share sheet from SEND</td><td>opens, with the right filename</td></tr>
+<tr><td>Sent to WhatsApp</td><td>the copy WhatsApp stored is <strong>byte-identical</strong> — same md5, same 1,571,711 bytes</td></tr>
+<tr><td>The <em>"send all N as one file"</em> zip</td><td>holds both logs byte-identical to the originals <em>(re-checked from the extracted bundle on 2026-11-13: md5 matches the recording)</em></td></tr>
+<tr><td>SAVE</td><td>the file lands in <code>/sdcard/Download/</code> with the same md5</td></tr>
+<tr><td><code>ShareProvider</code> with no grant</td><td>correctly refuses — <code>adb shell</code> gets a <code>SecurityException</code>, <em>"not exported"</em></td></tr>
+<tr><td><code>adb shell</code> reading <code>Android/data</code> on API&nbsp;37</td><td><strong>works.</strong> A previous session recorded this as unknown; it is answered</td></tr>
+</tbody>
+</table>
+
+<div class="status-card">
+<p><strong>WhatsApp renames its on-disk copy.</strong> The file it stores is called
+<code>DOC-20261113-WA0002.bin</code>; the real name survives only in the chat bubble. So
+<strong>tell a friend to send the log and leave the message alone</strong> — the name in the
+bubble is the only record of which phone and which build made it, and a forwarded or re-saved
+copy loses it. The bytes are fine either way; it is the provenance that goes.</p>
+</div>
+
+<div class="status-card">
+<p><strong>No file manager accepts our shares, and this was asserted wrong for weeks.</strong>
+<code>ShareProvider</code>'s KDoc used to claim <em>"every target that accepts documents accepts
+octet-stream"</em>. Measured on the Pixel on 2026-11-13:</p>
+<pre><code class="language-bash">adb shell pm query-activities -a android.intent.action.SEND -t application/octet-stream</code></pre>
+<p>returns messaging, mail and cloud apps and <strong>no file manager</strong>, with both Files by
+Google and DocumentsUI installed. <code>application/zip</code> is no better. <strong>So the share
+sheet offered no way to put a log on the phone's own storage at all</strong> — which is why SAVE
+exists, and why it uses <code>ACTION_CREATE_DOCUMENT</code>, a route the system picker answers
+directly whatever is installed.</p>
+</div>
+
+<hr>
 <h2 id="watching-what-the-app-is-doing">Watching what the app is doing</h2>
 <p>When something fails on the phone and the screen does not say why, the phone's log will.</p>
 <pre><code class="language-bash">adb logcat -s CaptureService:V</code></pre>
