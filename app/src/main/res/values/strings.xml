@@ -104,6 +104,27 @@
     <string name="session_details">%1$s · %2$s</string>
     <string name="session_duration_unknown">length unknown</string>
     <string name="session_empty">Empty: nothing was recorded.</string>
+
+    <!--
+      A recording the rider started that left no data. The row exists because the
+      attempt exists: on 2026-11-13 two rides were started and nothing at all was left
+      behind, which was found out a day later.
+    -->
+    <string name="session_no_data">No data recorded. %1$s</string>
+    <string name="attempt_unknown">The recording never started, and nothing said why.</string>
+    <string name="attempt_interrupted">The recording stopped before anything was saved.</string>
+    <string name="attempt_no_profile">The phone check had not been run, so there was nothing to record against.</string>
+    <string name="attempt_location_permission">The app did not have permission to use location.</string>
+    <string name="attempt_location_off">Location was switched off on the phone.</string>
+    <string name="attempt_sensors">The phone would not give us its motion sensors.</string>
+    <string name="attempt_service_not_started">Android would not start the recording.</string>
+    <string name="attempt_service_restarted">Android stopped the app and the recording could not carry on.</string>
+    <string name="attempt_writer_failed">The recording could not be written to storage.</string>
+    <string name="attempt_not_ready">The phone was not ready to record.</string>
+
+    <!-- The notification a rider with the phone in a pocket is the only way to find out. -->
+    <string name="notify_start_failed_title">Not recording — nothing is being saved</string>
+    <string name="start_failed_status">That recording saved nothing. It is in the list below with the reason.</string>
     <string name="session_unreadable">Not a recording: %1$s</string>
     <string name="session_send">SEND</string>
     <string name="session_preparing">Preparing…</string>
@@ -114,6 +135,10 @@
     <string name="delete_body">%1$s, %2$s.
 
 This cannot be undone. Send it first if you have not already.</string>
+    <string name="delete_attempt_title">Remove this from the list?</string>
+    <string name="delete_attempt_body">%1$s — no data was recorded.
+
+This only removes the note that you started a recording. There is nothing else to lose.</string>
     <string name="delete_confirm">Delete</string>
     <string name="delete_keep">Keep it</string>
     <string name="delete_failed">Could not delete %1$s.</string>

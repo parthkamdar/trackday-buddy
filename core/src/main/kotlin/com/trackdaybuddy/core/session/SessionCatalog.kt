@@ -35,19 +35,68 @@ public object SessionCatalog {
      *
      * Takes the three facts it needs rather than a directory, so it can be tested
      * without a filesystem and so the Android side can hand it whatever it already has.
+     *
+     * [attempts] are the markers written when the rider pressed START
+     * ([CaptureAttempts]). Each one is resolved against the logs:
+     *
+     *  - a log with bytes carries the same id → the attempt did what it was for, and its
+     *    marker is named in [Catalog.staleAttempts] for the caller to delete;
+     *  - an empty log carries the same id → the marker's reason is attached to that row,
+     *    because "Empty: nothing was recorded" is better with the because;
+     *  - no log at all → the attempt becomes a row of its own, which is the whole point.
+     *    A rider who pressed START must never again find nothing.
      */
-    public fun of(files: List<SessionFile>, zone: ZoneId): Catalog {
+    public fun of(
+        files: List<SessionFile>,
+        zone: ZoneId,
+        attempts: List<CaptureAttempt> = emptyList(),
+    ): Catalog {
         val entries = mutableListOf<SessionEntry>()
         val unreadable = mutableListOf<String>()
 
         for (file in files) {
+            // Markers are not sessions and are not noise either; they are handled below.
+            if (CaptureAttempts.isAttempt(file.name)) continue
             val entry = tryParse(file, zone)
             if (entry != null) entries += entry else unreadable += file.name
         }
 
+        val stale = mutableListOf<String>()
+        for (attempt in attempts) {
+            val startedAtMs = startOf(attempt, zone)
+            val match = entries.indexOfFirst { it.fileName == attempt.id + EXTENSION }
+            when {
+                match < 0 -> entries += SessionEntry(
+                    fileName = CaptureAttempts.fileName(attempt.id),
+                    startedAtMs = startedAtMs,
+                    // No end: nothing closed, because nothing opened. [SessionEntry.label]
+                    // shows one time rather than inventing a range of zero length.
+                    endedAtMs = startedAtMs,
+                    sizeBytes = 0L,
+                    attempt = attempt,
+                )
+                entries[match].sizeBytes == 0L ->
+                    entries[match] = entries[match].copy(attempt = attempt)
+                else -> stale += CaptureAttempts.fileName(attempt.id)
+            }
+        }
+
         // Newest first: the one you just recorded is the one you want at the top.
         entries.sortByDescending { it.startedAtMs }
-        return Catalog(entries, unreadable)
+        return Catalog(entries, unreadable, stale)
+    }
+
+    /**
+     * When the attempt says it began, falling back to its own name.
+     *
+     * A marker whose body was lost — a process killed between the rename and the write,
+     * a truncated file — still has a filename, and the filename is the stamp.
+     */
+    private fun startOf(attempt: CaptureAttempt, zone: ZoneId): Long {
+        if (attempt.startedAtMs > 0L) return attempt.startedAtMs
+        return runCatching {
+            LocalDateTime.parse(attempt.id, nameFormatter).atZone(zone).toInstant().toEpochMilli()
+        }.getOrDefault(0L)
     }
 
     /** Convenience over [of] for a real directory. A missing directory is empty, not an error. */
@@ -55,7 +104,7 @@ public object SessionCatalog {
         val files = directory.listFiles()?.map { f ->
             SessionFile(f.name, f.lastModified(), f.length())
         } ?: return Catalog(emptyList(), emptyList())
-        return of(files, zone)
+        return of(files, zone, CaptureAttempts.inDirectory(directory))
     }
 
     /**
@@ -89,17 +138,26 @@ public data class SessionFile(
  * @property unreadable names that are not sessions, or whose timestamp could not be
  *   read. Reported rather than dropped: a session the rider recorded and cannot see is
  *   worse than a line of noise on the screen.
+ * @property staleAttempts marker files whose recording exists and holds data. Safe to
+ *   delete, and only once no capture is running — the marker of a capture in progress
+ *   is the only thing that will survive the phone being killed mid-ride.
  */
 public data class Catalog(
     val entries: List<SessionEntry>,
     val unreadable: List<String>,
+    val staleAttempts: List<String> = emptyList(),
 )
 
+/**
+ * @property attempt set when this row came from, or is explained by, a START the rider
+ *   pressed. Non-null with a zero [sizeBytes] is a recording that produced nothing.
+ */
 public data class SessionEntry(
     val fileName: String,
     val startedAtMs: Long,
     val endedAtMs: Long,
     val sizeBytes: Long,
+    val attempt: CaptureAttempt? = null,
 ) {
     /**
      * What the rider sees in the list: `29 Oct | 21:55 - 22:01`.
@@ -121,6 +179,10 @@ public data class SessionEntry(
             ),
         )
         val startTime = "%02d:%02d".format(start.hour, start.minute)
+        // Nothing ever closed this one, so there is no second time to show. A range of
+        // zero length would read as a recording that lasted no time, which is a
+        // different thing from a recording that never happened.
+        if (endedAtMs == startedAtMs) return "$dayMonth | $startTime"
         val endTime = "%02d:%02d".format(end.hour, end.minute)
         return "$dayMonth | $startTime - $endTime"
     }
@@ -145,6 +207,12 @@ public data class SessionEntry(
      * Six of these exist on the Note 10 from the `SecurityException` crash of
      * 2026-10-28. They are listed rather than hidden, because an empty session is
      * evidence of a bug and hiding it is how the bug survived eight attempts.
+     *
+     * True as well for a row that is only an attempt ([attempt] with no log behind it),
+     * which is what gates it out of SEND, MAP and the debrief: there is nothing to open.
      */
     public val isEmpty: Boolean get() = sizeBytes == 0L
+
+    /** True when this row is a marker with no log file of its own behind it. */
+    public val isAttemptOnly: Boolean get() = CaptureAttempts.isAttempt(fileName)
 }

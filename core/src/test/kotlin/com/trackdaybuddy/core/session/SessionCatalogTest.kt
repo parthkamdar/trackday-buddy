@@ -2,6 +2,7 @@ package com.trackdaybuddy.core.session
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -120,6 +121,129 @@ class SessionCatalogTest {
         assertEquals(2, catalog.entries.size)
         assertEquals("20261029-220500.tdblog", catalog.entries.first().fileName)
         assertEquals(2048L, catalog.entries.last().sizeBytes)
+    }
+
+    // ── Attempts ──────────────────────────────────────────────────────────────────────
+    //
+    // The rider pressed START. Whatever happened next, that has to be on the screen.
+
+    private fun attempt(
+        id: String,
+        startedAt: String,
+        stage: AttemptStage = AttemptStage.REQUESTED,
+        failure: AttemptFailure? = null,
+    ) = CaptureAttempt(id, at(startedAt), stage, failure)
+
+    @Test
+    fun `an attempt with no log at all is still a row`() {
+        val catalog = SessionCatalog.of(
+            emptyList(),
+            zone,
+            listOf(attempt("20261113-091500", "2026-11-13T09:15:00")),
+        )
+
+        val entry = catalog.entries.single()
+        assertEquals("20261113-091500.tdbattempt", entry.fileName)
+        assertTrue(entry.isEmpty)
+        assertTrue(entry.isAttemptOnly)
+        assertEquals(AttemptStage.REQUESTED, entry.attempt!!.stage)
+    }
+
+    @Test
+    fun `an attempt that never started shows one time, not a range of zero length`() {
+        val catalog = SessionCatalog.of(
+            emptyList(),
+            zone,
+            listOf(attempt("20261113-091500", "2026-11-13T09:15:00")),
+        )
+        assertEquals("13 Nov | 09:15", catalog.entries.single().label(zone))
+    }
+
+    @Test
+    fun `attempts sort into the list by when START was pressed`() {
+        val catalog = SessionCatalog.of(
+            listOf(
+                file("20261113-080000.tdblog", "2026-11-13T08:20:00"),
+                file("20261113-100000.tdblog", "2026-11-13T10:20:00"),
+            ),
+            zone,
+            listOf(attempt("20261113-091500", "2026-11-13T09:15:00")),
+        )
+        assertEquals(
+            listOf("20261113-100000.tdblog", "20261113-091500.tdbattempt", "20261113-080000.tdblog"),
+            catalog.entries.map { it.fileName },
+        )
+    }
+
+    @Test
+    fun `an attempt whose recording holds data is stale, never a second row`() {
+        val catalog = SessionCatalog.of(
+            listOf(file("20261113-091500.tdblog", "2026-11-13T09:35:00", sizeBytes = 2_000_000)),
+            zone,
+            listOf(attempt("20261113-091500", "2026-11-13T09:15:00", AttemptStage.CAPTURING)),
+        )
+
+        assertEquals(1, catalog.entries.size)
+        assertNull(catalog.entries.single().attempt)
+        assertEquals(listOf("20261113-091500.tdbattempt"), catalog.staleAttempts)
+    }
+
+    @Test
+    fun `an empty log keeps its attempt, because the reason is the point`() {
+        val catalog = SessionCatalog.of(
+            listOf(file("20261113-091500.tdblog", "2026-11-13T09:16:00", sizeBytes = 0)),
+            zone,
+            listOf(
+                attempt(
+                    "20261113-091500", "2026-11-13T09:15:00",
+                    AttemptStage.FAILED, AttemptFailure.WRITER_FAILED,
+                ),
+            ),
+        )
+
+        val entry = catalog.entries.single()
+        assertEquals("20261113-091500.tdblog", entry.fileName)
+        assertFalse(entry.isAttemptOnly)
+        assertEquals(AttemptFailure.WRITER_FAILED, entry.attempt!!.failure)
+        assertTrue(catalog.staleAttempts.isEmpty())
+    }
+
+    @Test
+    fun `a marker file is never listed as rubbish`() {
+        val catalog = SessionCatalog.of(
+            listOf(SessionFile("20261113-091500.tdbattempt", at("2026-11-13T09:15:00"), 64)),
+            zone,
+            listOf(attempt("20261113-091500", "2026-11-13T09:15:00")),
+        )
+        assertTrue(catalog.unreadable.isEmpty())
+        assertEquals(1, catalog.entries.size)
+    }
+
+    @Test
+    fun `a marker with no body falls back to its own name for the time`() {
+        val catalog = SessionCatalog.of(
+            emptyList(),
+            zone,
+            listOf(CaptureAttempt("20261113-091500", startedAtMs = 0L, stage = AttemptStage.REQUESTED)),
+        )
+        assertEquals(at("2026-11-13T09:15:00"), catalog.entries.single().startedAtMs)
+    }
+
+    @Test
+    fun `a real directory folds its markers in`(@TempDir dir: File) {
+        File(dir, "20261113-080000.tdblog").apply {
+            writeBytes(ByteArray(2048))
+            setLastModified(at("2026-11-13T08:20:00"))
+        }
+        CaptureAttempts.begin(dir, "20261113-091500", at("2026-11-13T09:15:00"))
+
+        val catalog = SessionCatalog.ofDirectory(dir, zone)
+
+        assertEquals(
+            listOf("20261113-091500.tdbattempt", "20261113-080000.tdblog"),
+            catalog.entries.map { it.fileName },
+        )
+        assertTrue(catalog.unreadable.isEmpty())
     }
 
     @Test
