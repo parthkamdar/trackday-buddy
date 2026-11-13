@@ -373,6 +373,11 @@ class MapSceneTest {
                 latDeg = originLat + north * latPerM,
                 lonDeg = originLon + east * lonPerM,
                 speedMps = speeds.getOrElse(i) { speeds.lastOrNull() ?: 0.0 },
+                tSeconds = i.toDouble(),
+                // No reported speed accuracy, so every phase is UNKNOWN and these
+                // scenes keep the plain speed ramp. RidePhaseTest covers the
+                // classification itself; this helper is about framing and colour.
+                speedAccuracyMps = Double.NaN,
             )
         }
         return MapScene.of(fixes, track, frame)

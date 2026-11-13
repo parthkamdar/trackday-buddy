@@ -8,6 +8,7 @@ import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapBounds
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
+import com.trackdaybuddy.core.map.PhaseScale
 import com.trackdaybuddy.core.map.SpeedScale
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.map.WebMercator
@@ -189,7 +190,17 @@ internal object MapSvg {
         // made once in :core, because renderers that each decide for themselves are
         // maps that will eventually disagree (docs/10-product-spec.html §2.6).
         val baseScene = MapScene.of(
-            fixes.map { MapFix(it.latDeg, it.lonDeg, it.speedMps.toDouble()) },
+            fixes.first().tNanos.let { t0 ->
+                fixes.map {
+                    MapFix(
+                        it.latDeg,
+                        it.lonDeg,
+                        it.speedMps.toDouble(),
+                        (it.tNanos - t0) / 1e9,
+                        it.speedAccuracyMps.toDouble(),
+                    )
+                }
+            },
             track,
             frame,
         )
@@ -200,7 +211,17 @@ internal object MapSvg {
         // and makes the two lines look like they diverge when they do not.
         val overlayScene = overlayFixes?.let {
             MapScene.of(
-                it.map { f -> MapFix(f.latDeg, f.lonDeg, f.speedMps.toDouble()) },
+                it.first().tNanos.let { t0 ->
+                    it.map { f ->
+                        MapFix(
+                            f.latDeg,
+                            f.lonDeg,
+                            f.speedMps.toDouble(),
+                            (f.tNanos - t0) / 1e9,
+                            f.speedAccuracyMps.toDouble(),
+                        )
+                    }
+                },
                 track = null,
                 frame = frame,
             )
@@ -285,7 +306,17 @@ internal object MapSvg {
             null
         } else {
             MapScene.of(
-                session.usableFixes.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+                session.usableFixes.first().tNanos.let { t0 ->
+                    session.usableFixes.map {
+                        MapFix(
+                            it.geo.latDeg,
+                            it.geo.lonDeg,
+                            it.speedMps,
+                            (it.tNanos - t0) / 1e9,
+                            it.speedAccuracyMps,
+                        )
+                    }
+                },
                 track,
                 session.frame,
             ).takeIf { it.centreline.isNotEmpty() }?.let { track }
@@ -457,7 +488,12 @@ internal object MapSvg {
         if (overlay == null) {
             // A fix with no speed carries a NaN fraction, which SpeedScale draws grey;
             // the scene's notes say what grey means.
-            trajectory(scene.trajectory.map { project(it.enu) }, scene.trajectory.map { it.speedFraction })
+            trajectory(
+                scene.trajectory.map { project(it.enu) },
+                // Phase where the receiver's own figures support it, the speed ramp
+                // where they do not. PhaseScale makes that fallback, not this call.
+                scene.trajectory.map { PhaseScale.hex(it.phase, it.speedFraction) },
+            )
             return
         }
         // B first, A on top: A is the session named in the title, so it is the one
@@ -536,13 +572,23 @@ internal object MapSvg {
 
     private fun StringBuilder.trajectory(
         pts: List<Pair<Double, Double>>,
-        speedFractions: List<Double>,
+        colours: List<String>,
     ) {
-        appendLine("""<g stroke-width="3" stroke-linecap="round" fill="none">""")
+        // A casing under the line, because a 3-unit stroke of any colour disappears
+        // into a satellite photograph of tarmac. Drawn as one path group so it cannot
+        // land on top of the coloured segments.
+        appendLine("""<g stroke="#05070b" stroke-opacity="0.55" stroke-width="6.5" stroke-linecap="round" fill="none">""")
         for (i in 0 until pts.size - 1) {
             val (x1, y1) = pts[i]
             val (x2, y2) = pts[i + 1]
-            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${SpeedScale.hex(speedFractions[i])}"/>""")
+            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}"/>""")
+        }
+        appendLine("</g>")
+        appendLine("""<g stroke-width="4.2" stroke-linecap="round" fill="none">""")
+        for (i in 0 until pts.size - 1) {
+            val (x1, y1) = pts[i]
+            val (x2, y2) = pts[i + 1]
+            appendLine("""<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${colours[i]}"/>""")
         }
         appendLine("</g>")
         appendLine("""<g fill="#ffffff" fill-opacity="0.75">""")

@@ -14,7 +14,7 @@ import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.MercatorView
-import com.trackdaybuddy.core.map.SpeedScale
+import com.trackdaybuddy.core.map.PhaseScale
 import kotlin.math.roundToInt
 
 /**
@@ -171,10 +171,36 @@ internal class MapView(context: Context) : View(context) {
         color = Color.argb(76, 255, 255, 255)
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f, 14f), 0f)
     }
+    /**
+     * Density, so the line is the same thickness on every phone.
+     *
+     * The old widths were raw pixels, which on a 2.6x Pixel 10 drew a line a third the
+     * intended thickness of the one on a 1x screen. "The line is barely visible" was
+     * partly this.
+     */
+    private val density = context.resources.displayMetrics.density
+
     private val trace = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 5f
+        strokeWidth = 3.2f * density
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    /**
+     * A dark casing under the line.
+     *
+     * Any colour at any width disappears into a photograph of tarmac somewhere, and
+     * the green of [PhaseScale] over sunlit grass is the worst case. The casing is what
+     * keeps the rider's line the brightest thing on the map, which is the rule
+     * [drawBackdrop] dims the imagery for.
+     */
+    private val traceCasing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5.4f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(150, 5, 7, 11)
     }
     private val fixDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(190, 255, 255, 255)
@@ -291,14 +317,25 @@ internal class MapView(context: Context) : View(context) {
         project: (Vec3) -> Pair<Float, Float>,
     ) {
         val points = scene.trajectory.map { project(it.enu) }
+        // The casing in one pass under everything, so it can never land on top of a
+        // neighbouring segment's colour.
+        path.reset()
+        points.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        canvas.drawPath(path, traceCasing)
         for (i in 0 until points.size - 1) {
             val (x1, y1) = points[i]
             val (x2, y2) = points[i + 1]
-            // SpeedScale packs 0xRRGGBB; Android wants alpha in the top byte.
-            trace.color = OPAQUE or SpeedScale.rgb(scene.trajectory[i].speedFraction)
+            // Green on the throttle, red on the brakes, blue in between — and the old
+            // speed ramp wherever this receiver's own speed accuracy cannot support
+            // the call. PhaseScale makes that choice, not this view.
+            // The scales pack 0xRRGGBB; Android wants alpha in the top byte.
+            trace.color = OPAQUE or PhaseScale.rgb(
+                scene.trajectory[i].phase,
+                scene.trajectory[i].speedFraction,
+            )
             canvas.drawLine(x1, y1, x2, y2, trace)
         }
-        for ((x, y) in points) canvas.drawCircle(x, y, 2.6f, fixDot)
+        for ((x, y) in points) canvas.drawCircle(x, y, 1.5f * density, fixDot)
     }
 
     private fun drawGates(

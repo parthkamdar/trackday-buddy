@@ -144,8 +144,17 @@ public object BackdropFrame {
         if (usable.isEmpty()) {
             return Plan.Suppressed("no usable GNSS fixes, so there is no ground to fetch imagery for")
         }
+        val t0 = usable.first().tNanos
         val scene = MapScene.of(
-            usable.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+            usable.map {
+                MapFix(
+                    it.geo.latDeg,
+                    it.geo.lonDeg,
+                    it.speedMps,
+                    (it.tNanos - t0) / 1e9,
+                    it.speedAccuracyMps,
+                )
+            },
             track,
             session.frame,
         )

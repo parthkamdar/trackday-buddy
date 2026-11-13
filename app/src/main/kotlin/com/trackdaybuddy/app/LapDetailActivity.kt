@@ -176,7 +176,17 @@ public class LapDetailActivity : Activity() {
         } else {
             Drawn(
                 MapScene.of(
-                    fixes.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+                    fixes.first().tNanos.let { t0 ->
+                        fixes.map {
+                            MapFix(
+                                it.geo.latDeg,
+                                it.geo.lonDeg,
+                                it.speedMps,
+                                (it.tNanos - t0) / 1e9,
+                                it.speedAccuracyMps,
+                            )
+                        }
+                    },
                     match?.track,
                     session.frame,
                 ),

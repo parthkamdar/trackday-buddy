@@ -328,7 +328,11 @@ class BackdropFrameTest {
         // put Aruani and a ride 16 km off in one image, the ride a few pixels wide.
         val ride = line(indiranagar, 500.0, 250.0)
         val frame = com.trackdaybuddy.core.geo.EnuFrame(ride.first())
-        val scene = MapScene.of(ride.map { MapFix(it.latDeg, it.lonDeg, 5.0) }, track, frame)
+        val scene = MapScene.of(
+            ride.mapIndexed { i, p -> MapFix(p.latDeg, p.lonDeg, 5.0, i.toDouble(), Double.NaN) },
+            track,
+            frame,
+        )
 
         val plan = fetch(BackdropFrame.plan(scene, frame, track))
         assertTrue(scene.centreline.isEmpty())

@@ -121,6 +121,14 @@ public data class MapScene(
             // speed NaN, every colour NaN, and `SpeedScale.rgb` threw on the first
             // fix. That was 49 of 2907 records on road-bangalore-pocket-r3 and 9 of
             // 800 on the Pixel walk: the ordinary case, not an edge.
+            // Throttle and brakes, where the receiver's own figures support saying so.
+            val phases = RideDynamics.classify(
+                fixes.map {
+                    RideDynamics.Sample(it.tSeconds, it.speedMps, it.speedAccuracyMps)
+                },
+            )
+            val withoutPhase = phases.count { it == RidePhase.UNKNOWN }
+
             val withoutSpeed = fixes.count { !it.speedMps.isFinite() }
             val top = fixes.asSequence()
                 .map { it.speedMps }
@@ -166,6 +174,16 @@ public data class MapScene(
                             .format(withoutSpeed, fixes.size),
                     )
                 }
+                // Said out loud rather than left to be inferred from a map with no red
+                // on it. On a receiver whose speed uncertainty is the size of ordinary
+                // braking this is most of the ride, and that is the honest result.
+                if (withoutPhase > fixes.size / 2 && fixes.isNotEmpty()) {
+                    add(
+                        ("throttle and braking colours need speed accuracy this receiver " +
+                            "did not give for %d of %d fixes; those keep the speed colours")
+                            .format(withoutPhase, fixes.size),
+                    )
+                }
             }
 
             return MapScene(
@@ -182,6 +200,7 @@ public data class MapScene(
                     MapPoint(
                         enu = enu,
                         speedMps = fixes[i].speedMps,
+                        phase = phases[i],
                         // NaN for a fix with no speed, deliberately: `coerceIn` would
                         // pass a NaN through anyway, and any finite stand-in would be a
                         // speed nobody measured. SpeedScale turns it into grey.
@@ -249,11 +268,24 @@ public data class MapScene(
     }
 }
 
-/** The only thing a map needs from a GNSS fix. */
+/**
+ * The only thing a map needs from a GNSS fix.
+ *
+ * [tSeconds] and [speedAccuracyMps] are here for [RideDynamics], which colours the
+ * line by what the rider was doing to the brakes. Both are required rather than
+ * defaulted: a caller that silently passed neither would get a map that quietly never
+ * showed a brake point, and nothing would say why. Pass `Double.NaN` where the source
+ * genuinely has no figure — the phase is then [RidePhase.UNKNOWN] and the segment
+ * falls back to the speed gradient.
+ */
 public data class MapFix(
     public val latDeg: Double,
     public val lonDeg: Double,
     public val speedMps: Double,
+    /** Seconds from the session start. NaN if the source carries no time. */
+    public val tSeconds: Double,
+    /** The receiver's 1-sigma speed uncertainty, or NaN if it reported none. */
+    public val speedAccuracyMps: Double,
 )
 
 /** One fix, placed and coloured. */
@@ -261,6 +293,13 @@ public data class MapPoint(
     public val enu: Vec3,
     /** The receiver's speed, or NaN when it reported none. */
     public val speedMps: Double,
+    /**
+     * Throttle, brakes or neither, as far as this receiver's own uncertainty allows.
+     *
+     * [RidePhase.UNKNOWN] is common and is not a defect — see [RideDynamics]. Hand it
+     * to [PhaseScale], which falls back to the speed ramp for it.
+     */
+    public val phase: RidePhase = RidePhase.UNKNOWN,
     /**
      * 0 at a standstill, 1 at this session's top speed. Relative, never absolute.
      *

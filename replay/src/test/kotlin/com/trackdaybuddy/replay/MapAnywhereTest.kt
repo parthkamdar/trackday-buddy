@@ -120,7 +120,17 @@ class MapAnywhereTest {
         val usable = session.usableFixes
         val match = TrackMatch.nearest(tracks, usable.first().geo)
         val scene = MapScene.of(
-            usable.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+            usable.first().tNanos.let { t0 ->
+                usable.map {
+                    MapFix(
+                        it.geo.latDeg,
+                        it.geo.lonDeg,
+                        it.speedMps,
+                        (it.tNanos - t0) / 1e9,
+                        it.speedAccuracyMps,
+                    )
+                }
+            },
             match?.track,
             session.frame,
         )

@@ -177,7 +177,17 @@ public class MapActivity : Activity() {
         // circuit in another city is worse than no map.
         val match = TrackMatch.nearest(TrackStore(this).all(), usable.first().geo)
         val scene = MapScene.of(
-            usable.map { MapFix(it.geo.latDeg, it.geo.lonDeg, it.speedMps) },
+            usable.first().tNanos.let { t0 ->
+                usable.map {
+                    MapFix(
+                        it.geo.latDeg,
+                        it.geo.lonDeg,
+                        it.speedMps,
+                        (it.tNanos - t0) / 1e9,
+                        it.speedAccuracyMps,
+                    )
+                }
+            },
             match?.track,
             // The session's own frame. Building a new one here would shift every
             // timing line by the distance between the two origins.
