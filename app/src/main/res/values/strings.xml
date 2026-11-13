@@ -1,4 +1,173 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every word a rider or a rider's friend reads on the main screen lives here.
+
+    Written for someone who has been handed a phone and told "press start": short, plain,
+    and saying what to do next rather than what went wrong inside. The technical log
+    (Rider tools) is engineering output and stays in Kotlin.
+-->
 <resources>
     <string name="app_name">trackday-buddy</string>
+
+    <!-- Header -->
+    <string name="header_phone_id">Phone ID %1$s</string>
+
+    <!-- The banner: what state am I in -->
+    <string name="banner_setup_title">SET UP THIS PHONE</string>
+    <string name="banner_setup_body">A few one-time steps below. About three minutes, partly outdoors.</string>
+    <string name="banner_checking_title">CHECKING THIS PHONE</string>
+    <string name="banner_checking_body">Stay outdoors with the screen on. %1$s</string>
+    <string name="banner_ready_title">READY</string>
+    <string name="banner_ready_body">Say where the phone is, then press START.</string>
+    <string name="banner_recording_title">● RECORDING</string>
+    <string name="banner_recording_body">Lock the phone and put it away. Open this app and press STOP when you are back.</string>
+    <string name="banner_check_again_title">CHECK THIS PHONE AGAIN</string>
+    <string name="banner_check_again_body">The last phone check did not measure properly. Run it again outside. You can still record, but the data may be poorer.</string>
+    <string name="banner_saved_title">✓ SAVED</string>
+    <string name="banner_saved_body">Press SEND on the recording below to send it back.</string>
+    <string name="banner_failed_title">✗ RECORDING FAILED</string>
+    <string name="banner_failed_body">Nothing usable was recorded. %1$s</string>
+
+    <!-- Setup -->
+    <string name="setup_heading">One-time setup</string>
+    <string name="setup_heading_done">Setup</string>
+    <string name="step_waiting">After the step above.</string>
+    <string name="open_settings">Open settings</string>
+
+    <string name="step_location_title">1. Allow precise location</string>
+    <string name="step_location_why">Recording is GPS. Without precise location nothing can be recorded.</string>
+    <string name="step_location_button">Allow location</string>
+    <string name="step_location_approximate">Only approximate location was allowed. That is too coarse to record anything: allow precise location.</string>
+    <string name="step_location_refused">Location was refused, so nothing can be recorded. In Settings: Permissions → Location → Allow only while using the app, and turn on Use precise location.</string>
+    <string name="step_location_done">✓ 1. Precise location allowed</string>
+
+    <string name="step_services_title">2. Turn on Location</string>
+    <string name="step_services_why">Location is switched off for the whole phone.</string>
+    <string name="step_services_button">Open location settings</string>
+    <string name="step_services_done">✓ 2. Location is on</string>
+
+    <string name="step_notifications_title">3. Allow notifications</string>
+    <string name="step_notifications_why">Shows \"Recording\" with a Stop button while it runs. Recording works without it.</string>
+    <string name="step_notifications_button">Allow notifications</string>
+    <string name="step_notifications_refused">Not allowed. Recording still works; stop it from this screen.</string>
+    <string name="step_notifications_done">✓ 3. Notifications allowed</string>
+    <string name="step_notifications_not_needed">✓ 3. Notifications: nothing to allow on this Android version</string>
+
+    <string name="step_check_title">4. Check this phone</string>
+    <string name="step_check_why">Go outside where you can see open sky, press the button and keep the screen on. Usually about a minute; at most two and a half.</string>
+    <string name="step_check_button">Check this phone</string>
+    <string name="step_check_running">Checking: %1$s</string>
+    <string name="check_progress_acquiring">looking for satellites, %1$d s so far, %2$d seen.</string>
+    <string name="check_progress_measuring">found them, measuring, %1$d s so far.</string>
+    <string name="step_check_done">✓ 4. This phone is checked and ready</string>
+    <string name="step_check_no_fix">Run the check again outside, with open sky above you. Last time the phone never found its position, so the check measured nothing.</string>
+    <string name="step_check_no_measurements">Run the check again outside, with open sky above you. Last time the phone found its position but gave no satellite measurements. If it says this again outdoors, this phone cannot give them, and its recordings will hold positions only.</string>
+    <string name="step_check_again">Check again</string>
+    <string name="step_check_needs_location">Allow location first: the check needs it to see satellites.</string>
+
+    <string name="step_rider_title">5. Who is riding? (optional)</string>
+    <string name="step_rider_why">A name, and the bike if you like. It goes into every recording so the files can be told apart. Nothing else; it stays on this phone unless you send a recording.</string>
+    <string name="step_rider_hint">e.g. Arjun, Duke 390</string>
+    <string name="step_rider_save">Save</string>
+    <string name="step_rider_skip">Skip</string>
+    <string name="step_rider_done">✓ 5. Recordings are labelled: %1$s</string>
+    <string name="step_rider_skipped">5. Recordings are not labelled with a name.</string>
+    <string name="step_rider_change">Change</string>
+    <string name="step_battery_title">6. Let it run in a pocket</string>
+    <string name="step_battery_why">A ride is 20 to 60 minutes with the screen off. Some phones stop apps to save battery, which would end the recording early. This asks Android not to. Your choice.</string>
+    <string name="step_battery_button">Allow</string>
+    <string name="step_battery_decline">Not now</string>
+    <string name="step_battery_declined">Skipped. If a long recording stops early, come back and allow it.</string>
+    <string name="step_battery_ask_again">Allow after all</string>
+    <string name="step_battery_done">✓ 6. Allowed to run with the screen off</string>
+    <string name="step_battery_unavailable">✓ 6. Battery: nothing to allow on this phone</string>
+
+    <!-- Record -->
+    <string name="record_heading">Record</string>
+    <string name="record_mount_hint">e.g. jacket inside pocket, backpack</string>
+    <string name="record_where">Where is the phone this time?</string>
+    <string name="record_start">START</string>
+    <string name="record_start_anyway">START ANYWAY</string>
+    <string name="record_checking">Checking the phone…</string>
+    <string name="record_problem">Before you start: %1$s</string>
+    <string name="record_problem_anyway">It will still record if you press START ANYWAY.</string>
+    <string name="record_suspect">You can record now, but run the phone check again outside first if you can.</string>
+    <string name="record_stop">■ STOP</string>
+    <string name="record_blocked_setup">Finish the setup first: %1$s</string>
+        <string name="record_no_profile">This phone has not been checked yet. Do step 4 of the setup first.</string>
+
+    <!-- Sessions -->
+    <string name="sessions_heading">Recordings</string>
+    <string name="sessions_empty">No recordings yet. Press START, ride, then press STOP. The recording appears here.</string>
+    <string name="sessions_send_all">Send all %1$d as one file</string>
+    <string name="sessions_stop_to_send">Stop recording before sending.</string>
+    <string name="session_details">%1$s · %2$s</string>
+    <string name="session_duration_unknown">length unknown</string>
+    <string name="session_empty">Empty: nothing was recorded.</string>
+    <string name="session_unreadable">Not a recording: %1$s</string>
+    <string name="session_send">SEND</string>
+    <string name="session_preparing">Preparing…</string>
+    <string name="session_map">MAP</string>
+    <string name="session_delete">Delete</string>
+    <string name="delete_title">Delete this recording?</string>
+    <string name="delete_body">%1$s, %2$s.
+
+This cannot be undone. Send it first if you have not already.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="delete_keep">Keep it</string>
+    <string name="delete_failed">Could not delete %1$s.</string>
+    <string name="sessions_map_note">MAP shows the recording on a satellite picture. The first time, the picture is downloaded over the internet.</string>
+    <string name="share_chooser_title">Send the recording with…</string>
+    <string name="share_subject">trackday-buddy recording · %1$s · %2$s</string>
+    <string name="share_failed">Could not prepare the file: %1$s</string>
+    <string name="share_no_app">No app on this phone can send files.</string>
+
+    <!-- Rider tools -->
+    <string name="tools_show">Rider tools ▸</string>
+    <string name="tools_hide">Rider tools ▾</string>
+    <string name="tools_preflight">Run the pre-flight check again</string>
+    <string name="tools_maps">Download track maps</string>
+    <string name="tools_maps_why">Satellite picture behind each track map. Do it on wi-fi before a trackday.</string>
+    <string name="tools_checklist">Trackday checklist</string>
+    <string name="tools_debrief">Debrief</string>
+    <string name="tools_map">Map</string>
+    <string name="tools_log_heading">Technical log</string>
+    <string name="tools_maps_no_token">This build has no Mapbox token, so no satellite pictures.</string>
+    <string name="tools_maps_no_tracks">No track on this phone has a shape to draw yet.</string>
+    <string name="tools_maps_running">Downloading</string>
+    <string name="tools_maps_done">%1$d on this phone: %2$s</string>
+    <string name="tools_preflight_go">All clear</string>
+    <string name="tools_preflight_warn">Will record, with warnings:\n%1$s</string>
+    <string name="tools_preflight_stop">Would not record:\n%1$s</string>
+    <string name="opening">Opening…</string>
+
+    <!-- Pre-flight: shown on the main screen when something stops a recording -->
+    <string name="pf_label_location">Location</string>
+    <string name="pf_label_storage">Storage</string>
+    <string name="pf_label_battery">Battery</string>
+    <string name="pf_label_thermal">Temperature</string>
+    <string name="pf_label_profile">Phone check</string>
+    <string name="pf_location_no_permission">Location is not allowed. See setup step 1.</string>
+    <string name="pf_location_off">Location is switched off. Turn it on in Settings.</string>
+    <string name="pf_location_ok">GPS on</string>
+    <string name="pf_storage_unknown">Could not read free space</string>
+    <string name="pf_storage_stop">Only %1$d MB free; a recording needs about 100 MB. Free some space first.</string>
+    <string name="pf_storage_warn">%1$d MB free, enough for a recording or two</string>
+    <string name="pf_storage_ok">%1$d MB free</string>
+    <string name="pf_battery_unknown">Could not read the battery level</string>
+    <string name="pf_battery_charging">%1$d%%, charging</string>
+    <string name="pf_battery_stop">Battery at %1$d%%; it will not last a ride. Charge it first.</string>
+    <string name="pf_battery_warn">Battery at %1$d%%; charge it soon</string>
+    <string name="pf_battery_ok">%1$d%%</string>
+    <string name="pf_thermal_hot">The phone is hot and slowing down; let it cool in the shade (%1$s)</string>
+    <string name="pf_thermal_close">The phone is close to overheating (%1$s)</string>
+    <string name="pf_thermal_ok">OK (%1$s)</string>
+    <string name="pf_profile_missing">This phone has not been checked yet. See setup step 4.</string>
+    <string name="pf_profile_ok">done</string>
+    <string name="pf_profile_unreadable">The saved phone check cannot be read. Run it again (setup step 4).</string>
+    <string name="pf_profile_no_fix">The phone check never found a position. Run it again outside.</string>
+    <string name="pf_profile_no_measurements">The phone check saw no satellite measurements. Run it again outside.</string>
+    <string name="pf_level_ok">OK</string>
+    <string name="pf_level_warn">Warning</string>
+    <string name="pf_level_stop">Problem</string>
 </resources>

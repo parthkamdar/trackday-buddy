@@ -35,9 +35,24 @@ import kotlin.math.abs
 public class CapabilityProbe(private val context: Context) {
 
     public interface Listener {
+        /** An engineer's line for the technical log. */
         public fun onProgress(message: String)
         public fun onComplete(profile: DeviceProfile)
+
+        /**
+         * The same progress as [onProgress], as facts rather than prose, so a screen
+         * can say it in a stranger's words without parsing a log line. Called from the
+         * probe's own thread, every few seconds. Reporting only: nothing the probe
+         * measures or writes depends on it.
+         *
+         * @param elapsedSeconds since [run] was called.
+         * @param satellitesVisible the most seen in any one measurement epoch so far.
+         */
+        public fun onPhase(phase: Phase, elapsedSeconds: Long, satellitesVisible: Int) {}
     }
+
+    /** Waiting for the first fix, then the fixed measurement window after it. */
+    public enum class Phase { ACQUIRING, MEASURING }
 
     private val sensorManager =
         context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -120,6 +135,7 @@ public class CapabilityProbe(private val context: Context) {
         val sensors = probeSensors()
         listener.onProgress("Found ${sensors.size} sensors.")
         listener.onProgress("Waiting for GNSS to acquire (up to ${firstFixTimeoutSeconds}s)...")
+        listener.onPhase(Phase.ACQUIRING, 0L, 0)
 
         val worker = HandlerThread("capability-probe").also { it.start() }
         thread = worker
@@ -252,6 +268,11 @@ public class CapabilityProbe(private val context: Context) {
                 } else {
                     listener.onProgress("Acquiring... ${elapsed}s, ${satellitesSeen} satellites visible")
                 }
+                listener.onPhase(
+                    if (observing) Phase.MEASURING else Phase.ACQUIRING,
+                    elapsed,
+                    satellitesSeen,
+                )
                 handler.postDelayed(this, TICK_MS)
             }
         }
@@ -266,6 +287,7 @@ public class CapabilityProbe(private val context: Context) {
         // rate is still measured over its own first-to-last span.
         val since = (SystemClock.elapsedRealtimeNanos() - probeStartNanos) / 1e9
         listener.onProgress("Acquired after %.1fs. Measuring for ${observationSeconds}s...".format(since))
+        listener.onPhase(Phase.MEASURING, since.toLong(), satellitesSeen)
 
         finishRunnable?.let {
             handler.removeCallbacks(it)

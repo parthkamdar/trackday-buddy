@@ -38,4 +38,10 @@ internal object SessionCache {
     fun put(value: Entry) {
         entry = value
     }
+
+    /** Drops the entry if it is [path] — called when that session file is deleted. */
+    @Synchronized
+    fun forget(path: String) {
+        if (entry?.path == path) entry = null
+    }
 }
