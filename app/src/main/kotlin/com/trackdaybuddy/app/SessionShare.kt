@@ -62,7 +62,14 @@ internal object SessionShare {
         if (described.size == 1) {
             val one = described.single()
             val out = File(dir, one.sharedName)
-            one.source.copyTo(out, overwrite = true)
+            val partial = File(dir, out.name + ".part")
+            try {
+                one.source.copyTo(partial, overwrite = true)
+                out.delete()
+                if (!partial.renameTo(out)) throw java.io.IOException("could not finish ${out.name}")
+            } finally {
+                partial.delete()
+            }
             return Prepared(out, ShareProvider.mimeType(out.name), subject)
         }
 
@@ -77,21 +84,31 @@ internal object SessionShare {
                 count = described.size,
             ),
         )
-        val partial = File(dir, out.name + ".part")
-        ZipOutputStream(partial.outputStream().buffered()).use { zip ->
-            for (d in described) {
-                zip.putNextEntry(ZipEntry(d.sharedName).apply { time = d.source.lastModified() })
-                d.source.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
-            }
-        }
-        // Renamed only once complete, so the provider can never serve half a zip: the
-        // ".part" name is not one ShareName.isShareable accepts.
-        if (!partial.renameTo(out)) {
-            partial.delete()
-            throw java.io.IOException("could not finish ${out.name}")
-        }
+        writeBundle(described.map { it.source to it.sharedName }, out)
         return Prepared(out, ShareProvider.mimeType(out.name), subject)
+    }
+
+    /**
+     * Zips [entries] (file, name inside the zip) into [out], atomically.
+     *
+     * Written to `<out>.part` and renamed only when complete, so the provider can never
+     * serve half a zip: `.part` is not a name `ShareName.isShareable` accepts. No Android
+     * types, so `SessionShareTest` checks the bytes survive the round trip.
+     */
+    fun writeBundle(entries: List<Pair<File, String>>, out: File) {
+        val partial = File(out.parentFile, out.name + ".part")
+        try {
+            ZipOutputStream(partial.outputStream().buffered()).use { zip ->
+                for ((source, name) in entries) {
+                    zip.putNextEntry(ZipEntry(name).apply { time = source.lastModified() })
+                    source.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            if (!partial.renameTo(out)) throw java.io.IOException("could not finish ${out.name}")
+        } finally {
+            partial.delete()
+        }
     }
 
     /** What one session will be called, read from its own manifest. */

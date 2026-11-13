@@ -139,6 +139,19 @@ android {
         }
 
         /**
+         * The APK handed to other riders is this one, unchanged.
+         *
+         * `-PappIdSuffix=.verify` is for checking first run on a phone that already has
+         * the app: it installs a second copy beside the rider's own, with no permissions
+         * and no device profile, exactly as a friend would meet it, without touching the
+         * rider's sessions. Absent, nothing about the build changes. Never hand out an
+         * APK built with it — its sessions would come from a package nobody else has.
+         */
+        debug {
+            providers.gradleProperty("appIdSuffix").orNull?.let { applicationIdSuffix = it }
+        }
+
+        /**
          * A second installable copy of this app, for the GNSS interference test.
          *
          * **Why a copy of ourselves and not a third-party app.** The open question is

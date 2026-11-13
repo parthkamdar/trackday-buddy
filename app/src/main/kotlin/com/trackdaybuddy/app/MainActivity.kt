@@ -36,6 +36,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.trackdaybuddy.app.ui.MountChoice
 import com.trackdaybuddy.app.ui.Readiness
+import com.trackdaybuddy.app.ui.RecordAction
 import com.trackdaybuddy.app.ui.Readiness.Step
 import com.trackdaybuddy.app.ui.Readiness.StepStatus
 import com.trackdaybuddy.app.ui.StepState
@@ -853,54 +854,51 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         mountHintView.text = blockedByMount.orEmpty()
         mountHintView.visibility = if (showMount && blockedByMount != null) View.VISIBLE else View.GONE
 
-        val report = preflightReport
-        val problems = report?.stops.orEmpty()
+        val action = RecordAction.resolve(
+            i = i,
+            recording = capturing,
+            phoneCheckRunning = PhoneCheck.isRunning,
+            preflightProblems = preflightReport?.stops?.map { it.detail },
+            preflightSlow = preflightSlow,
+            mountAnswered = blockedByMount == null,
+        )
         var status = ""
         var statusColour = COLOUR_SECONDARY_TEXT
-        when {
-            capturing -> {
+        recordButton.isEnabled = action.enabled
+        when (action.kind) {
+            RecordAction.Kind.STOP -> {
                 recordButton.text = getString(R.string.record_stop)
-                recordButton.isEnabled = true
                 recordButton.setBackgroundColor(COLOUR_RECORDING)
             }
-            !canRecord -> {
+            RecordAction.Kind.BLOCKED -> {
                 recordButton.text = getString(R.string.record_start)
-                recordButton.isEnabled = false
                 recordButton.setBackgroundColor(COLOUR_DISABLED)
-                Readiness.whyCannotRecord(i)?.let {
+                action.blockingStep?.let {
                     status = getString(R.string.record_blocked_setup, getString(titleText(it)))
                 }
             }
-            report == null -> {
+            RecordAction.Kind.WAITING_FOR_PREFLIGHT -> {
                 // The checks are milliseconds of work; the "checking" words appear only
                 // if they actually outlast PREFLIGHT_SHOW_WAIT_MS, so they never flicker.
-                recordButton.text = getString(if (preflightSlow) R.string.record_checking else R.string.record_start)
-                recordButton.isEnabled = false
+                recordButton.text = getString(
+                    if (action.sayChecking) R.string.record_checking else R.string.record_start,
+                )
                 recordButton.setBackgroundColor(COLOUR_DISABLED)
             }
-            problems.isNotEmpty() -> {
+            RecordAction.Kind.START_ANYWAY -> {
                 recordButton.text = getString(R.string.record_start_anyway)
-                recordButton.isEnabled = blockedByMount == null
-                recordButton.setBackgroundColor(if (recordButton.isEnabled) COLOUR_SETUP else COLOUR_DISABLED)
-                status = getString(R.string.record_problem, problems.first().detail) + "\n" +
-                    getString(R.string.record_problem_anyway)
+                recordButton.setBackgroundColor(if (action.enabled) COLOUR_SETUP else COLOUR_DISABLED)
+                status = if (action.problem != null) {
+                    getString(R.string.record_problem, action.problem) + "\n" +
+                        getString(R.string.record_problem_anyway)
+                } else {
+                    getString(R.string.record_suspect)
+                }
                 statusColour = COLOUR_WARN_TEXT
             }
-            else -> {
-                val primary = Readiness.startIsPrimary(i)
-                recordButton.text = getString(if (primary) R.string.record_start else R.string.record_start_anyway)
-                recordButton.isEnabled = blockedByMount == null
-                recordButton.setBackgroundColor(
-                    when {
-                        !recordButton.isEnabled -> COLOUR_DISABLED
-                        primary -> COLOUR_READY
-                        else -> COLOUR_SECONDARY_BUTTON
-                    },
-                )
-                if (!primary) {
-                    status = getString(R.string.record_suspect)
-                    statusColour = COLOUR_WARN_TEXT
-                }
+            RecordAction.Kind.START -> {
+                recordButton.text = getString(R.string.record_start)
+                recordButton.setBackgroundColor(if (action.enabled) COLOUR_READY else COLOUR_DISABLED)
             }
         }
         // A start the record step itself reported as failed wins over everything else.
