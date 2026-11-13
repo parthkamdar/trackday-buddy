@@ -197,6 +197,14 @@ public class SessionSummarizer {
                 outOfOrderTimestamps = channels
                     .filterKeys { it != CH_GNSS_FIX }
                     .values.sumOf { it.outOfOrder } + fixOutOfOrderWithinProvider,
+                outOfOrderByStream = buildMap {
+                    for ((name, c) in channels) {
+                        if (name != CH_GNSS_FIX && c.outOfOrder > 0) put(name, c.outOfOrder)
+                    }
+                    if (fixOutOfOrderWithinProvider > 0) {
+                        put(IntegrityReport.FIX_WITHIN_PROVIDER, fixOutOfOrderWithinProvider)
+                    }
+                },
                 crossProviderReorders = crossProviderReorders,
                 maxCrossProviderReorderNanos = maxCrossProviderReorderNanos,
             ),

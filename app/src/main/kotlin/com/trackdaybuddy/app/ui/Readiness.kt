@@ -20,7 +20,8 @@ package com.trackdaybuddy.app.ui
  *  4. [Step.PHONE_CHECK] — the capability probe. Needs location, so it comes after it.
  *     It writes the device profile capture refuses to start without. Never started by
  *     itself: it takes up to two and a half minutes outdoors and the rider must know it
- *     is running. A profile [ProfileQuality] distrusts keeps this step as the next one.
+ *     is running. A profile [ProfileQuality] distrusts leaves this step offered
+ *     again ([StepStatus.REDO]) without holding up steps 5 and 6.
  *  5. [Step.RIDER] — optional: a short label (a name, a bike) passed into every session
  *     manifest, so logs from three friends can be told apart by who rode, not only by
  *     which phone. Not an account; nothing leaves the phone except in a shared file.
@@ -82,6 +83,22 @@ internal object Readiness {
         /** Waiting for an earlier step. */
         WAITING,
 
+        /**
+         * Done enough to move on, and still worth doing again.
+         *
+         * Only the phone check, and only when [ProfileQuality] distrusts the profile it
+         * wrote. The step keeps a live button, but it does **not** consume the one
+         * [NEXT] slot, so the steps after it stay reachable.
+         *
+         * Found on a Pixel 10 on 2026-11-13. Indoors the check can never pass — there is
+         * no sky — so the check stayed [NEXT] for ever and held [Step.RIDER] and
+         * [Step.BATTERY] at [WAITING] behind it. A friend handed the phone indoors could
+         * not put their name on their recordings at all, which is most of why the label
+         * exists. Recording was never blocked (see [canRecord]); reaching the rest of
+         * setup was.
+         */
+        REDO,
+
         /** Not needed on this phone (notifications before API 33). */
         NOT_NEEDED,
     }
@@ -100,8 +117,13 @@ internal object Readiness {
             Notifications.REFUSED -> StepStatus.DECLINED
             Notifications.NOT_ASKED -> StepStatus.NEXT
         }
-        Step.PHONE_CHECK ->
-            if (i.phoneCheck == PhoneCheck.PASSED) StepStatus.DONE else StepStatus.NEXT
+        // A distrusted profile is REDO, not NEXT: the check is offered again, but it
+        // stops blocking the optional steps after it. See [StepStatus.REDO].
+        Step.PHONE_CHECK -> when {
+            i.phoneCheck == PhoneCheck.PASSED -> StepStatus.DONE
+            i.phoneCheckSuspect -> StepStatus.REDO
+            else -> StepStatus.NEXT
+        }
         Step.RIDER -> when (i.rider) {
             Rider.GIVEN -> StepStatus.DONE
             Rider.SKIPPED -> StepStatus.DECLINED

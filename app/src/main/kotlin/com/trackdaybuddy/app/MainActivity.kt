@@ -136,6 +136,9 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     private lateinit var recordStatus: TextView
     private var recordState: StepState = StepState.Idle
 
+    /** The prepared copy waiting for the file picker's answer; see [save]. */
+    private var pendingSave: File? = null
+
     /** A capture ended cleanly since the screen last started one — the SAVED banner. */
     private var justStopped = false
 
@@ -506,13 +509,17 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             val v = stepViews.getValue(step)
             // "Change" on a saved rider label reopens the step as if it were next.
             val status = if (step == Step.RIDER && editingRider) StepStatus.NEXT else statusRaw
+            // REDO says the same things NEXT does — it is the same step, still offered.
+            // It differs only in emphasis: its button is never the screen's primary one,
+            // because the primary one belongs to whatever step is actually next.
+            val content = if (status == StepStatus.REDO) StepStatus.NEXT else status
             var titleColour = when (status) {
                 StepStatus.DONE, StepStatus.NOT_NEEDED -> COLOUR_DONE_TEXT
                 StepStatus.NEXT -> Color.WHITE
-                StepStatus.DECLINED -> COLOUR_WARN_TEXT
+                StepStatus.DECLINED, StepStatus.REDO -> COLOUR_WARN_TEXT
                 StepStatus.WAITING -> COLOUR_SECONDARY_TEXT
             }
-            var title = when (status) {
+            var title = when (content) {
                 StepStatus.DONE -> if (step == Step.RIDER) {
                     getString(R.string.step_rider_done, setup.riderLabel.orEmpty())
                 } else {
@@ -531,10 +538,10 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             var secondary: String? = null
             var primaryEnabled = true
             var showInput = false
-            when (status) {
+            when (content) {
                 StepStatus.WAITING -> body = getString(R.string.step_waiting)
                 StepStatus.DONE -> if (step == Step.RIDER) primary = getString(R.string.step_rider_change)
-                StepStatus.NOT_NEEDED -> Unit
+                StepStatus.NOT_NEEDED, StepStatus.REDO -> Unit
                 StepStatus.DECLINED -> when (step) {
                     Step.NOTIFICATIONS -> {
                         body = getString(R.string.step_notifications_refused)
@@ -1165,6 +1172,9 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             send.setOnClickListener { send(listOf(file), entry.label(zone), send) }
             styleButton(send, primary = true)
             add(send, 1.4f)
+            val save = button(getString(R.string.session_save)) {}.apply { isEnabled = idle }
+            save.setOnClickListener { save(file, entry.label(zone), save) }
+            add(save, 1f)
             add(button(getString(R.string.session_map)) { openMap(entry) }.apply { isEnabled = idle }, 1f)
         }
         add(button(getString(R.string.session_delete)) { confirmDelete(entry) }.apply { isEnabled = idle }, 1f)
@@ -1258,6 +1268,97 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
                     .onFailure { showSessionsStatus(getString(R.string.share_failed, it.message ?: it.javaClass.simpleName)) }
                 refreshSessions()
                 render()
+            }
+        }
+    }
+
+    /**
+     * Writes one recording wherever the rider picks, through the system file picker.
+     *
+     * SEND cannot do this. Measured on a Pixel 10 on 2026-11-13: **no file manager
+     * registers for `ACTION_SEND` with `application/octet-stream`** — `pm
+     * query-activities` returns messaging, mail and cloud apps only, with Files by
+     * Google and DocumentsUI both installed and neither offering itself. So the share
+     * sheet has no "save to this phone" entry at all, and a rider who wants the file on
+     * their own storage rather than through someone else's app had no route. `SAVE` is
+     * that route: `ACTION_CREATE_DOCUMENT` is answered by the picker, not by share
+     * targets, so it does not depend on what is installed.
+     *
+     * The copy [SessionShare.prepare] makes is reused, so the saved file carries the
+     * same [ui.ShareName] a sent one does and the two are the same bytes.
+     */
+    private fun save(file: File, label: String, button: Button) {
+        if (sharing || recording) return
+        sharing = true
+        val oldText = button.text
+        button.text = getString(R.string.session_preparing)
+        button.isEnabled = false
+        sessionsStatus.visibility = View.GONE
+        val who = listOfNotNull(setup.riderLabel, "${Build.MANUFACTURER} ${Build.MODEL}").joinToString(", ")
+        val subject = getString(R.string.share_subject, who, label)
+        thread(name = "save-prepare") {
+            val prepared = runCatching { SessionShare.prepare(this, listOf(file), subject) }
+            runOnUiThread {
+                sharing = false
+                button.text = oldText
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                prepared
+                    .onSuccess { p ->
+                        pendingSave = p.file
+                        try {
+                            startActivityForResult(
+                                Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType(p.mimeType)
+                                    .putExtra(Intent.EXTRA_TITLE, p.file.name),
+                                REQUEST_SAVE,
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                            pendingSave = null
+                            showSessionsStatus(getString(R.string.save_chooser_unavailable))
+                        }
+                    }
+                    .onFailure { showSessionsStatus(getString(R.string.share_failed, it.message ?: it.javaClass.simpleName)) }
+                refreshSessions()
+                render()
+            }
+        }
+    }
+
+    /**
+     * The file picker's answer. The copy is streamed on a background thread: these are
+     * one to forty megabytes, and the main thread is the one drawing the screen.
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SAVE) return
+        val source = pendingSave
+        pendingSave = null
+        val target = data?.data
+        // A cancelled picker is not a failure and says nothing.
+        if (resultCode != Activity.RESULT_OK || target == null) return
+        if (source == null || !source.isFile) {
+            showSessionsStatus(getString(R.string.save_failed, "the prepared copy is gone"))
+            return
+        }
+        thread(name = "save-write") {
+            val result = runCatching {
+                contentResolver.openOutputStream(target)?.use { out ->
+                    source.inputStream().use { it.copyTo(out) }
+                } ?: error("the picker gave nothing to write to")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result
+                    .onSuccess {
+                        log("\nSaved ${source.name} (${source.length()} bytes)")
+                        showSessionsStatus(getString(R.string.save_done, source.name))
+                    }
+                    .onFailure {
+                        showSessionsStatus(
+                            getString(R.string.save_failed, it.message ?: it.javaClass.simpleName),
+                        )
+                    }
             }
         }
     }
@@ -1664,6 +1765,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     private companion object {
         const val REQUEST_LOCATION = 1
         const val REQUEST_NOTIFICATIONS = 2
+        const val REQUEST_SAVE = 3
 
         /**
          * Below this a progress indicator reads as a flicker rather than as feedback, so

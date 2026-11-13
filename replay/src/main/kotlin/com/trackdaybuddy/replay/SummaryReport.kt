@@ -42,12 +42,30 @@ internal object SummaryReport {
                 appendLine("  - log is truncated: capture was interrupted (crash, battery, kill)")
             }
             if (i.outOfOrderTimestamps > 0) {
-                appendLine("  - ${i.outOfOrderTimestamps} out-of-order timestamps")
+                // Name the stream. The total on its own cannot be followed up: a sensor
+                // channel stepping back and a fix stepping back against its own provider
+                // read the same here and mean entirely different things.
+                val where = i.outOfOrderByStream.entries
+                    .sortedByDescending { it.value }
+                    .joinToString { "${it.key} x${it.value}" }
+                appendLine(
+                    "  - ${i.outOfOrderTimestamps} out-of-order timestamps" +
+                        if (where.isEmpty()) "" else " ($where)",
+                )
             }
             for (e in i.captureErrors) {
                 appendLine("  - ${e.kind} x${e.count}: ${e.firstDetail}")
             }
             appendLine("  total records: ${i.totalRecords}")
+        }
+        if (i.crossProviderReorders > 0) {
+            // Not a defect — see IntegrityReport.outOfOrderTimestamps — but printed,
+            // because a reorder far larger than delivery latency means something else.
+            val worstMs = i.maxCrossProviderReorderNanos / 1_000_000.0
+            appendLine(
+                "  note: ${i.crossProviderReorders} cross-provider fix reorders, " +
+                    "worst %.0f ms — expected, not a loss".format(worstMs),
+            )
         }
         if (summary.unknownRecordTypes.isNotEmpty()) {
             val types = summary.unknownRecordTypes.entries.joinToString {

@@ -332,6 +332,20 @@ public data class IntegrityReport(
      */
     val outOfOrderTimestamps: Long,
     /**
+     * Which streams the [outOfOrderTimestamps] were on, and how many each contributed.
+     *
+     * Keyed by channel name, with the fix channel's per-provider count under
+     * [FIX_WITHIN_PROVIDER]. Only non-zero entries appear, so an empty map means a clean
+     * log.
+     *
+     * Here because the total on its own is not actionable. On 2026-11-13 a fresh Pixel 10
+     * log read "1 out-of-order timestamps" out of 71,278 records and nothing in the CLI
+     * could say whether that was a sensor channel or a fix stepping back against its own
+     * provider — which are a curiosity and a real defect respectively. One number that
+     * cannot be followed up is barely better than no number.
+     */
+    val outOfOrderByStream: Map<String, Long> = emptyMap(),
+    /**
      * Fixes in order for their own provider but behind another provider's latest fix.
      * Informational — it does not affect [isClean]; see [outOfOrderTimestamps] for why.
      */
@@ -346,6 +360,15 @@ public data class IntegrityReport(
 ) {
     public val isClean: Boolean
         get() = !truncated && captureErrors.isEmpty() && outOfOrderTimestamps == 0L
+
+    public companion object {
+        /**
+         * [outOfOrderByStream]'s key for fixes that went backwards against their own
+         * provider. Not a channel name: the fix channel holds up to three providers'
+         * streams merged, and only the per-provider order is an invariant the log holds.
+         */
+        public const val FIX_WITHIN_PROVIDER: String = "gnss_fix (within provider)"
+    }
 }
 
 public data class CaptureErrorSummary(

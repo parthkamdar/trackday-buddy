@@ -121,15 +121,59 @@ class ReadinessTest {
     }
 
     @Test
-    fun `a distrusted phone check is the next thing to do, but recording stays possible`() {
+    fun `a distrusted phone check is offered again, but recording stays possible`() {
         for (verdict in listOf(PhoneCheck.NO_FIX, PhoneCheck.NO_MEASUREMENTS)) {
             val i = allDone.copy(phoneCheck = verdict)
             assertTrue(Readiness.canRecord(i), "a friend whose phone never passes must still record")
-            assertFalse(Readiness.startIsPrimary(i), "the check, not Start, is the primary action")
-            assertEquals(Step.PHONE_CHECK, Readiness.next(i))
+            assertFalse(Readiness.startIsPrimary(i), "Start is not the dominant action")
+            assertEquals(
+                StepStatus.REDO,
+                Readiness.steps(i).first { it.first == Step.PHONE_CHECK }.second,
+                "the check keeps a live button",
+            )
             assertEquals(Banner.CHECK_AGAIN, Readiness.banner(i, false, false, false))
         }
         assertTrue(Readiness.startIsPrimary(allDone))
+    }
+
+    /**
+     * Found on a Pixel 10 on 2026-11-13, indoors, where the check can never pass.
+     *
+     * The check held [Step.RIDER] and [Step.BATTERY] at [StepStatus.WAITING] behind it
+     * for ever, so a friend handed the phone indoors could not put their name on their
+     * recordings — which is most of what the label is for.
+     */
+    @Test
+    fun `a check that cannot pass does not lock the optional steps after it`() {
+        for (verdict in listOf(PhoneCheck.NO_FIX, PhoneCheck.NO_MEASUREMENTS)) {
+            val i = allDone.copy(
+                phoneCheck = verdict,
+                rider = Readiness.Rider.NOT_ASKED,
+                battery = Battery.NOT_ASKED,
+            )
+            assertEquals(Step.RIDER, Readiness.next(i), "the rider label must be reachable")
+            val steps = Readiness.steps(i)
+            assertEquals(
+                StepStatus.NEXT,
+                steps.first { it.first == Step.RIDER }.second,
+            )
+            assertEquals(
+                StepStatus.WAITING,
+                steps.first { it.first == Step.BATTERY }.second,
+                "battery still waits for the rider step, as it always did",
+            )
+            // Still exactly one dominant button: REDO is never the primary one.
+            assertEquals(1, steps.count { it.second == StepStatus.NEXT })
+        }
+    }
+
+    /** With nothing else outstanding, a distrusted check leaves setup finished. */
+    @Test
+    fun `a distrusted check does not keep setup open for ever`() {
+        val i = allDone.copy(phoneCheck = PhoneCheck.NO_MEASUREMENTS)
+        assertNull(Readiness.next(i))
+        assertTrue(Readiness.isSetUp(i))
+        assertEquals(Banner.CHECK_AGAIN, Readiness.banner(i, false, false, false))
     }
 
     @Test

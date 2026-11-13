@@ -688,6 +688,7 @@ public class CaptureService : Service(), SensorEventListener {
                     )
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setAutoCancel(true)
+                    .setContentIntent(openAppIntent())
                     .build(),
             )
         }
@@ -830,11 +831,29 @@ public class CaptureService : Service(), SensorEventListener {
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
+            .setContentIntent(openAppIntent())
             .addAction(
                 Notification.Action.Builder(null, "Stop capture", stop).build(),
             )
             .build()
     }
+
+    /**
+     * Tapping the notification opens the app.
+     *
+     * Verified missing on a Pixel 10 on 2026-11-13: the ongoing notification had no
+     * content intent, so the one thing a rider does by reflex — tap the thing that says
+     * "Recording" — did nothing, and the only route back to STOP was finding the icon.
+     * `SINGLE_TOP` plus `CLEAR_TOP` so an app already open is brought forward rather
+     * than stacked behind a second copy of itself.
+     */
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
 
     public companion object {

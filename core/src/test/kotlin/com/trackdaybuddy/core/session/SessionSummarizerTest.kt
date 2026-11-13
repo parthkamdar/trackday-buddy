@@ -137,7 +137,37 @@ class SessionSummarizerTest {
             writeAccel(2_000L, 0f, 0f, 0f) // late arrival
             writeAccel(4_000L, 0f, 0f, 0f)
         }
-        assertEquals(1L, summarize(bytes).integrity.outOfOrderTimestamps)
+        val integrity = summarize(bytes).integrity
+        assertEquals(1L, integrity.outOfOrderTimestamps)
+        assertEquals(mapOf("accel" to 1L), integrity.outOfOrderByStream)
+    }
+
+    /**
+     * The total alone is not actionable, so the report names the stream.
+     *
+     * A fresh Pixel 10 log on 2026-11-13 read "1 out-of-order timestamps" out of 71,278
+     * records with no way to tell whether that was a sensor channel — a curiosity — or a
+     * fix stepping back against its own provider, which is a real defect. It was the
+     * receiver clock. Nothing in the CLI could have said so.
+     */
+    @Test
+    fun `the out-of-order count says which stream it was on`() {
+        val bytes = log {
+            writeAccel(1_000L, 0f, 0f, 0f)
+            writeAccel(3_000L, 0f, 0f, 0f)
+            writeAccel(2_000L, 0f, 0f, 0f)
+            writeFix(1_000_000_000L, FixProvider.GNSS)
+            writeFix(2_000_000_000L, FixProvider.GNSS)
+            writeFix(1_500_000_000L, FixProvider.GNSS)
+        }
+        val integrity = summarize(bytes).integrity
+        assertEquals(2L, integrity.outOfOrderTimestamps)
+        assertEquals(
+            mapOf("accel" to 1L, IntegrityReport.FIX_WITHIN_PROVIDER to 1L),
+            integrity.outOfOrderByStream,
+        )
+        // A clean log says nothing rather than listing every channel with a zero.
+        assertTrue(summarize(log { writeAccel(1_000L, 0f, 0f, 0f) }).integrity.outOfOrderByStream.isEmpty())
     }
 
     @Test
@@ -156,6 +186,7 @@ class SessionSummarizerTest {
         assertEquals(0L, integrity.outOfOrderTimestamps)
         assertEquals(2L, integrity.crossProviderReorders)
         assertEquals(92_000_000L, integrity.maxCrossProviderReorderNanos)
+        assertTrue(integrity.outOfOrderByStream.isEmpty(), "a reorder is not an out-of-order record")
     }
 
     @Test
