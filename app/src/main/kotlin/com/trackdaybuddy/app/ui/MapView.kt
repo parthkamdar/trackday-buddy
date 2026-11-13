@@ -121,6 +121,9 @@ internal class MapView(context: Context) : View(context) {
         pendingFit = bounds
         tiled = null
         invalidate()
+        // The camera is fitted lazily, at the first draw that has a size, so the
+        // listener fires then rather than now when there is nothing to report.
+        post { onCameraMoved?.invoke() }
     }
 
     /** Swap satellite for streets, or back, keeping the framing. */
@@ -130,10 +133,25 @@ internal class MapView(context: Context) : View(context) {
         camera?.let { it.zoom = it.zoom.coerceAtMost(style.maxZoom) }
         tiled = null
         TileBackdrop.invalidateGeneration()
+        onCameraMoved?.invoke()
         invalidate()
     }
 
     val currentTileStyle: TileBackdrop.Style? get() = tileStyle
+
+    /**
+     * Whether a zoom step is still available.
+     *
+     * Satellite stops at 18 because 19 is upsampled, while the vector street style
+     * runs to 20 — so the ceiling moves when the rider switches style. A button that
+     * silently does nothing is the thing this app keeps getting wrong, so the screen
+     * disables it instead.
+     */
+    fun canZoom(steps: Int): Boolean {
+        val cam = camera ?: return false
+        val style = tileStyle ?: return false
+        return (cam.zoom + steps).coerceIn(MIN_ZOOM, style.maxZoom) != cam.zoom
+    }
 
     /** The bounds to frame on once the view has a size. */
     private var pendingFit: GeoBounds? = null

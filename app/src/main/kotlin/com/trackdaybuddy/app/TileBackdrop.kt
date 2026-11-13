@@ -102,6 +102,9 @@ internal object TileBackdrop {
      */
     const val DENSITY: Int = 2
 
+    /** `MapView`'s own background, so a tile in flight looks like empty map. */
+    private const val PENDING_COLOUR: Int = 0xff111318.toInt()
+
     /**
      * How much decoded imagery to keep in memory.
      *
@@ -171,7 +174,13 @@ internal object TileBackdrop {
             Bitmap.Config.RGB_565,
         )
 
-        private val canvas = Canvas(bitmap)
+        private val canvas = Canvas(bitmap).apply {
+            // A tile still in flight would otherwise be solid black — an RGB_565
+            // bitmap has no alpha and starts at zero. Seen on the Pixel 10 on
+            // 2026-11-13: one slow tile read as a rectangular hole punched in the
+            // map, which looks like a rendering fault rather than like waiting.
+            drawColor(PENDING_COLOUR)
+        }
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val missing = TileGrid.cover(view).toMutableList()
         private val wanted = missing.size

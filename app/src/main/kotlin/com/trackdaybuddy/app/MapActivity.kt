@@ -50,6 +50,8 @@ public class MapActivity : Activity() {
     private lateinit var mapView: MapView
     private lateinit var caption: TextView
     private lateinit var styleButton: Button
+    private lateinit var zoomInButton: Button
+    private lateinit var zoomOutButton: Button
 
     /** The whole ride, for the camera's first framing and the "Whole ride" button. */
     private var rideBounds: GeoBounds? = null
@@ -111,6 +113,7 @@ public class MapActivity : Activity() {
                                 text = "\u2212"
                                 contentDescription = "Zoom out"
                                 setOnClickListener { mapView.zoomBy(-1) }
+                                zoomOutButton = this
                             },
                             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                         )
@@ -119,6 +122,7 @@ public class MapActivity : Activity() {
                                 text = "+"
                                 contentDescription = "Zoom in"
                                 setOnClickListener { mapView.zoomBy(1) }
+                                zoomInButton = this
                             },
                             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                         )
@@ -296,7 +300,13 @@ public class MapActivity : Activity() {
             appendNote("No map imagery in this build, so the map draws the line alone.")
             return
         }
-        mapView.onCameraMoved = { if (!placing) notes.text = baseNotes }
+        // Satellite stops at zoom 18 because 19 is upsampled; the vector street style
+        // runs to 20. So the ceiling moves with the style, and a button at it is
+        // disabled rather than left to do nothing when pressed.
+        mapView.onCameraMoved = {
+            zoomInButton.isEnabled = mapView.canZoom(1)
+            zoomOutButton.isEnabled = mapView.canZoom(-1)
+        }
 
         // Asked before their data is spent, as on the single-image path. Tiles make
         // this sharper, not softer: panning and zooming keeps fetching, so a rider on
