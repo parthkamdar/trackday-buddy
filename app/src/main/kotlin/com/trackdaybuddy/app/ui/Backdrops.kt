@@ -49,6 +49,19 @@ internal object Backdrops {
      *    screen shows a button and the fetch starts on the tap; without one, the
      *    footnote says so. Unmetered connections fetch straight away.
      *
+     * **Lazily, and only from here.** Nothing fetches a ride's imagery when a session
+     * ends or in the background; the image is requested when someone opens the map,
+     * which is the only moment anyone has shown they want a picture. That is the
+     * cheapest policy and the easiest to defend on a phone whose owner did not choose
+     * this app's costs: the token ships in builds handed to other riders, so the
+     * person paying for the data is often not the person who installed the app. The
+     * price is that a city ride first opened without signal has no backdrop; reopening
+     * the map with a connection fixes that, and the footnote says so.
+     *
+     * Shipping the token does not make it guaranteed. A developer build without
+     * `.mapbox-token`, a 429, a dead connection and an undecodable response all still
+     * end in a footnote and a complete map, never in a missing number (ADR 0006).
+     *
      * "Download track maps" on the main screen is not routed through here: pressing it
      * is already the rider asking, on whatever connection they are on.
      *

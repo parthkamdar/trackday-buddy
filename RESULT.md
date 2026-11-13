@@ -54,15 +54,26 @@ Most likely what the rider has been seeing, from the code (inference, not observ
   even with no token; no network → said at once, no 10 s timeout; **metered → not
   fetched until the rider taps "Download satellite image"**; unmetered → fetched.
   *Download track maps* still fetches on any connection (pressing it is asking).
-  Measured image sizes: walk ~100 KB, r3 ~310 KB. Worst case (2560x2560) not measured.
+  **Fetching is lazy**: only when the map screen opens, never when a session ends or
+  in the background. The token now ships in shared builds (Master, 2026-11-13), so
+  whoever pays for the data often did not install the app; the reasoning is in the
+  KDoc on `Backdrops.bind`. The no-token path is kept and still reached (a developer
+  build without `.mapbox-token`, a 429, no signal, a bad decode).
+  Measured image sizes: walk 132 KB, r3 410 KB (608x2084 delivered). A city ride does **not** usually
+  hit the API ceiling: r3 (7 km ridden) is 304x1042. A ride is only at 1280 px on its
+  long side when its frame is near the suppression edge. The worst case (2560x2560
+  delivered) has not been measured.
 - Long thin rides keep their shape (short side may widen to 64 px, never stretched) —
   tested. Max request 1280 px + @2x is unchanged; memory worst case 13 MB per screen.
 - `tdb map` over satellite now says when fixes fall outside the image.
 
 ## 3. Not mine — needs other sessions
 
-- **Prefetch at session end** (`CaptureService`/`MainActivity`): fetch the ride-framed
-  image when recording stops on wifi, so a city map works offline later. Not done.
+- **Prefetch at session end** is deliberately *not* done (lazy fetch, above). If the
+  rider wants a city map to work when first opened offline, the only defensible form
+  is: on an unmetered connection, when recording stops, through
+  `BackdropFrame.plan(session, track)` + `Backdrop.fetch(context, view)`. That code is
+  in `CaptureService`/`MainActivity`, not my files. **Rider's call.**
 - `LapDetailActivity` uses the default (no offer button): on mobile data it says
   "open the session's map to download it".
 - `replay/Satellite.kt` keeps its own `1280` and `@2x`; `MapSvg` checks its request
@@ -81,6 +92,15 @@ Most likely what the rider has been seeing, from the code (inference, not observ
 
 `/home/parth/Projects/trackday-buddy/.claude/worktrees/map-anywhere-svgs/`
 `before/` and `after/`: walk and r3, plain and `-sat`, plus r3 `--provider fused`
-(49 grey fixes). I looked at the walk over satellite: the line sits on the lane.
-**I did not look at r3's satellite picture.** Narrow SVGs crop their legend text
-(pre-existing, cosmetic).
+(49 grey fixes). Narrow SVGs crop their legend text (pre-existing, cosmetic).
+
+What I looked at:
+
+- **Walk over satellite:** the line sits on the lane between the houses.
+- **r3 over satellite** (`after/r3-sat-composite.png`, plus `r3-crop-north.png` and
+  `r3-crop-south.png` at full resolution): the north half follows the streets block by
+  block, so the image is registered correctly. In the south, for roughly 300 m, the
+  line crosses a park 60-80 m west of the arterial it presumably rode. That fits the
+  receiver's own error with the phone in a pocket, not an offset in the imagery,
+  because the same image lines up elsewhere. **Not established**: telling them apart
+  needs the rider's memory of the route, or a second phone on the same ride.
