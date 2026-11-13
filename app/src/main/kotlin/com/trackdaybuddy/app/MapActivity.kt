@@ -11,14 +11,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Button
-import com.trackdaybuddy.app.ui.Backdrops
 import com.trackdaybuddy.app.ui.MapView
 import com.trackdaybuddy.app.ui.PlacementSummary
 import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
-import com.trackdaybuddy.core.map.BackdropFrame
 import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapLine
+import com.trackdaybuddy.core.map.GeoBounds
 import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.TrackMap
 import com.trackdaybuddy.core.session.SessionIngest
@@ -50,12 +49,15 @@ public class MapActivity : Activity() {
 
     private lateinit var mapView: MapView
     private lateinit var caption: TextView
+    private lateinit var styleButton: Button
+
+    /** The whole ride, for the camera's first framing and the "Whole ride" button. */
+    private var rideBounds: GeoBounds? = null
     private lateinit var notes: TextView
     private lateinit var placeButton: Button
     private lateinit var saveButton: Button
     private lateinit var downloadButton: Button
     private var worker: Thread? = null
-    private var backdropWorker: Thread? = null
 
     /** The footnotes the scene requires, kept so placement text can be put back. */
     private var baseNotes: String = ""
@@ -98,6 +100,43 @@ public class MapActivity : Activity() {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                     ),
+                )
+                // Zoom and style. A map a rider cannot zoom is a picture, and at
+                // 3.7 m per pixel over a city ride there was nothing to look at.
+                addView(
+                    LinearLayout(this@MapActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        addView(
+                            Button(this@MapActivity).apply {
+                                text = "\u2212"
+                                contentDescription = "Zoom out"
+                                setOnClickListener { mapView.zoomBy(-1) }
+                            },
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                        )
+                        addView(
+                            Button(this@MapActivity).apply {
+                                text = "+"
+                                contentDescription = "Zoom in"
+                                setOnClickListener { mapView.zoomBy(1) }
+                            },
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                        )
+                        addView(
+                            Button(this@MapActivity).apply {
+                                setOnClickListener { toggleStyle() }
+                                styleButton = this
+                            },
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f),
+                        )
+                        addView(
+                            Button(this@MapActivity).apply {
+                                text = "Whole ride"
+                                setOnClickListener { rideBounds?.let { mapView.resetCamera(it) } }
+                            },
+                            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f),
+                        )
+                    },
                 )
                 addView(
                     LinearLayout(this@MapActivity).apply {
@@ -156,7 +195,6 @@ public class MapActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         worker?.interrupt()
-        backdropWorker?.interrupt()
     }
 
     private class Drawn(
@@ -224,14 +262,15 @@ public class MapActivity : Activity() {
     // ── the satellite backdrop ────────────────────────────────────────────────────────
 
     /**
-     * Fetch the imagery for what this map draws.
+     * Frame the camera on the ride and turn the tiled backdrop on.
      *
-     * It no longer waits for layout. The image used to be requested at the view's own
-     * size so that one image pixel was one view pixel — which was exact, and made the
-     * cached file depend on the phone's screen. At a circuit with no signal that is the
-     * same as having no cache at all, which is the only place the cache was ever for.
-     * The framing is now taken from the ground ([BackdropFrame]) and the renderer fits
-     * it, so the file for a track is the same file every time.
+     * This used to fetch one static image for the whole ride. That answers exactly one
+     * framing and cannot be zoomed into: a 6.75 km city ride resolved at 3.7 m per
+     * pixel, measured 2026-11-13, and pinching it only magnified those pixels. The
+     * imagery now follows the rider's own framing ([TileBackdrop]).
+     *
+     * ADR 0006's rule is unchanged and still structural: every tile may fail, and the
+     * map then draws the geometry on its own ENU bounds exactly as before.
      */
     private fun requestBackdrop(drawn: Drawn) {
         val frame = drawn.session.frame
@@ -239,24 +278,57 @@ public class MapActivity : Activity() {
         // (MapScene.TRACK_TOO_FAR_M) is absent from the picture and from the imagery.
         val geo = drawn.scene.trajectory.map { frame.toGeo(it.enu) } +
             drawn.scene.centreline.map { frame.toGeo(it) }
-        backdropWorker = Backdrops.bind(
-            activity = this,
-            mapView = mapView,
-            ride = geo,
-            track = if (drawn.scene.centreline.isEmpty()) null else drawn.track,
-            frame = frame,
-            note = ::appendNote,
-            offer = { label, start ->
-                appendNote(label)
+        if (geo.isEmpty()) return
+        val bounds = GeoBounds.of(geo, padFraction = 0.08)
+        rideBounds = bounds
+
+        // Satellite where there is a track to see the tarmac of; streets where there
+        // is not. A city ride from 500 m up is an undifferentiated grey mat, and what
+        // the rider wants to know is which roads they took.
+        val style = if (drawn.scene.centreline.isEmpty()) {
+            TileBackdrop.Style.STREETS
+        } else {
+            TileBackdrop.Style.SATELLITE
+        }
+        showStyle(style)
+
+        if (!Backdrop.hasToken()) {
+            appendNote("No map imagery in this build, so the map draws the line alone.")
+            return
+        }
+        mapView.onCameraMoved = { if (!placing) notes.text = baseNotes }
+
+        // Asked before their data is spent, as on the single-image path. Tiles make
+        // this sharper, not softer: panning and zooming keeps fetching, so a rider on
+        // a metered connection has to be the one who says yes.
+        when (Backdrop.network(this)) {
+            Backdrop.Network.UNMETERED, Backdrop.Network.NONE ->
+                mapView.enableTiles(frame, bounds, style)
+            Backdrop.Network.METERED -> {
+                appendNote("Map imagery is off on mobile data until you say so.")
+                downloadButton.text = "Load map imagery"
                 downloadButton.visibility = android.view.View.VISIBLE
                 downloadButton.setOnClickListener {
-                    downloadButton.isEnabled = false
-                    downloadButton.text = "Downloading…"
-                    backdropWorker = start()
                     downloadButton.visibility = android.view.View.GONE
+                    mapView.enableTiles(frame, bounds, style)
                 }
-            },
-        )
+            }
+        }
+    }
+
+    private fun toggleStyle() {
+        val next = if (mapView.currentTileStyle == TileBackdrop.Style.SATELLITE) {
+            TileBackdrop.Style.STREETS
+        } else {
+            TileBackdrop.Style.SATELLITE
+        }
+        mapView.setTileStyle(next)
+        showStyle(next)
+    }
+
+    /** The button says what it will switch *to*, which is what a rider reads it as. */
+    private fun showStyle(current: TileBackdrop.Style) {
+        styleButton.text = if (current == TileBackdrop.Style.SATELLITE) "Roads" else "Satellite"
     }
 
     /** Adds a footnote without losing the ones the scene insisted on. */

@@ -122,19 +122,25 @@ public data class MercatorView(
         /**
          * The highest zoom the satellite style has real imagery at.
          *
-         * **This limit is the imagery's, not ours.** Mapbox's `satellite-v9` has no
-         * native coverage above about zoom 17 at Aruani, and a static-image request
-         * above it does not fail — it returns an upsampled blur at the size asked
-         * for, which on the phone looks exactly like a rendering bug. That is what
-         * happened on 2026-11-01: the 215 m frame around the circuit fits zoom 19,
+         * **This limit is the imagery's, not ours.** A static-image request above the
+         * provider's coverage does not fail — it returns an upsampled blur at the size
+         * asked for, which on the phone looks exactly like a rendering bug. That is
+         * what happened on 2026-11-01: the 215 m frame around Aruani fits zoom 19,
          * [cover] asked for zoom 19, and the backdrop came back soft
-         * (docs/17-first-trackday-rca.html §F7, item D1). At zoom 17 the same circuit is
-         * sharp.
+         * (docs/17-first-trackday-rca.html §F7, item D1).
+         *
+         * **18, corrected 2026-11-13.** This was 17, from a note that Aruani has no
+         * imagery above 17. That was wrong. Fetched and compared at the same centre:
+         * Aruani and Bangalore are both sharp at zoom 18 — kerbs, cars and road
+         * markings — and visibly upsampled at 19. Capping at 17 threw away four times
+         * the pixels everywhere, which is most of why the map read as vague.
          *
          * So this is a ceiling on *what we request*, not a judgement about what is
          * useful to see. Raise it only when there is imagery to raise it to, which is
-         * a per-track fact about the provider rather than anything about this code.
+         * a per-provider fact rather than anything about this code. The tiled backdrop
+         * keeps its own per-style ceiling, because a vector street style has no such
+         * limit at all (`TileBackdrop.Style.maxZoom`).
          */
-        public const val SATELLITE_MAX_ZOOM: Int = 17
+        public const val SATELLITE_MAX_ZOOM: Int = 18
     }
 }

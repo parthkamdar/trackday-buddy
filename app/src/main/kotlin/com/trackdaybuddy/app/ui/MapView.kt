@@ -8,13 +8,20 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
+import com.trackdaybuddy.app.TileBackdrop
 import com.trackdaybuddy.core.geo.EnuFrame
+import com.trackdaybuddy.core.geo.GeoPoint
+import com.trackdaybuddy.core.map.GeoBounds
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.MapLine
 import com.trackdaybuddy.core.map.MapScene
 import com.trackdaybuddy.core.map.MercatorView
 import com.trackdaybuddy.core.map.PhaseScale
+import kotlin.math.log2
 import kotlin.math.roundToInt
 
 /**
@@ -74,6 +81,141 @@ internal class MapView(context: Context) : View(context) {
     /** Called with the ground position of a tap, when the scene can place one. */
     var onTap: ((Vec3) -> Unit)? = null
 
+    /** Called whenever the rider moves the camera, so a caption can follow it. */
+    var onCameraMoved: (() -> Unit)? = null
+
+    /**
+     * Where the rider is looking, once the backdrop is tiled.
+     *
+     * Null until [enableTiles]. With it the map is no longer a fixed picture of the
+     * whole ride: the framing is the rider's, and the imagery for it is fetched for
+     * wherever they are, at whatever zoom they asked for.
+     */
+    private class Camera(var centre: GeoPoint, var zoom: Int)
+
+    private var camera: Camera? = null
+    private var tileStyle: TileBackdrop.Style? = null
+    private var tileFrame: EnuFrame? = null
+    private var tiled: TileBackdrop.Mosaic? = null
+
+    /** Zoom is integer, so a pinch is live and then snaps. See [commitGesture]. */
+    private var gestureScale = 1f
+    private var gestureFocusX = 0f
+    private var gestureFocusY = 0f
+    private var gestureDx = 0f
+    private var gestureDy = 0f
+
+    private val isTransformed: Boolean
+        get() = gestureScale != 1f || gestureDx != 0f || gestureDy != 0f
+
+    /**
+     * Turn on the zoomable tiled backdrop, framed on [bounds] to begin with.
+     *
+     * [frame] is the session's own ENU frame, for the same reason [Overlay] takes one:
+     * a frame built here would shift every point by the distance between two origins,
+     * which on a map looks like a plausible ride in the wrong place.
+     */
+    fun enableTiles(frame: EnuFrame, bounds: GeoBounds, style: TileBackdrop.Style) {
+        tileFrame = frame
+        tileStyle = style
+        pendingFit = bounds
+        tiled = null
+        invalidate()
+    }
+
+    /** Swap satellite for streets, or back, keeping the framing. */
+    fun setTileStyle(style: TileBackdrop.Style) {
+        if (tileStyle == style) return
+        tileStyle = style
+        camera?.let { it.zoom = it.zoom.coerceAtMost(style.maxZoom) }
+        tiled = null
+        TileBackdrop.invalidateGeneration()
+        invalidate()
+    }
+
+    val currentTileStyle: TileBackdrop.Style? get() = tileStyle
+
+    /** The bounds to frame on once the view has a size. */
+    private var pendingFit: GeoBounds? = null
+
+    /** Back to the whole ride, after the rider has wandered off. */
+    fun resetCamera(bounds: GeoBounds) {
+        pendingFit = bounds
+        camera = null
+        tiled = null
+        TileBackdrop.invalidateGeneration()
+        invalidate()
+    }
+
+    fun zoomBy(steps: Int) {
+        val cam = camera ?: return
+        val style = tileStyle ?: return
+        val next = (cam.zoom + steps).coerceIn(MIN_ZOOM, style.maxZoom)
+        if (next == cam.zoom) return
+        cam.zoom = next
+        tiled = null
+        TileBackdrop.invalidateGeneration()
+        onCameraMoved?.invoke()
+        invalidate()
+    }
+
+    private val scaleDetector = ScaleGestureDetector(
+        context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                if (camera == null) return false
+                gestureFocusX = detector.focusX
+                gestureFocusY = detector.focusY
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                // Clamped so a two-finger flick cannot ask for a level that does not
+                // exist and come back as upsampled blur.
+                gestureScale = (gestureScale * detector.scaleFactor).coerceIn(0.25f, 4f)
+                invalidate()
+                return true
+            }
+        },
+    )
+
+    private val tapDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                val scene = scene ?: return false
+                val handler = onTap ?: return false
+                val w = width - 2 * MARGIN
+                val h = height - 2 * MARGIN
+                if (w <= 0 || h <= 0 || isTransformed) return false
+                performClick()
+                handler(projection(scene, w, h).toGround(e.x, e.y))
+                return true
+            }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (camera == null) return false
+                zoomBy(1)
+                return true
+            }
+
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distanceX: Float,
+                distanceY: Float,
+            ): Boolean {
+                if (camera == null || scaleDetector.isInProgress) return false
+                gestureDx -= distanceX
+                gestureDy -= distanceY
+                invalidate()
+                return true
+            }
+        },
+    )
+
     /**
      * How a ground position becomes a pixel, and back.
      *
@@ -110,6 +252,24 @@ internal class MapView(context: Context) : View(context) {
     }
 
     private fun projection(scene: MapScene, w: Int, h: Int): Projection {
+        // The tiled camera first: when the rider is driving the framing, the geometry
+        // must be projected through the same Web Mercator view the tiles were fetched
+        // for, or the line slides off the roads as they pan.
+        cameraView(w, h)?.let { mv ->
+            val frame = tileFrame
+            if (frame != null) {
+                return Projection(
+                    toPixels = { p ->
+                        val (ix, iy) = mv.project(frame.toGeo(p))
+                        (ix + MARGIN).toFloat() to (iy + MARGIN).toFloat()
+                    },
+                    toGround = { x, y ->
+                        frame.toEnu(mv.unproject((x - MARGIN).toDouble(), (y - MARGIN).toDouble()))
+                    },
+                    metresPerPx = mv.metresPerPixel,
+                )
+            }
+        }
         val over = overlay
         if (over != null) {
             val (scale, left, top) = backdropFit(over, w, h)
@@ -139,19 +299,91 @@ internal class MapView(context: Context) : View(context) {
     }
 
     @Suppress("ClickableViewAccessibility")
-    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.action != android.view.MotionEvent.ACTION_UP) {
-            return event.action == android.view.MotionEvent.ACTION_DOWN
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Both detectors see every event: a pinch that starts as a drag must not be
+        // swallowed by whichever looked first.
+        scaleDetector.onTouchEvent(event)
+        tapDetector.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL
+        ) {
+            if (isTransformed) commitGesture()
         }
-        val scene = scene ?: return false
-        val handler = onTap ?: return false
+        return true
+    }
+
+    /**
+     * The camera's Web Mercator view for the current size, fitting the ride the first
+     * time the view has one.
+     */
+    private fun cameraView(w: Int, h: Int): MercatorView? {
+        val style = tileStyle ?: return null
+        if (w <= 0 || h <= 0) return null
+        var cam = camera
+        if (cam == null) {
+            val fit = pendingFit ?: return null
+            if (!fit.isFinite) return null
+            val fitted = MercatorView.fit(fit, w, h, maxZoom = style.maxZoom)
+            cam = Camera(fitted.center, fitted.zoom.coerceIn(MIN_ZOOM, style.maxZoom))
+            camera = cam
+        }
+        return MercatorView(cam.centre, cam.zoom, w, h)
+    }
+
+    /**
+     * Fold a finished pinch or drag into the camera.
+     *
+     * Zoom is an integer level, so the gesture scales the whole picture live and then
+     * snaps to the nearest level centred where the rider left it. Scaling backdrop and
+     * geometry together is what keeps them registered during the gesture; snapping
+     * afterwards is what makes the imagery sharp again rather than a magnified blur.
+     */
+    private fun commitGesture() {
+        val cam = camera
+        val style = tileStyle
         val w = width - 2 * MARGIN
         val h = height - 2 * MARGIN
-        if (w <= 0 || h <= 0) return false
+        if (cam == null || style == null || w <= 0 || h <= 0) {
+            resetGesture()
+            return
+        }
+        val mv = MercatorView(cam.centre, cam.zoom, w, h)
+        // Invert translate-then-scale-about-focus for the view's centre pixel.
+        val cx = MARGIN + w / 2f
+        val cy = MARGIN + h / 2f
+        val px = (cx - gestureDx - gestureFocusX * (1f - gestureScale)) / gestureScale
+        val py = (cy - gestureDy - gestureFocusY * (1f - gestureScale)) / gestureScale
+        val centre = mv.unproject((px - MARGIN).toDouble(), (py - MARGIN).toDouble())
+        val steps = log2(gestureScale.toDouble()).roundToInt()
+        resetGesture()
+        if (centre.latDeg.isFinite() && centre.lonDeg.isFinite()) cam.centre = centre
+        cam.zoom = (cam.zoom + steps).coerceIn(MIN_ZOOM, style.maxZoom)
+        tiled = null
+        TileBackdrop.invalidateGeneration()
+        onCameraMoved?.invoke()
+        invalidate()
+    }
 
-        performClick()
-        handler(projection(scene, w, h).toGround(event.x, event.y))
-        return true
+    private fun resetGesture() {
+        gestureScale = 1f
+        gestureDx = 0f
+        gestureDy = 0f
+    }
+
+    /**
+     * The mosaic for the current camera, reusing the one already composed.
+     *
+     * [TileBackdrop.Mosaic.fill] reads only decoded tiles, so this is cheap enough to
+     * call from `onDraw`; everything else happens on the tile pool.
+     */
+    private fun mosaicFor(view: MercatorView, style: TileBackdrop.Style): TileBackdrop.Mosaic {
+        val existing = tiled
+        if (existing != null && existing.view == view && existing.style == style) {
+            if (!existing.isComplete) existing.fill(context) { post { invalidate() } }
+            return existing
+        }
+        return TileBackdrop.mosaic(context, view, style) { post { invalidate() } }
+            .also { tiled = it }
     }
 
     override fun performClick(): Boolean {
@@ -240,12 +472,21 @@ internal class MapView(context: Context) : View(context) {
         val metresPerPx = projection.metresPerPx
         val project = projection.toPixels
 
+        // Backdrop and geometry move together under the live gesture, which is what
+        // keeps them registered while a pinch is in progress. The chrome does not: a
+        // scale bar that scaled with the picture would be telling a lie about distance.
+        canvas.save()
+        if (isTransformed) {
+            canvas.translate(gestureDx, gestureDy)
+            canvas.scale(gestureScale, gestureScale, gestureFocusX, gestureFocusY)
+        }
         drawBackdrop(canvas, w, h)
         drawTrack(canvas, scene, metresPerPx, project)
         drawTrajectory(canvas, scene, project)
         drawGates(canvas, scene, project)
         proposed?.let { drawProposed(canvas, it, project) }
-        drawScaleBar(canvas, metresPerPx)
+        canvas.restore()
+        drawScaleBar(canvas, metresPerPx / gestureScale)
     }
 
     /**
@@ -256,6 +497,23 @@ internal class MapView(context: Context) : View(context) {
      * to read than the backdrop has made itself prettier and less useful.
      */
     private fun drawBackdrop(canvas: Canvas, w: Int, h: Int) {
+        val style = tileStyle
+        val view = cameraView(w, h)
+        if (style != null && view != null) {
+            val m = mosaicFor(view, style)
+            if (m.isEmpty) return
+            val dst = RectF(
+                MARGIN.toFloat(),
+                MARGIN.toFloat(),
+                (MARGIN + w).toFloat(),
+                (MARGIN + h).toFloat(),
+            )
+            canvas.drawBitmap(m.bitmap, Rect(0, 0, m.bitmap.width, m.bitmap.height), dst, imagery)
+            // Satellite only. A street style is already dark and its road names are
+            // the reason it was chosen; dimming them is dimming the content.
+            if (style == TileBackdrop.Style.SATELLITE) canvas.drawRect(dst, dim)
+            return
+        }
         val over = overlay ?: return
         val (scale, left, top) = backdropFit(over, w, h)
         val dst = RectF(
@@ -417,6 +675,8 @@ internal class MapView(context: Context) : View(context) {
     }
 
     private companion object {
+        /** Below this a ride is a dot on a continent; there is nothing to look at. */
+        const val MIN_ZOOM = 3
         const val OPAQUE = 0xff000000.toInt()
         const val MARGIN = 28
         const val BACKGROUND = 0xff111318.toInt()

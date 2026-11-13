@@ -64,8 +64,12 @@ class MapAnywhereTest {
     @Test
     fun `a city walk and a city ride are framed on themselves at a zoom that shows a road`() {
         val tracks = bundledTracks() ?: return
+        // The walk was 17 until 2026-11-13, when MercatorView.SATELLITE_MAX_ZOOM was
+        // corrected from 17 to 18: the note claiming no imagery above 17 was wrong,
+        // and Bangalore and Aruani are both sharp at 18. The 6.75 km ride is still 15,
+        // because what limits it is BackdropFrame.MAX_SIDE_PX and not the ceiling.
         val expected = mapOf(
-            "walk-twoapp-pixel-main-20261108.tdblog" to 17,
+            "walk-twoapp-pixel-main-20261108.tdblog" to 18,
             "road-bangalore-pocket-r3-20261106.tdblog" to 15,
         )
         for ((name, zoom) in expected) {
