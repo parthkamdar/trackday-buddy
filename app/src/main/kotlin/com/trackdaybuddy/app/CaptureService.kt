@@ -25,6 +25,9 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import com.trackdaybuddy.core.session.AttemptFailure
+import com.trackdaybuddy.core.session.AttemptStage
+import com.trackdaybuddy.core.session.CaptureAttempts
 import com.trackdaybuddy.format.CaptureErrorKind
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogRecord
@@ -65,6 +68,13 @@ public class CaptureService : Service(), SensorEventListener {
     private var sessionFile: File? = null
     private var startElapsedNanos = 0L
 
+    /**
+     * The attempt this capture belongs to — the marker MainActivity wrote when the
+     * rider pressed START. Null only if we were started without one, which this service
+     * then repairs rather than records against nothing.
+     */
+    private var attemptId: String? = null
+
     override fun onCreate() {
         super.onCreate()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -74,9 +84,19 @@ public class CaptureService : Service(), SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
+        when {
+            intent?.action == ACTION_STOP -> {
                 stopCapture()
+                return START_NOT_STICKY
+            }
+            // START_STICKY hands back a null intent when Android restarts a service it
+            // killed. There is no device profile in a null intent and no rider to ask
+            // for one, so this used to fall straight into the manifest-is-null path
+            // below and leave the service half-up: the wake lock held, the screen
+            // saying RECORDING, nothing being written. Mid-ride that is indistinguishable
+            // from a working recording, and it is the exact shape of 2026-11-13.
+            intent == null -> {
+                restartedWithNothingToGoOn()
                 return START_NOT_STICKY
             }
             else -> startCapture(intent)
@@ -84,12 +104,37 @@ public class CaptureService : Service(), SensorEventListener {
         return START_STICKY
     }
 
+    /**
+     * Android killed us mid-ride and started us again with no instructions.
+     *
+     * We cannot resume — resuming would need the device profile that died with the
+     * process — so the one useful thing is to say so where the rider will find it: on
+     * the attempt that is still open, and in a notification, because the phone is in a
+     * breast pocket and the rider is on track.
+     */
+    private fun restartedWithNothingToGoOn() {
+        Log.e(TAG, "restarted with a null intent — cannot resume, recording is over")
+        val open = CaptureAttempts.inDirectory(sessionsDir())
+            .filter { it.stage != AttemptStage.FAILED }
+            .maxByOrNull { it.startedAtMs }
+        if (open != null) {
+            CaptureAttempts.update(
+                sessionsDir(), open.id, AttemptStage.FAILED,
+                AttemptFailure.SERVICE_RESTARTED, "service restarted without its start intent",
+            )
+        }
+        lastCaptureFailure = "Android stopped the app; the recording could not carry on"
+        notifyCaptureFailed(lastCaptureFailure!!)
+        stopCapture()
+        stopSelf()
+    }
+
     @SuppressLint("MissingPermission")
     private fun startCapture(intent: Intent?) {
         if (!running.compareAndSet(false, true)) return
 
         writerFailure.set(null)
-        lastWriterFailure = null
+        lastCaptureFailure = null
         getSystemService(NotificationManager::class.java).cancel(FAILURE_NOTIFICATION_ID)
 
         startForeground(
@@ -102,9 +147,32 @@ public class CaptureService : Service(), SensorEventListener {
             PowerManager.PARTIAL_WAKE_LOCK, "trackday-buddy:capture",
         ).also { it.acquire(MAX_SESSION_MS) }
 
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(System.currentTimeMillis())
-        val dir = File(getExternalFilesDir(null), "sessions").apply { mkdirs() }
+        val dir = sessionsDir().apply { mkdirs() }
+        // The session is named for the attempt, so the marker and the log it becomes
+        // are the same row rather than two. Without one — which should not happen,
+        // since the rider taps START and MainActivity writes the marker there — we open
+        // one here rather than record against nothing.
+        val stamp = intent?.getStringExtra(EXTRA_ATTEMPT_ID)
+            ?: SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
+                .format(System.currentTimeMillis())
+                .also { CaptureAttempts.begin(dir, it, System.currentTimeMillis()) }
+        attemptId = stamp
+
+        // Before anything can fail: a stale file from the last session in this same
+        // process would otherwise let [settleAttempt] discard this attempt's marker
+        // against the previous session's bytes.
+        sessionFile = null
         val file = File(dir, "$stamp.tdblog")
+        // LogWriter.create truncates. A log already holding bytes under this name means
+        // two captures claiming one attempt, and opening it would destroy a ride that
+        // is already recorded — refuse instead.
+        if (file.length() > 0L) {
+            abortStart(
+                AttemptFailure.SERVICE_NOT_STARTED,
+                "a recording already exists for attempt $stamp",
+            )
+            return
+        }
         sessionFile = file
         startElapsedNanos = SystemClock.elapsedRealtimeNanos()
         captureStartElapsedNanos = startElapsedNanos
@@ -114,9 +182,10 @@ public class CaptureService : Service(), SensorEventListener {
         if (manifest == null) {
             // A session whose device profile we cannot read is a session we cannot
             // interpret later, so refuse rather than record something unusable.
-            Log.e(TAG, "no usable device profile — run the capability probe first")
-            running.set(false)
-            stopSelf()
+            abortStart(
+                AttemptFailure.NO_DEVICE_PROFILE,
+                if (profileJson == null) "no device profile passed" else "device profile did not decode",
+            )
             return
         }
 
@@ -133,6 +202,9 @@ public class CaptureService : Service(), SensorEventListener {
             priority = Thread.NORM_PRIORITY + 1
             start()
         }
+        // The attempt is now a recording. From here a marker that survives says the
+        // recording was cut off, which is a different thing from one that never began.
+        CaptureAttempts.update(dir, stamp, AttemptStage.CAPTURING)
 
         // Accelerometer and gyroscope are not optional: without both there is no
         // attitude solution and therefore no lean angle, and a GNSS-only log would be
@@ -152,7 +224,13 @@ public class CaptureService : Service(), SensorEventListener {
                     "aborted: required IMU sensors unavailable",
                 ),
             )
+            markAttemptFailed(
+                AttemptFailure.SENSORS_UNAVAILABLE,
+                "accelerometer=$haveAccel gyroscope=$haveGyro",
+            )
+            lastCaptureFailure = riderWords(AttemptFailure.SENSORS_UNAVAILABLE)
             stopCapture()
+            notifyCaptureFailed(getString(R.string.attempt_sensors))
             return
         }
 
@@ -219,6 +297,68 @@ public class CaptureService : Service(), SensorEventListener {
         }
     }
 
+    private fun sessionsDir(): File = File(getExternalFilesDir(null), "sessions")
+
+    /**
+     * Ends a capture that never got going, leaving the reason where a rider will find it.
+     *
+     * Three things, and the order matters. The attempt is marked first, because that is
+     * the record that outlives the process. Then the full teardown — [stopCapture], not
+     * `running.set(false); stopSelf()`, which is what this used to do: that left
+     * [stopCapture] refusing to run from `onDestroy`, so the wake lock stayed held to
+     * its timeout and [captureStartElapsedNanos] stayed set, and the screen said
+     * RECORDING over a session that did not exist. Then the notification, because the
+     * phone is in a pocket.
+     */
+    private fun abortStart(failure: AttemptFailure, detail: String) {
+        Log.e(TAG, "capture did not start — $failure: $detail")
+        markAttemptFailed(failure, detail)
+        lastCaptureFailure = "${riderWords(failure)} ($detail)"
+        stopCapture()
+        notifyCaptureFailed(riderWords(failure))
+    }
+
+    /**
+     * Writes the cause onto the attempt marker, and nothing else.
+     *
+     * Deliberately silent about [lastCaptureFailure]: some causes are recorded while
+     * capture carries on — location refused, say, with the IMU still being written —
+     * and a screen that said RECORDING FAILED over a session still being recorded would
+     * be its own kind of lie. The abort paths set that field themselves.
+     */
+    private fun markAttemptFailed(
+        failure: AttemptFailure,
+        detail: String,
+        stage: AttemptStage = AttemptStage.FAILED,
+    ) {
+        attemptId?.let {
+            CaptureAttempts.update(sessionsDir(), it, stage, failure, detail)
+        }
+    }
+
+    private fun riderWords(failure: AttemptFailure): String = getString(
+        when (failure) {
+            AttemptFailure.NO_DEVICE_PROFILE -> R.string.attempt_no_profile
+            AttemptFailure.LOCATION_PERMISSION -> R.string.attempt_location_permission
+            AttemptFailure.LOCATION_OFF -> R.string.attempt_location_off
+            AttemptFailure.SENSORS_UNAVAILABLE -> R.string.attempt_sensors
+            AttemptFailure.SERVICE_NOT_STARTED -> R.string.attempt_service_not_started
+            AttemptFailure.SERVICE_RESTARTED -> R.string.attempt_service_restarted
+            AttemptFailure.WRITER_FAILED -> R.string.attempt_writer_failed
+            AttemptFailure.NOT_READY -> R.string.attempt_not_ready
+        },
+    )
+
+    /**
+     * The one way a rider on track finds out, with the phone in a breast pocket.
+     *
+     * Dismissible and separate from the ongoing one ([FAILURE_NOTIFICATION_ID]), so
+     * stopping the service does not clear it. A capture that dies mid-session has posted
+     * this since 2026-10-29; a capture that never starts deserves exactly the same,
+     * because from the rider's side the two are the same ride lost.
+     */
+    private fun notifyCaptureFailed(text: String) = notifyCaptureFailed(this, text)
+
     private fun recordError(kind: CaptureErrorKind, detail: String) {
         Log.e(TAG, "$kind: $detail")
         queue.offer(LogRecord.CaptureError(SystemClock.elapsedRealtimeNanos(), kind, detail))
@@ -234,6 +374,14 @@ public class CaptureService : Service(), SensorEventListener {
             )
         } catch (e: SecurityException) {
             recordError(CaptureErrorKind.GNSS_UNAVAILABLE, "location permission: ${e.message}")
+            // Not fatal — the IMU keeps recording — but it is the cause to report if
+            // this session turns out to hold nothing. A session that does hold data
+            // discards its marker at the end, and this with it.
+            markAttemptFailed(
+                AttemptFailure.LOCATION_PERMISSION,
+                "GPS provider refused: ${e.message}",
+                stage = AttemptStage.CAPTURING,
+            )
         }
 
         // The second stream (ADR 0014). Best-effort in every direction: a device
@@ -659,7 +807,10 @@ public class CaptureService : Service(), SensorEventListener {
             Log.e(TAG, "writer failed", e)
             val why = "${e.javaClass.simpleName}: ${e.message ?: "no detail"}"
             writerFailure.set(why)
-            lastWriterFailure = why
+            // On this thread, before anything else: a marker written here survives the
+            // process, and the notification below does not.
+            markAttemptFailed(AttemptFailure.WRITER_FAILED, why)
+            lastCaptureFailure = why
             stopBecauseWriterDied()
         }
     }
@@ -677,19 +828,9 @@ public class CaptureService : Service(), SensorEventListener {
             // one, which stopCapture has just removed. The phone is in a pocket and
             // the rider is on track: this is the only way they find out today's
             // session is not being recorded before they get back and look.
-            getSystemService(NotificationManager::class.java).notify(
-                FAILURE_NOTIFICATION_ID,
-                Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("Capture stopped — nothing is being recorded")
-                    .setContentText(writerFailure.get() ?: "the writer stopped")
-                    .setStyle(
-                        Notification.BigTextStyle()
-                            .bigText(writerFailure.get() ?: "the writer stopped"),
-                    )
-                    .setSmallIcon(android.R.drawable.stat_notify_error)
-                    .setAutoCancel(true)
-                    .setContentIntent(openAppIntent())
-                    .build(),
+            notifyCaptureFailed(
+                getString(R.string.attempt_writer_failed) + "\n" +
+                    (writerFailure.get() ?: "the writer stopped"),
             )
         }
     }
@@ -759,6 +900,7 @@ public class CaptureService : Service(), SensorEventListener {
         runCatching { locationManager.unregisterGnssMeasurementsCallback(measurementCallback) }
         runCatching { locationManager.unregisterGnssStatusCallback(statusCallback) }
         writerThread?.join(WRITER_JOIN_MS)
+        settleAttempt()
         sensorThread?.quitSafely()
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
@@ -769,6 +911,25 @@ public class CaptureService : Service(), SensorEventListener {
             stopForeground(true)
         }
         stopSelf()
+    }
+
+    /**
+     * Hands the attempt over to the log, or leaves it standing.
+     *
+     * Called once the writer thread has closed the file. A log with bytes in it **is**
+     * the record of the attempt, so the marker goes; a log with nothing in it, or no log
+     * at all, leaves the marker behind as the only thing that will tell the rider they
+     * started a recording. That is the whole point of the marker, so it is deleted in
+     * exactly one place and only against evidence.
+     */
+    private fun settleAttempt() {
+        val id = attemptId ?: return
+        attemptId = null
+        if ((sessionFile?.length() ?: 0L) > 0L) {
+            CaptureAttempts.discard(sessionsDir(), id)
+        } else {
+            CaptureAttempts.update(sessionsDir(), id, AttemptStage.FAILED)
+        }
     }
 
     override fun onDestroy() {
@@ -802,14 +963,7 @@ public class CaptureService : Service(), SensorEventListener {
         )
     }
 
-    private fun createNotificationChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID, "Session capture", NotificationManager.IMPORTANCE_LOW,
-            ).apply { description = "Shown while a session is being recorded." },
-        )
-    }
+    private fun createNotificationChannel() = ensureChannel(this)
 
     /**
      * The notification, which carries the only stop control that is always reachable.
@@ -847,16 +1001,53 @@ public class CaptureService : Service(), SensorEventListener {
      * `SINGLE_TOP` plus `CLEAR_TOP` so an app already open is brought forward rather
      * than stacked behind a second copy of itself.
      */
-    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun openAppIntent(): PendingIntent = openAppIntent(this)
 
 
     public companion object {
+
+        /**
+         * The dismissible "nothing is being recorded" notification, postable without a
+         * service.
+         *
+         * Here rather than on the instance because the worst failure has no service to
+         * post from: a capture that was never started has nothing running to notice,
+         * and only MainActivity's watchdog is left to say so. The phone is in a breast
+         * pocket by then, so a line on a screen nobody is looking at is not telling the
+         * rider anything.
+         */
+        internal fun notifyCaptureFailed(context: Context, text: String) {
+            ensureChannel(context)
+            context.getSystemService(NotificationManager::class.java).notify(
+                FAILURE_NOTIFICATION_ID,
+                Notification.Builder(context, CHANNEL_ID)
+                    .setContentTitle(context.getString(R.string.notify_start_failed_title))
+                    .setContentText(text)
+                    .setStyle(Notification.BigTextStyle().bigText(text))
+                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setAutoCancel(true)
+                    .setContentIntent(openAppIntent(context))
+                    .build(),
+            )
+        }
+
+        /** Creating a channel that exists is a no-op, so this is safe to call anywhere. */
+        internal fun ensureChannel(context: Context) {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID, "Session capture", NotificationManager.IMPORTANCE_LOW,
+                ).apply { description = "Shown while a session is being recorded." },
+            )
+        }
+
+        private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         private const val TAG = "CaptureService"
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 1
@@ -869,6 +1060,15 @@ public class CaptureService : Service(), SensorEventListener {
         public const val EXTRA_TRACK_NAME: String = "trackName"
         public const val EXTRA_VEHICLE_ID: String = "vehicleId"
         public const val EXTRA_MOUNT_NOTE: String = "mountNote"
+
+        /**
+         * The attempt this capture belongs to, and the name its log takes.
+         *
+         * Written by MainActivity before this service is asked for, so that a recording
+         * the rider started leaves a row whether or not the service ever comes up. See
+         * [com.trackdaybuddy.core.session.CaptureAttempts].
+         */
+        public const val EXTRA_ATTEMPT_ID: String = "attemptId"
 
         /**
          * When the current capture started, as `SystemClock.elapsedRealtimeNanos()`.
@@ -884,13 +1084,16 @@ public class CaptureService : Service(), SensorEventListener {
             private set
 
         /**
-         * Why the last capture ended by itself, or null if none has.
+         * Why the last capture ended, or never started, or null if none has.
          *
          * Here for the same reason as [captureStartElapsedNanos]: the screen that has
          * to report it may not exist at the moment the writer dies, and a failure the
-         * rider never sees is the failure that cost a session on 2026-10-29.
+         * rider never sees is the failure that cost a session on 2026-10-29. It covers
+         * a start that never got going as well as a writer that died, because to a
+         * rider those are the same afternoon lost — the durable half of both is the
+         * attempt marker, which survives the process this field does not.
          */
-        @Volatile public var lastWriterFailure: String? = null
+        @Volatile public var lastCaptureFailure: String? = null
             internal set
 
         /** Batch sensor events in the FIFO rather than waking per sample. */

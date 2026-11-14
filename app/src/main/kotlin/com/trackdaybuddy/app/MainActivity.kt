@@ -34,6 +34,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import com.trackdaybuddy.app.ui.AttemptText
 import com.trackdaybuddy.app.ui.MountChoice
 import com.trackdaybuddy.app.ui.Readiness
 import com.trackdaybuddy.app.ui.RecordAction
@@ -45,6 +46,9 @@ import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.lap.MicroSectors
 import com.trackdaybuddy.core.map.BackdropFrame
+import com.trackdaybuddy.core.session.AttemptFailure
+import com.trackdaybuddy.core.session.AttemptStage
+import com.trackdaybuddy.core.session.CaptureAttempts
 import com.trackdaybuddy.core.session.SessionCatalog
 import com.trackdaybuddy.core.session.SessionEntry
 import com.trackdaybuddy.core.session.SessionIngest
@@ -54,7 +58,9 @@ import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.DeviceProfile
 import com.trackdaybuddy.format.LogReader
 import java.io.File
+import java.text.SimpleDateFormat
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -173,13 +179,33 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     private lateinit var setup: SetupMemory
     private val handler = Handler(Looper.getMainLooper())
 
+    /**
+     * When START was pressed and the service has not yet said it started, or 0.
+     *
+     * Without this the screen called a start that never happened a success: the timer
+     * tick below sees no capture running, finds no failure recorded — because nothing
+     * failed, nothing ran — and reports a clean stop. The banner then said ✓ SAVED over
+     * a recording that did not exist. [watchForAStartThatNeverHappens] is what ends the
+     * wait, in one direction or the other.
+     */
+    private var startRequestedAtMs = 0L
+
+    private fun awaitingStart(): Boolean =
+        startRequestedAtMs != 0L &&
+            SystemClock.elapsedRealtime() - startRequestedAtMs < START_WATCHDOG_MS
+
     private val timerTick = object : Runnable {
         override fun run() {
             val startNanos = CaptureService.captureStartElapsedNanos
             if (startNanos != 0L) {
+                startRequestedAtMs = 0L
                 val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L
                 timerLabel.text = elapsedLabel(elapsedMs)
                 handler.postDelayed(this, 500L)
+            } else if (awaitingStart()) {
+                // The service is still coming up. Saying anything about this session
+                // now would be a guess, and both guesses are wrong.
+                handler.postDelayed(this, 200L)
             } else {
                 handler.removeCallbacks(this)
                 // The service can end a capture without being asked — the writer dies,
@@ -205,7 +231,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         if (CaptureService.captureStartElapsedNanos != 0L) {
             recordState = StepState.Running()
             startTimer()
-        } else if (CaptureService.lastWriterFailure != null) {
+        } else if (CaptureService.lastCaptureFailure != null) {
             // The capture died while this screen did not exist. Say so on sight.
             reconcileWithService()
         }
@@ -312,7 +338,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     }
 
     private fun renderBanner(i: Readiness.Inputs) {
-        val failure = CaptureService.lastWriterFailure
+        val failure = CaptureService.lastCaptureFailure
         val banner = Readiness.banner(i, recording, failure != null, justStopped)
         val (colour, title, body) = when (banner) {
             Readiness.Banner.SETUP -> Triple(
@@ -987,10 +1013,24 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         mountSelection = MountChoice.afterCaptureStarted()
     }
 
+    /**
+     * Starts a recording, and leaves a record of having tried either way.
+     *
+     * **The attempt is written before anything that can fail.** On 2026-11-13 the owner
+     * pressed START twice, rode, and found nothing afterwards — no file, no row, no
+     * error, and `dumpsys` later showed no capture service had ever run. The absence
+     * was the finding and it did not survive the day. So the marker is written here, at
+     * the tap, and every path out of this method either hands it to the service or says
+     * on it why there is nothing to hand over.
+     */
     private fun startCapture() {
         val i = inputs()
+        val attemptId = beginAttempt()
+
         if (!Readiness.canRecord(i) || PhoneCheck.isRunning) {
+            abandonAttempt(attemptId, AttemptText.refusal(i), "button pressed while not ready")
             render()
+            refreshSessions()
             return
         }
         // Decoded here rather than only checked for, because CaptureService refuses a
@@ -998,8 +1038,10 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         // (see RESULT.md), so the screen would claim a recording that is not happening.
         val profileFile = PhoneCheck.profileFile(this)
         if (PhoneCheck.storedProfile(this) == null) {
+            abandonAttempt(attemptId, AttemptFailure.NO_DEVICE_PROFILE, "no stored device profile")
             recordState = StepState.Failed(getString(R.string.record_no_profile))
             render()
+            refreshSessions()
             return
         }
         val profile = profileFile.readText()
@@ -1009,7 +1051,9 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         // one thing worse than blocking a session is recording one that lies about
         // where the phone was.
         val mount = MountChoice.mountNote(mountSelection) ?: run {
+            abandonAttempt(attemptId, AttemptFailure.NOT_READY, "phone placement unanswered")
             render()
+            refreshSessions()
             return
         }
 
@@ -1018,17 +1062,35 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         // at the moment of starting.
         preflight()
 
-        startForegroundService(
-            Intent(this, CaptureService::class.java).apply {
-                putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
-                putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
-                // Who rode, on what — the only manifest field the phone can set besides
-                // the mount. Absent when the rider skipped the question.
-                setup.riderLabel?.let { putExtra(CaptureService.EXTRA_VEHICLE_ID, it) }
-            },
-        )
+        try {
+            startForegroundService(
+                Intent(this, CaptureService::class.java).apply {
+                    putExtra(CaptureService.EXTRA_ATTEMPT_ID, attemptId)
+                    putExtra(CaptureService.EXTRA_DEVICE_PROFILE, profile)
+                    putExtra(CaptureService.EXTRA_MOUNT_NOTE, mount)
+                    // Who rode, on what — the only manifest field the phone can set besides
+                    // the mount. Absent when the rider skipped the question.
+                    setup.riderLabel?.let { putExtra(CaptureService.EXTRA_VEHICLE_ID, it) }
+                },
+            )
+        } catch (e: Exception) {
+            // Android 12+ refuses a foreground service started from the background, and
+            // throws rather than failing quietly. Before this, the screen went on to say
+            // RECORDING and the rider rode.
+            abandonAttempt(
+                attemptId, AttemptFailure.SERVICE_NOT_STARTED,
+                "${e.javaClass.simpleName}: ${e.message ?: "no detail"}",
+            )
+            recordState = StepState.Failed(getString(R.string.start_failed_status))
+            log("\nCOULD NOT START: ${e.javaClass.simpleName}: ${e.message}")
+            render()
+            refreshSessions()
+            return
+        }
         recordState = StepState.Running()
         justStopped = false
+        startRequestedAtMs = SystemClock.elapsedRealtime()
+        watchForAStartThatNeverHappens(attemptId)
         // Echo the placement back, so a wrong answer is visible in the log now rather
         // than in a manifest three weeks later.
         log("\nCapturing. Phone: $mount. Rider: ${setup.riderLabel ?: "(not given)"}")
@@ -1041,7 +1103,69 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         render()
     }
 
+    /**
+     * Writes the marker that says a recording was asked for, and returns its id.
+     *
+     * The id is also the name the session log will take, so the marker and the log it
+     * becomes are one row in the list rather than two. Returned even if the write
+     * failed: the service must still name its log something, and a phone whose storage
+     * will not take 80 bytes has a pre-flight problem that is already on screen.
+     */
+    private fun beginAttempt(): String {
+        val now = System.currentTimeMillis()
+        val id = SimpleDateFormat(SessionCatalog.NAME_PATTERN, Locale.ROOT).format(now)
+        if (CaptureAttempts.begin(sessionsDir(), id, now) == null) {
+            log("\nCould not write the attempt marker for $id.")
+        }
+        return id
+    }
+
+    /** Says on the marker why this tap produced no recording. */
+    private fun abandonAttempt(id: String, failure: AttemptFailure, detail: String) {
+        CaptureAttempts.update(sessionsDir(), id, AttemptStage.FAILED, failure, detail)
+        log("\nNOT RECORDING: $failure ($detail)")
+    }
+
+    /**
+     * Catches the failure that has no error at all: the service that never comes up.
+     *
+     * Everything else announces itself — a thrown exception, a dead writer, a refused
+     * sensor. A service that is simply never started by the platform announces nothing,
+     * and that is what 2026-11-13 looks like from the app's side: START pressed, screen
+     * says RECORDING, and `dumpsys` shows no foreground service ever ran. Three seconds
+     * is far longer than the service takes to set its start time (300 ms is enough for
+     * the banner) and far shorter than a session.
+     */
+    private fun watchForAStartThatNeverHappens(attemptId: String) {
+        handler.postDelayed(
+            {
+                val neverStarted = CaptureService.captureStartElapsedNanos == 0L &&
+                    CaptureService.lastCaptureFailure == null &&
+                    recordState is StepState.Running
+                startRequestedAtMs = 0L
+                if (neverStarted) {
+                    abandonAttempt(
+                        attemptId, AttemptFailure.SERVICE_NOT_STARTED,
+                        "no capture service ${START_WATCHDOG_MS / 1000} s after START",
+                    )
+                    recordState = StepState.Failed(getString(R.string.start_failed_status))
+                    handler.removeCallbacks(timerTick)
+                    // Three seconds is long enough for the phone to be in a pocket, so
+                    // the screen is not where this is found out.
+                    CaptureService.notifyCaptureFailed(
+                        this@MainActivity,
+                        getString(R.string.attempt_service_not_started),
+                    )
+                    render()
+                    refreshSessions()
+                }
+            },
+            START_WATCHDOG_MS,
+        )
+    }
+
     private fun stopCapture() {
+        startRequestedAtMs = 0L
         startService(Intent(this, CaptureService::class.java).apply { action = CaptureService.ACTION_STOP })
         recordState = StepState.Done("")
         justStopped = true
@@ -1061,7 +1185,7 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
      * "Saved" over an empty log is how an afternoon gets thrown away unnoticed.
      */
     private fun reconcileWithService() {
-        val failure = CaptureService.lastWriterFailure
+        val failure = CaptureService.lastCaptureFailure
         if (failure != null) {
             recordState = StepState.Idle
             justStopped = false
@@ -1098,6 +1222,12 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
     private fun refreshSessions() {
         sessionsList.removeAllViews()
         val catalog = SessionCatalog.ofDirectory(sessionsDir(), ZoneId.systemDefault())
+        // A marker whose recording holds data has done its job. Never while a capture
+        // is running: that marker is the only thing that would survive the phone being
+        // killed mid-ride, which is precisely when it is needed.
+        if (!recording) {
+            for (name in catalog.staleAttempts) File(sessionsDir(), name).delete()
+        }
         val sendable = catalog.entries.filter { !it.isEmpty }
 
         sendAllButton.visibility = if (sendable.size >= 2) View.VISIBLE else View.GONE
@@ -1138,19 +1268,31 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
             setPadding(0, dp(10), 0, dp(10))
         }
         row.addView(text(entry.label(zone), sizeSp = 16f, colour = Color.WHITE, bold = true))
+        val attempt = entry.attempt
         row.addView(
             text(
-                if (entry.isEmpty) {
+                when {
+                    // A recording the rider started that saved nothing. It says so in
+                    // its own words, with the reason when anything managed to record
+                    // one — a row with no explanation is still better than no row.
+                    attempt != null ->
+                        getString(R.string.session_no_data, getString(AttemptText.reason(attempt)))
                     // Empty sessions from a crash must be visibly different, in words as
                     // well as colour. They are listed, never hidden.
-                    getString(R.string.session_empty)
-                } else {
-                    getString(R.string.session_details, durationText, sizeText)
+                    entry.isEmpty -> getString(R.string.session_empty)
+                    else -> getString(R.string.session_details, durationText, sizeText)
                 },
                 sizeSp = 14f,
                 colour = if (entry.isEmpty) COLOUR_WARN_TEXT else COLOUR_SECONDARY_TEXT,
             ),
         )
+        // The technical half, behind Rider tools: an exception or a provider name helps
+        // whoever is debugging it and means nothing to the rider.
+        if (toolsOpen) {
+            AttemptText.detail(attempt)?.let {
+                row.addView(text(it, sizeSp = 12f, colour = COLOUR_SECONDARY_TEXT))
+            }
+        }
 
         // SEND is the reason this list exists, so it is the dominant button. MAP is the
         // one thing a stranger would want to look at afterwards. Delete is last, smaller
@@ -1208,8 +1350,15 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
         val zone = ZoneId.systemDefault()
         val file = File(sessionsDir(), entry.fileName)
         android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.delete_title)
-            .setMessage(getString(R.string.delete_body, entry.label(zone), sizeLabel(entry.sizeBytes)))
+            .setTitle(if (entry.isAttemptOnly) R.string.delete_attempt_title else R.string.delete_title)
+            .setMessage(
+                if (entry.isAttemptOnly) {
+                    // "Send it first" would be nonsense here: there is nothing to send.
+                    getString(R.string.delete_attempt_body, entry.label(zone))
+                } else {
+                    getString(R.string.delete_body, entry.label(zone), sizeLabel(entry.sizeBytes))
+                },
+            )
             .setPositiveButton(R.string.delete_confirm) { _, _ ->
                 if (recording) return@setPositiveButton
                 val deleted = file.delete() || !file.exists()
@@ -1772,6 +1921,15 @@ public class MainActivity : Activity(), PhoneCheck.Observer {
          * the "checking" state is only shown once the pre-flight has outlasted it.
          */
         const val PREFLIGHT_SHOW_WAIT_MS = 200L
+
+        /**
+         * How long after START to decide the capture service is never coming.
+         *
+         * Long enough that a loaded phone is not called a failure — the service sets
+         * its start time in milliseconds, and the banner already waits 300 ms for it —
+         * and short enough that the rider finds out before they put the phone away.
+         */
+        const val START_WATCHDOG_MS = 3_000L
 
         /**
          * Offsets the mount radios' view ids off zero and off `View.NO_ID`, since
