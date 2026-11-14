@@ -169,3 +169,81 @@ both Note 10 logs are clean. The 2026-11-06 note above attributes such steps to 
 interleave, and these logs also hold more than one provider, but that has not been
 checked here and the count does not scale with length the way it did there. It is ours,
 not the phone's, and it is unexplained.
+
+## 2026-11-14 — the odometer ride, and the first ridden sessions on the Pixel
+
+Two night rides through Indiranagar, Bangalore, on the Pixel 10, trouser pocket,
+rider label `parth duke 390`. **The second carries the first physical distance
+reference this project has ever had: a trip meter reading of 8.1 km.**
+
+Every distance figure before these was checked against another app, another phone or
+a map estimate. `docs/reviews/odometer-ride.html` was written to get exactly this and
+had never been run.
+
+| File | What it is |
+|---|---|
+| `road-bangalore-pixel-s1-20261114.tdblog` | 5 min 23 s, 316 GNSS fixes, 12,897 raw measurements. `INTEGRITY NOT CLEAN` — 1 out-of-order timestamp, on `gnss_clock`. Chord 1.371 km, Doppler 1.295 km. |
+| `road-bangalore-pixel-s2-20261114.tdblog` | 16 min 11 s, 944 GNSS fixes, 40,904 raw measurements, 948,754 records, `INTEGRITY clean`. **Odometer 8.1 km.** |
+
+### What the odometer says
+
+| Method | Distance | Against the trip meter |
+|---|---|---|
+| Doppler integration | **8.005 km** ±0.040 | −1.2 % |
+| chord sum | **8.341 km** ±0.620 | +3.0 % |
+
+`docs/reviews/odometer-ride.html` pre-registered how to read this, before any data
+existed: motorcycle odometers are built to read 3–10 % optimistic, so a correct app
+should land *under* the trip meter. Doppler does. Chord lands above it, which is the
+wrong side. **Doppler is the closer of the two methods**, and this is the first
+evidence on the question that is not another piece of software.
+
+It also pre-registered the failure case: 30–40 % under would mean the Aruani shortfall
+reproducing on a road. We are at −1.2 %. **It does not reproduce.**
+
+Read with two limits. The protocol asked for two phones and a reading per lap; this is
+one phone and one reading, so it is a single comparison rather than the consistency
+check it was designed to be. And chord's ±0.620 is wide enough to exclude nothing,
+while Doppler's ±0.040 is too tight to believe — it propagates the receiver's reported
+speed noise and no systematic term. **The point estimates are the result here, not the
+intervals.**
+
+### What they say about position, which is not one number
+
+Measured against OSM road geometry (870 ways, 3,883 segments), the error splits hard by
+road class, and a single median over all of them hides it:
+
+| Road class | Fixes | Mean offset | Significance |
+|---|---|---|---|
+| primary | 221 | 0.4 m | 1.8 σ — noise |
+| secondary | 143 | 0.2 m | 1.1 σ — noise |
+| **residential** | 59 | **4.2 m east** | **7.3 σ** |
+
+Named: Swamy Vivekananda Road 2.3 m median, 80 Feet Road 1.7 m, against 10th Cross Road
+6.1 m, 12th Cross Road 6.9 m, 4th Cross Road 8.1 m. On a residential street that narrow,
+4 m of lateral offset is most of the road, and it is visible on the phone's map. The
+signature — consistent, lateral, only in the narrow streets — is multipath in a street
+canyon. **It is not a global bias and must not be calibrated out with a constant**: a
+4 m correction would spoil the main roads, where we are already at 0.2–0.4 m.
+
+Two things unseparated: 59 residential fixes is a thin sample, and OSM's own geometry
+for small residential roads is less reliable than for main roads, so some of the 4.2 m
+may be the map rather than us. Riding one cross-road loop twice would separate them.
+
+The method was checked before being believed: displacing the whole track 15 m east
+drives the median from 2.4 m to 5.3 m, 30 m east to 9.6 m, 85 m north-east to 13.2 m.
+In a dense grid every point is near *some* way, so without that control the figure
+would have meant nothing.
+
+### Carrier phase, which changes what docs/13 assumed
+
+`road-bangalore-pixel-s2-20261114.tdblog` reads **`READY — this session can support
+TDCP`**: 368 navigation messages, receiver clock present, 47.3 % of measurements
+carrying a valid ADR, **20.2 valid per epoch** against the 3 a velocity solution needs,
+dual-frequency across BEIDOU, GALILEO, GLONASS, GPS, QZSS and SBAS.
+
+`docs/13-metrics-feasibility.html` says "do not plan on TDCP improving this row". That
+was written on Note 10 data, where Aruani gave 6.2–15.4 % valid ADR. On the Pixel the
+figure is three to seven times better. The sentence is now out of date and the row is
+worth re-opening — carrier phase improves the *shape* between fixes, which is the gap
+that matters for a corner line.
