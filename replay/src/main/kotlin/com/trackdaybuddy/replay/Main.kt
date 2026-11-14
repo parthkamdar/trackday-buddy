@@ -18,6 +18,8 @@ tdb - trackday-buddy replay harness
 usage:
   tdb inspect <session.tdblog>    summarise a raw session log
   tdb fixes   <session.tdblog>    dump the GNSS fixes as CSV, for diagnosis
+                                  [--provider gps|fused|gps-legacy]  default: every
+                                                 stream, each row saying which
   tdb imu     <session.tdblog>    dump accel and gyro as CSV   [--every N]
   tdb laps    <session.tdblog>    ingest and time laps   --track <t.tdbtrack>
   tdb compare <session.tdblog>    our lap times against another system's
