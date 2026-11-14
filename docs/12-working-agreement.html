@@ -127,6 +127,16 @@ Date · Status: proposed | accepted | superseded by NNNN
 <li><code>.mapbox-token</code> — a public <code>pk....</code> token. Without it the app builds and runs, the map draws from geometry, and <em>Download track maps</em> fails with "this build has no Mapbox token". Nothing breaks; the satellite backdrop is simply absent, which is ADR 0006's rule holding. Put it in place before building an APK you intend to take to a trackday.</li>
 </ul></li>
 <li><strong>No absolute paths</strong> anywhere in committed code or config.</li>
+<li><strong>A new fixture is a change to the tests, so re-run the gate with
+<code>--rerun-tasks</code> after adding or changing one.</strong>
+<code>FixOrderingFixtureTest</code> walks <em>every</em> committed fixture, so a file added
+to <code>tests/fixtures/sessions/</code> changes what the suite examines without touching a
+line of test code. And the fixture directory is <strong>not a declared Gradle input</strong>
+— the tests find it by walking up from <code>user.dir</code> — so its bytes are not in the
+task's cache key and a cached pass outlives the change. <em>Measured 2026-11-15:</em> the
+plain gate passed in a worktree minutes before <code>--rerun-tasks</code> failed on
+<code>main</code>, over fixtures committed the day before. Until an <code>inputs.dir</code>
+closes that, the <code>--rerun-tasks</code> run is the one that means anything.</li>
 <li><strong>CI is the arbiter.</strong> If it passes in GitHub Actions, the machines agree. Any "works on my machine" is a bug in the build, not a quirk to live with.</li>
 <li><strong>Git LFS for fixtures, and on a fresh machine this is the step that bites.</strong> <code>git lfs pull</code> is part of the start ritual precisely because forgetting it produces confusing test failures. <strong>Measured 2026-11-15: <code>tests/fixtures/sessions/</code> is 309&nbsp;MB</strong> across sixteen session logs, the two 2026-11-14 Pixel rides alone being 30&nbsp;MB. <strong>Install <code>git-lfs</code> before cloning</strong> — <code>brew install git-lfs</code> on macOS, then <code>git lfs install</code> inside the clone (<a href="dev-setup.html">dev-setup</a>). A clone made without it checks the fixtures out as <strong>132-byte pointer files</strong>, and the failure is not obvious: <code>:core</code>'s <code>FixOrderingFixtureTest</code> skips with a message naming the cause, while <code>:replay</code>'s <code>MapAnywhereTest</code> throws <code>bad magic — not a tdblog file</code> from three frames down, and so does <code>./tdb ride</code> on a fixture. A worktree needs its own <code>git lfs pull</code>.</li>
 <li><strong>One branch at a time across both machines.</strong> Do not start parallel work on the two laptops; the merge cost is not worth it for a solo project. <strong>This is about machines, not about sessions on one machine</strong> — parallel sessions in git worktrees on a single machine are how the work is now split, and <code>CLAUDE.md</code>'s <em>Orchestrating other sessions</em> is the rule for that: split by files with no two allowlists intersecting, then merge every branch into one integration branch and run the whole gate once before believing any of it.</li>

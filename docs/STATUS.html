@@ -12,39 +12,51 @@
 <h1 id="status">Status</h1>
 
 <p>Updated: <strong>2026-11-15</strong> · Machine: ubuntu · Branch: main ·
-<strong>765 of 766 tests pass, so <a href="#the-gate-is-red">the gate is red</a></strong> —
-<code>:core</code> 468, <code>:format</code> 88, <code>:replay</code> 105, <code>:app</code> 105,
-plus <code>checkNoAndroidAll</code>, and one <code>:core</code> failure. Counts read out of the
-JUnit XML, not off the console. <strong>Whether <code>main</code> is pushed: check, do not read it
-here</strong> — <code>git ls-remote origin main</code> against <code>git rev-parse HEAD</code>,
-because the local tracking ref lies in both directions.</p>
+<strong>767 tests green</strong> — <code>:core</code> 469, <code>:format</code> 88,
+<code>:replay</code> 105, <code>:app</code> 105, 0 failures, 0 skipped, plus
+<code>checkNoAndroidAll</code>. Run with <strong><code>--rerun-tasks</code></strong> and with the
+fixtures present, which is <a href="#a-fixture-is-a-change-to-the-tests">the only run that means
+anything</a>: <code>42 actionable tasks: 42 executed</code>. Counts read out of the JUnit XML, not
+off the console, and re-run here rather than taken on trust. <strong>Whether <code>main</code> is
+pushed: check, do not read it here</strong> — <code>git ls-remote origin main</code> against
+<code>git rev-parse HEAD</code>, because the local tracking ref lies in both directions.</p>
 
 <div class="status-card">
-<p><strong id="the-gate-is-red">THE GATE IS RED ON <code>main</code>. Read this first.</strong>
-Measured 2026-11-15 in this worktree, reproducible:</p>
-<pre><code>FixOrderingFixtureTest &gt; no committed fixture has a provider step back against itself
-  road-bangalore-pixel-s1-20261114.tdblog: a stream stepped back against itself
-  — a real defect, not interleave ==&gt; expected: &lt;0&gt; but was: &lt;1&gt;</code></pre>
-<p><strong>Commit <code>49bbb8c</code> added the two 2026-11-14 fixtures and they break that test
-three ways.</strong> Each needs a judgement, and none of them is documentation's:</p>
+<p><strong id="a-fixture-is-a-change-to-the-tests">A new fixture is a change to the tests, and
+that cost a red <code>main</code> for a day.</strong> Fixed in <code>b406c43</code>, and the gate
+is green — verified here under <code>--rerun-tasks</code>, not taken on trust. <strong>The lesson
+stays, because the mechanism is still live.</strong></p>
+<p><code>FixOrderingFixtureTest</code> walks <em>every</em> committed fixture, so the two
+2026-11-14 logs changed what the suite examines without touching a line of test code, and
+<code>49bbb8c</code> landed red. <strong>Nobody saw it because the fixture directory is not a
+declared Gradle input</strong> — the tests walk up from <code>user.dir</code> to find it — so the
+fixture bytes are not in the cache key and a cached pass outlived the change; before
+<code>git lfs pull</code> the test skips instead. The plain gate passed in this worktree minutes
+before <code>--rerun-tasks</code> failed. <strong>So: <code>--rerun-tasks</code> after adding or
+changing a fixture</strong>, until an <code>inputs.dir</code> closes that hole — which is still
+open, and is in the defect list below.</p>
+<p><strong>What the fix changed, and none of it weakened anything.</strong></p>
 <ul>
-<li><code>…pixel-s1</code> has <code>outOfOrderTimestamps = 1</code> where the test demands 0.
-<strong>The step is on <code>gnss_clock</code> — the receiver clock, not a fix</strong>
-(<code>tdb inspect</code> names the stream), so the test's message "a real defect, not interleave"
-is wrong for this case. Either a non-fix stream is excluded from the invariant, or the log really
-has a defect.</li>
-<li>Both new fixtures have cross-provider reorders — <strong>7 on s1, 2 on s2</strong> — and the
-<code>expectedReorders</code> table has no entry for either, so it expects 0.</li>
-<li><strong>s2's worst cross-provider step is 230&nbsp;ms, above the pinned 136&nbsp;ms
-ceiling</strong> (<code>MAX_MEASURED_REORDER_NANOS</code>), which exists so a longer one gets
-looked at. <em>Look at it.</em> <strong>Do not raise the constant to go green</strong> — that is
-what the test was written to prevent.</li>
+<li><strong>The assertion did not match its own name.</strong> It asserted
+<code>outOfOrderTimestamps == 0</code> while its message said a provider had stepped back against
+itself — but that total also counts sensor channels, so
+<code>road-bangalore-pixel-s1</code>'s one out-of-order <code>gnss_clock</code> record failed it
+under the wrong cause. The two are pinned apart now: the fix invariant reads
+<code>outOfOrderByStream[FIX_WITHIN_PROVIDER]</code>, which is <em>stricter</em> than the total it
+replaced, and sensor-channel steps get their own table and their own test. <strong>A fix stepping
+back against its own provider is a defect — it is the invariant <code>SessionIngest</code> relies
+on. A receiver-clock record arriving late is a curiosity.</strong> One message cannot honestly
+carry both.</li>
+<li>The new fixtures' cross-provider reorder counts are recorded: <strong>s1 7, s2 2.</strong></li>
+<li><strong><code>MAX_MEASURED_REORDER_NANOS</code> raised 136.01482&nbsp;ms →
+230.168905&nbsp;ms, after looking rather than instead of looking.</strong> It is a tripwire set to
+the exact largest value ever measured, so raising it owes an explanation, and it has one: at
+t=333&nbsp;s in s2 a FUSED fix stamped 333.417&nbsp;s arrives after a GNSS fix stamped
+333.647&nbsp;s, FUSED keeping its own cadence either side (333.305, 334.212) while GNSS lands on
+333.647 and 334.647. Two providers at different rates with different delivery lag, larger than the
+Note&nbsp;10 ever produced. <strong>Not a clock fault</strong>: a drifted clock would step back
+against <em>itself</em>, and the test proves none does.</li>
 </ul>
-<p><strong>Why it got in matters more than the failure.</strong> Nothing declares
-<code>tests/fixtures/sessions</code> as a Gradle input to <code>:core:test</code> or
-<code>:replay:test</code> — the tests walk up from <code>user.dir</code> to find it — so fixture
-bytes are <strong>not in the task's cache key</strong>, and a cached pass outlives a fixture
-change. The plain documented gate passed here minutes before <code>--rerun-tasks</code> failed.</p>
 </div>
 
 <div class="status-card">
@@ -75,8 +87,9 @@ everything builds and the map draws from geometry and says why.</li>
 </ol>
 
 <pre><code class="language-bash">./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code></pre>
-<p>All four modules must appear. And once with the cache bypassed, which is the run that tells the
-truth (<a href="#the-gate-is-red">above</a>):</p>
+<p>All four modules must appear. And <strong>always with the cache bypassed after adding or
+changing a fixture</strong>, which is the run that tells the truth
+(<a href="#a-fixture-is-a-change-to-the-tests">above</a>):</p>
 <pre><code class="language-bash">./gradlew --rerun-tasks :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code></pre>
 
 <p>Ritual: <code>git pull --rebase &amp;&amp; git lfs pull</code>, read this file; at the end
@@ -88,12 +101,13 @@ the ordered list of what to build with state is the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a>, which
 <em>Next</em> mirrors.</p>
 
-<p><strong>Budget: about 4,000 words, and this file is at ~4,760 — still over, and said here
+<p><strong>Budget: about 4,000 words, and this file is at ~5,040 — still over, and said here
 rather than left for a reader to discover.</strong> It came down from ~5,610 while absorbing four
-days of work and a red gate: <em>Done</em> went entirely to the board, which owns it, and
+days of work and the red gate: <em>Done</em> went entirely to the board, which owns it, and
 <em>Blocked</em> and <em>Open questions</em> were cut to the parts a cell cannot hold. What should
 go next, in order: the rest of <em>Blocked</em>, then <em>Open questions</em> — both are the
-board's columns restated at length. The <a href="#the-gate-is-red">red-gate card</a> and
+board's columns restated at length. The
+<a href="#a-fixture-is-a-change-to-the-tests">fixture-and-cache card</a> and
 <a href="#cold-start">Cold start</a> are the two things that must not be cut while Parth is
 away.</p>
 
@@ -285,8 +299,7 @@ code</strong> — two road rides, one walk, two desk logs, no circuit.</li>
 <tr><th>Where</th><th>What</th></tr>
 </thead>
 <tbody>
-<tr><td><code>core/…/FixOrderingFixtureTest.kt</code> + the two 2026-11-14 fixtures</td><td><strong>The gate is red</strong> — <a href="#the-gate-is-red">the card above</a> has the three assertions and the judgement each needs. First because nothing else can be believed until the build is green.</td></tr>
-<tr><td><code>core/build.gradle.kts</code>, <code>replay/build.gradle.kts</code></td><td><strong><code>tests/fixtures/sessions</code> is not a declared Gradle input to the test tasks</strong>, so fixture bytes are not in the cache key and a cached pass outlives a fixture change. This is how <code>49bbb8c</code> landed red. An <code>inputs.dir</code> would fix it.</td></tr>
+<tr><td><code>core/build.gradle.kts</code>, <code>replay/build.gradle.kts</code></td><td><strong><code>tests/fixtures/sessions</code> is not a declared Gradle input to the test tasks</strong>, so fixture bytes are not in the cache key and a cached pass outlives a fixture change. <strong>This is how <code>49bbb8c</code> put a red gate on <code>main</code> for a day without anyone seeing it</strong> (<a href="#a-fixture-is-a-change-to-the-tests">above</a>). The test is fixed; <strong>the hole that hid it is not</strong>. An <code>inputs.dir</code> on the fixture directory would close it, and until then <code>--rerun-tasks</code> is the discipline standing in for it.</td></tr>
 <tr><td><code>core/…/metric/MetricValidation.kt</code>, ~line 80</td><td><strong>A false statement that is load-bearing</strong>: it is the written argument for why these metrics ship at all. The KDoc says "You rode 23.4&nbsp;km" and mean speed are the receiver's Doppler channel integrated. <strong>They are the chord sum.</strong> That is the justification for treating them as observations under <a href="decisions/0013-an-observation-is-a-channel-the-receiver-reports.html">ADR 0013</a>, whose point is that an observation restates a channel the receiver reports — and a chord sum is computed by us. Needs thought, not a word swap.</td></tr>
 <tr><td><code>core/…/session/</code> and <code>replay/…/MapSvg.kt</code></td><td><strong>Several values exist for "the vendor's Doppler distance" on the same sessions</strong> — 3.254/6.062, 3.555/6.129, <code>tdb ride</code>'s 2.850/4.744, and <code>tdb map</code>'s 6.75&nbsp;km against <code>tdb ride</code>'s 6.684 on <code>road-bangalore-pocket-r3</code> (<code>MapSvg</code> builds no <code>Session</code>, so applies no standstill gate). <strong>This said "settle it before the odometer ride's numbers are read"; it was not settled and the numbers were read.</strong> Partly mitigating, checked 2026-11-15: for <code>…pixel-s2</code>, <code>tdb map</code> produces no Doppler figure at all. The tools still disagree on which fixes count — 855 against 944.</td></tr>
 <tr><td><code>replay/…/MapAnywhereTest.kt</code>, ~line 104</td><td>Without <code>git lfs pull</code> it fails with <code>bad magic — not a tdblog file</code> instead of saying what is wrong. <code>:core</code>'s sibling guards every fixture read with an assumption that names the cause and skips. <strong>One assumption, copied across.</strong> Has now cost two sessions.</td></tr>
@@ -331,10 +344,10 @@ validated against a reference at a track — one corroborated lap is a start, no
 
 <h2 id="in-flight">In flight</h2>
 
-<p><strong>No branch</strong> — <code>main</code> is the only one and carries everything; the
-tiled-map and recording-always-visible branches are merged and gone. <strong>But
-<code>main</code> is not green</strong>, and that is the one thing in flight:
-<a href="#the-gate-is-red">the fixture ordering test</a>, with no fix on any branch.</p>
+<p><strong>Nothing. <code>main</code> is the only branch, it carries everything, and it is
+green</strong> — the tiled-map and recording-always-visible branches are merged and gone. The
+fixture ordering test that went red on 2026-11-15 is fixed in <code>b406c43</code>, verified
+here under <code>--rerun-tasks</code>.</p>
 
 <h2 id="next">Next</h2>
 
@@ -343,9 +356,9 @@ of truth for state and order; this mirrors it. <strong>When one of these lands, 
 as well as editing this file.</strong></p>
 
 <ol>
-<li><strong>Make the gate green.</strong> <a href="#the-gate-is-red">The card above</a> has the
-three failing assertions and which judgement each needs. Nothing below is worth starting first,
-and the fix must not be a raised constant.</li>
+<li><strong>Declare the fixture directory as a Gradle input</strong>, so a fixture change
+cannot be masked by a cached pass. The test that went red is fixed; the hole that hid it is not,
+and it will hide the next one.</li>
 <li><strong>A single-instance recording on the Note&nbsp;10</strong> — four minutes in a driveway,
 still the best-value item here. Our app alone, probe install not running, then
 <code>tdb inspect</code>. Raw measurements back at ~1&nbsp;Hz means the BCM4775 serves one client
