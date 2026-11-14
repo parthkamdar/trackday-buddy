@@ -32,7 +32,9 @@
 <hr>
 <h2 id="2-docsstatusmd">2. <code>docs/STATUS.html</code></h2>
 <p>Short, current, no history. Git holds the history.</p>
-<p><strong>Hard limit: 200 lines.</strong> Not a style note — an enforceable one. This file reached 967 lines by being appended to every session and never pruned, at which point the onboarding it exists to provide cost ~15k tokens and nobody read to the end. Pruning is part of updating it: a session that adds to the top takes something off the bottom.</p>
+<p><strong>Hard limit: about 4,000 words.</strong> Not a style note — an enforceable one. This file reached 967 lines by being appended to every session and never pruned, at which point the onboarding it exists to provide cost ~15k tokens and nobody read to the end. Pruning is part of updating it: a session that adds to the top takes something off the bottom.</p>
+<p><strong>Why words and not lines, corrected 2026-11-15.</strong> This section said <em>200 lines</em>, which was a markdown-era measure and stopped meaning anything when <code>docs/</code> became HTML — one paragraph is one line, and the file has been three to four times over that count for weeks without anyone treating it as the breach it technically was. The quantity that matters is how much an agent has to read before it can start, so the budget is stated in words, and <code>STATUS.html</code> states its own current figure at the top so a reader can see the overrun rather than discover it.</p>
+<p><strong>And it has a <em>Done</em> section, which §4 below used to forbid.</strong> It is allowed, narrowly: only items that <em>change how you read the code today</em>. The full record of every finished item is the Notion board, which is the source of truth for state and order; <code>git log</code> is the history. Anything in <em>Done</em> that fails that test is the first thing to prune.</p>
 <p>Where things go when they come off:</p>
 <ul>
 <li><strong>what happened</strong> → nowhere. <code>git log</code> has it.</li>
@@ -40,6 +42,7 @@
 <li><strong>why we chose it</strong> → an ADR in <a href="decisions/">decisions/</a></li>
 <li><strong>what the code is held to</strong> → <a href="10-product-spec.html">10-product-spec.html</a>, with a section number, because source cites it</li>
 </ul>
+<p><strong>The skeleton</strong> — written as markdown headings here because it is a structure, not a file to copy; <code>STATUS.html</code> is HTML like everything else under <code>docs/</code>, and every heading needs an explicit <code>id</code> because other pages link to them.</p>
 <pre><code class="language-markdown"># Status
 
 Updated: &lt;date&gt; · Machine: &lt;ubuntu|mac&gt; · Branch: &lt;branch&gt;
@@ -106,7 +109,8 @@ Date · Status: proposed | accepted | superseded by NNNN
 <p>Then read <code>docs/STATUS.html</code>. That is the entire onboarding.</p>
 <p><strong>End of every session, without exception:</strong></p>
 <ol>
-<li>Update <code>docs/STATUS.html</code> — Now / In flight / Next / Blocked / Open questions, and <strong>prune it back under 200 lines</strong>. There is no "Done" section: that is <code>git log</code>.</li>
+<li>Update <code>docs/STATUS.html</code> — Now / In flight / Next / Blocked / Open questions, and <strong>prune it back under the word budget in <a href="#2-docsstatusmd">§2</a></strong>. <em>Done</em> holds only what changes how you read the code today; the record of every finished item is the Notion board, and the history is <code>git log</code>.</li>
+<li><strong>Move the Notion board as well.</strong> A session that finishes or changes what is being built updates the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a> too. <code>STATUS.html</code> mirrors the board's running order so an agent can start without Notion; the board is where state lives, and nothing in a git repo reminds you to touch it.</li>
 <li>Write an ADR if a real decision was made.</li>
 <li>Commit everything, including work in progress. A <code>wip:</code> commit on a branch is infinitely better than uncommitted work stranded on the other machine.</li>
 <li>Push.</li>
@@ -124,8 +128,8 @@ Date · Status: proposed | accepted | superseded by NNNN
 </ul></li>
 <li><strong>No absolute paths</strong> anywhere in committed code or config.</li>
 <li><strong>CI is the arbiter.</strong> If it passes in GitHub Actions, the machines agree. Any "works on my machine" is a bug in the build, not a quirk to live with.</li>
-<li><strong>Git LFS for fixtures.</strong> Raw sessions are tens of MB. <code>git lfs pull</code> is part of the start ritual precisely because forgetting it produces confusing test failures.</li>
-<li><strong>One branch at a time across both machines.</strong> Do not start parallel work on the two laptops; the merge cost is not worth it for a solo project.</li>
+<li><strong>Git LFS for fixtures, and on a fresh machine this is the step that bites.</strong> <code>git lfs pull</code> is part of the start ritual precisely because forgetting it produces confusing test failures. <strong>Measured 2026-11-15: <code>tests/fixtures/sessions/</code> is 309&nbsp;MB</strong> across sixteen session logs, the two 2026-11-14 Pixel rides alone being 30&nbsp;MB. <strong>Install <code>git-lfs</code> before cloning</strong> — <code>brew install git-lfs</code> on macOS, then <code>git lfs install</code> inside the clone (<a href="dev-setup.html">dev-setup</a>). A clone made without it checks the fixtures out as <strong>132-byte pointer files</strong>, and the failure is not obvious: <code>:core</code>'s <code>FixOrderingFixtureTest</code> skips with a message naming the cause, while <code>:replay</code>'s <code>MapAnywhereTest</code> throws <code>bad magic — not a tdblog file</code> from three frames down, and so does <code>./tdb ride</code> on a fixture. A worktree needs its own <code>git lfs pull</code>.</li>
+<li><strong>One branch at a time across both machines.</strong> Do not start parallel work on the two laptops; the merge cost is not worth it for a solo project. <strong>This is about machines, not about sessions on one machine</strong> — parallel sessions in git worktrees on a single machine are how the work is now split, and <code>CLAUDE.md</code>'s <em>Orchestrating other sessions</em> is the rule for that: split by files with no two allowlists intersecting, then merge every branch into one integration branch and run the whole gate once before believing any of it.</li>
 </ul>
 <h2 id="6-claudemd">6. <code>CLAUDE.md</code></h2>
 <p>Lives at the repo root and is loaded automatically by Claude Code on both machines. It holds the principles in compressed form, the architecture in one diagram, the conventions, and a pointer to <code>STATUS.html</code>. It is the reason a fresh session on the other laptop is productive in one message instead of ten.</p>

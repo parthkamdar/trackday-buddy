@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ride protocol — the odometer ride, two phones</title>
+<title>Ride protocol — the odometer ride, partly run</title>
 <link rel="stylesheet" href="../style.css">
 </head>
 <body>
@@ -12,9 +12,53 @@
 <h1 id="ride-protocol-the-odometer-ride">Ride protocol — the odometer ride: two phones, one loop ridden twice</h1>
 
 <p class="lede">For you, on the bike. <strong>Our app on the Pixel&nbsp;10 <em>and</em> the
-Note&nbsp;10 at the same time</strong>, against the bike's own odometer. <strong>Undated: it is
-the next ride, whenever it happens.</strong> It is the only thing that discriminates between our
-two distance methods, and it has become more valuable since it was first written, not less.</p>
+Note&nbsp;10 at the same time</strong>, against the bike's own odometer. <strong>Partly run on
+2026-11-14 — one phone, one reading — and still open for the two halves that were not.</strong>
+Undated: it is the next ride, whenever it happens.</p>
+<div class="status-card">
+<p><strong>PARTLY RUN — 2026-11-14. The headline question is answered; the two halves that made
+it a protocol are not.</strong> What was ridden: <strong>one phone</strong> (the Pixel&nbsp;10,
+trouser pocket), two separate night rides through Indiranagar, and <strong>one trip meter
+reading</strong> — 8.1&nbsp;km on the 16&nbsp;min&nbsp;11&nbsp;s session. Both logs are committed
+fixtures. The result and its caveats are in
+<a href="../16-what-we-measured.html#bangalore-roads-2026-11-14--the-first-physical-distance-reference">16</a>;
+this card is what it means for the page you are reading.</p>
+
+<p><strong>The result.</strong> Doppler 8.005&nbsp;km, <strong>−1.2&nbsp;%</strong> against the
+trip meter; chord sum 8.341&nbsp;km, <strong>+3.0&nbsp;%</strong>.
+<a href="#3-the-odometer">§3</a>'s card was written before any data existed and it reads cleanly:
+a correct app should land <em>under</em> an odometer, so <strong>Doppler is on the right side of
+it and chord is not</strong>. §3 also pre-registered 30–40&nbsp;% under as the Aruani shortfall
+reproducing on a road. <strong>It does not reproduce.</strong></p>
+
+<table>
+<thead>
+<tr><th>What this page asked for</th><th>State</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>§3 — a trip meter comparison</strong></td><td><strong>RUN</strong>, once. The headline, and the first physical distance reference this project has had.</td></tr>
+<tr><td><strong>§1 — one loop, ridden twice, a reading per lap</strong></td><td><strong>NOT RUN.</strong> Two different rides, one reading. So there is <strong>no repeatability number</strong> — which §1 argued was the <em>cleaner</em> of the two, because it carries no reference error at all. Still wanted.</td></tr>
+<tr><td><strong>§2 — two phones, swapped between laps</strong></td><td><strong>NOT RUN.</strong> One phone. So the device comparison is untouched and the walk's 1.208-against-0.981 is <strong>still unresolved</strong>: we now know that on the Pixel both methods bracket a trip meter, and nothing new about the Note&nbsp;10.</td></tr>
+<tr><td><strong>§4 — the second-consumer toggle, five blocks</strong></td><td><strong>NOT RUN.</strong> It is a Note&nbsp;10 section and the Note&nbsp;10 did not go.</td></tr>
+<tr><td><strong>§0 row 5 — the single-instance Note&nbsp;10 raw-channel check</strong></td><td><strong>NOT RUN</strong>, and it is still four minutes in a driveway. It remains the cheapest open item this project has.</td></tr>
+</tbody>
+</table>
+
+<p><strong>So this page stays open, and what it is for has narrowed.</strong> Ride it again for
+<strong>§1 and §2</strong> — the same loop twice, both phones, swapped — and the toggle in §4 if
+the Note&nbsp;10 is out anyway. The absolute comparison in §3 has been made once; a second
+reading on the same bike is worth little next to a repeatability pair.</p>
+
+<p><strong>One thing to carry into the re-ride, learned from the 2026-11-14 data.</strong> The
+position error <strong>splits by road class</strong> — 0.2–0.4&nbsp;m mean offset on main roads
+against 4.2&nbsp;m in a residential street canyon
+(<a href="../16-what-we-measured.html#position-error-splits-by-road-class">16</a>). So
+<strong>pick the loop's road mix deliberately and write it down</strong>, because a loop that is
+mostly cross-roads and a loop that is mostly 80 Feet Road are not the same experiment. Riding one
+cross-road loop twice would separate our error from OSM's own geometry, which is the one thing
+nothing here has separated.</p>
+</div>
+
 
 <div class="status-card">
 <p><strong>This page was written for 2026-11-09 and that ride did not happen. Rewritten
@@ -169,6 +213,13 @@ very big deal (<a href="../17-first-trackday-rca.html#f8--our-distance-under-rea
 If we read <em>over</em> it, something is wrong with us.</p>
 <p>At Aruani the odometer and RaceChrono agreed to 1–4&nbsp;%, which is the one piece of evidence
 that this bike's odometer is not wildly out.</p>
+<p><strong>Run once, 2026-11-14, and this card held up.</strong> Doppler read
+<strong>−1.2&nbsp;%</strong> and chord <strong>+3.0&nbsp;%</strong> against an 8.1&nbsp;km trip
+meter. By the rule written above: Doppler is under and so is consistent with a correct app;
+chord is <em>over</em>, which is the side that means something is wrong with us; and the
+30–40&nbsp;% failure case did not appear. <strong>Read with its limits</strong> — one reading,
+one phone, two different rides rather than one loop twice, so no repeatability number exists
+(<a href="../16-what-we-measured.html#what-the-odometer-says">16</a>).</p>
 </div>
 
 <hr>
@@ -383,11 +434,15 @@ primary</strong> (<a href="../decisions/0021-the-pixel-10-is-the-primary-device.
 0021</a>), on capability evidence rather than on anything a road ride could show. This ride does
 not revisit it. What it <em>can</em> do is give the primary device its <strong>first ridden
 session</strong>, which nothing else has.</li>
-<li><strong>Whether the chord-over-Doppler gap is a receiver artefact — not on its own.</strong>
-The ride gives one trip-meter reading per lap per phone, which is a reference of unknown bias
-(§3). If one phone's two methods bracket the odometer and the other's do not, that is strong;
-if both phones read the same, the walk's 1.208-against-0.981 needs another explanation. Either
-way it is <strong>one bike, one odometer, two laps</strong> — not a calibration.</li>
+<li><strong>Whether the chord-over-Doppler gap is a receiver artefact — not on its own, and
+the 2026-11-14 ride did not settle it.</strong> The ride gives one trip-meter reading per lap per
+phone, which is a reference of unknown bias (§3). If one phone's two methods bracket the odometer
+and the other's do not, that is strong; if both phones read the same, the walk's
+1.208-against-0.981 needs another explanation. Either way it is <strong>one bike, one odometer,
+two laps</strong> — not a calibration. <strong>What the one-phone run gave:</strong> on the Pixel,
+chord ÷ Doppler is 1.042 and <em>both</em> methods land within 3&nbsp;% of a trip meter. The
+Note&nbsp;10 was not ridden, so the half of the comparison that would mean something is still
+missing.</li>
 <li><strong>Whether the odometer is accurate.</strong> It is a reference of unknown bias, and this
 ride does not calibrate it.</li>
 </ul>

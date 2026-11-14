@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0022 — The backdrop is tiled and zoomable</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0022--the-backdrop-is-tiled-and-zoomable">0022 — The backdrop is tiled and zoomable, and that costs the one-file paddock case</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth approved it knowing the cost</strong></li>
+<li><strong>Date:</strong> 2026-11-13, shipped in <code>5257c87</code>; the two device defects
+in <code>c0678f1</code> after it was driven on a Pixel&nbsp;10</li>
+<li><strong>Amends:</strong> <a href="0012-a-backdrop-is-framed-on-the-track-not-on-the-screen.html">ADR 0012</a>,
+whose <em>"a track's imagery is therefore one file"</em> no longer describes the map a rider
+opens. 0012's framing function is untouched and still used.</li>
+<li><strong>Does not touch:</strong>
+<a href="0006-satellite-backdrop-with-an-offline-data-layer.html">ADR 0006</a>'s load-bearing
+half — <em>no value a rider is shown may be computed from, or blocked by, a tile or a network
+call</em>. That rule is <a href="#what-is-unchanged">unchanged and still structural</a>.</li>
+<li><strong>Does not touch:</strong> <a href="../00-principles.html">00-principles.html</a>.
+The backdrop is presentation; the data layer is where the principles bind.</li>
+</ul>
+
+<div class="status-card">
+<p><strong>What this ADR is for.</strong> The change shipped before it was written, so this
+records a decision already taken rather than opening one. It exists because the thing given up
+is not visible in the diff: <strong>ADR 0012 chose one static image per track on purpose</strong>,
+and anyone reading 0012 alone will now be reading a plan the code no longer follows.</p>
+</div>
+
+<h2 id="context">Context</h2>
+
+<p>ADR 0012 made the backdrop's framing a pure function of the ground, so a track's imagery is
+one file that can be fetched at home over wi-fi and is therefore present in a paddock with no
+signal. That worked, and it bought the paddock case ADR 0011's cache had failed to deliver.</p>
+
+<p><strong>What it cannot do is zoom.</strong> One image answers exactly one framing, and the
+pixels for a closer look were never in the file. Measured 2026-11-13: a 6.75&nbsp;km city ride
+resolves at <strong>3.7&nbsp;m per pixel</strong> in a single image capped at 1280&nbsp;px. At
+that scale a street is a smudge and the rider cannot tell which road they took. A map a rider
+cannot zoom is a map they look at once.</p>
+
+<p>Two smaller things were wrong in the same area and are fixed with it.
+<code>MercatorView.SATELLITE_MAX_ZOOM</code> was <strong>17</strong>, from a note recording that
+Aruani had no imagery above it. <strong>That note was wrong.</strong> Measured 2026-11-13,
+Aruani and Bangalore are both sharp at <strong>zoom 18</strong> and visibly upsampled at 19 — a
+z19 tile of the same ground comes back at a third of the bytes. The cap is now 18, which took
+the Aruani render from 217×185 to <strong>555×508</strong> over the same ground. And satellite
+imagery from 500&nbsp;m up is an undifferentiated grey mat on a road ride, where what the rider
+wants is which roads they took.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>The map's backdrop is a Web&nbsp;Mercator tile pyramid fetched for whatever the rider
+is currently looking at, in one of two styles.</strong></p>
+
+<ul>
+<li><code>core/map/TileGrid.kt</code> — which tiles a view needs, in <code>:core</code>, with no
+Android in it.</li>
+<li><code>app/TileBackdrop.kt</code> — fetch, disk cache under
+<code>&lt;externalFilesDir&gt;/tiles/&lt;style&gt;/&lt;zoom&gt;/</code>, a 48&nbsp;MB in-memory
+LRU, and the mosaic.</li>
+<li>Two styles: <code>SATELLITE</code> (<code>satellite-v9</code>, ceiling zoom <strong>18</strong>,
+JPEG) for a track, and <code>STREETS</code> (<code>navigation-night-v1</code>, ceiling zoom
+<strong>20</strong>, PNG, vector-rendered so it stays sharp) for a road ride. The rider switches
+with one button, and the ceiling moves with the style.</li>
+<li>Drag pans, double-tap and <code>+</code>/<code>−</code> zoom. Tiles at <code>@2x</code>, the
+same density convention <code>BackdropFrame.IMAGE_DENSITY</code> already used, so a mosaic drops
+into <code>MapView.Overlay</code> without the projection or the fit changing.</li>
+<li><strong><code>Backdrop.kt</code>, the single-image path, is deliberately kept</strong> and is
+still what <code>LapDetailActivity</code> and <em>Download track maps</em> use.</li>
+</ul>
+
+<p><strong>Both styles go through the Styles tile endpoint, satellite included.</strong> The
+raster source <code>v4/mapbox.satellite</code> is the more direct route and this token cannot use
+it: checked 2026-11-13, it answered <strong>429 on four attempts over two minutes</strong> while
+<code>styles/v1/mapbox/satellite-v9/tiles/…</code> served the same ground from the same token in
+the same minute. A 429 rather than a 403 makes that look like rate limiting. It is in
+<code>TileBackdrop.Style.url</code>'s KDoc so the next person does not retry it for an hour.</p>
+
+<h2 id="what-this-gives-up">What this gives up, and it is the point of writing this down</h2>
+
+<p><strong>"Already downloaded" stops being a single yes or no.</strong> A tiled backdrop is many
+files whose set changes as the rider zooms. ADR 0012's one-file property was what made
+<em>Download track maps</em> a complete answer; it no longer is.</p>
+
+<p>Concretely, and this is the regression to know:
+<strong><em>Download track maps</em> still fetches the single static image, not tiles.</strong>
+<code>MainActivity.downloadTrackMaps</code> calls <code>Backdrop.fetch</code> over each track's
+bounds. So a rider who presses it at home and then opens the zoomable map in a paddock with no
+signal gets <strong>blank squares at every zoom they have not already browsed</strong>. For a
+track the rider has never browsed at that zoom, <strong>the no-signal case is worse than it was
+before this change</strong>.</p>
+
+<p><strong>No zoom range is pre-cached per track. That work is not built</strong>, and it is the
+obvious follow-up: pre-fetch a track's tiles across a bounded zoom range on wi-fi, and give the
+rider a count rather than a yes. Until it exists, the paddock promise in ADR 0012 should be read
+as applying to the single-image path only.</p>
+
+<h2 id="what-is-unchanged">What is unchanged, and is structural rather than promised</h2>
+
+<p><strong>No value a rider is shown is computed from, or blocked by, a tile.</strong> Every tile
+may fail, and the map then draws the geometry on its own ENU bounds exactly as it did before any
+of this existed. <code>TileBackdrop</code> returns no error to its caller at all: a missing tile
+is a blank square, not a failure. That is ADR 0006's rule enforced by the shape of the code
+rather than stated in prose, and this change does not weaken it.</p>
+
+<p>The token is compiled in from a gitignored file, never logged, and never written into a cache
+path. Only a failure's message is logged, never the URL.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li>Verified on a Pixel&nbsp;10 (API&nbsp;37) over adb with a cold cache: street tiles load in
+under 7&nbsp;s on wi-fi with no holes left, the line sits on the <em>named roads</em> at a
+50&nbsp;m scale, drag pans with the line still registered, double-tap zooms, the style switch
+works and correctly drops satellite from streets' 20 to its own 18. 102 tiles cached across three
+zooms and two styles, no <code>.part</code> files left, no errors logged.</li>
+<li><strong>Pinch-to-zoom is unverified.</strong> <code>adb shell input</code> cannot drive two
+fingers, so that path has been read and never run. Everything else in the gesture handling has
+been driven.</li>
+<li>Tile traffic tells the provider which ground is being looked at, more often than one image per
+track did. ADR 0006 already named that dent in derived rule 4; this makes it larger in frequency
+and no different in kind. No rider data leaves the phone.</li>
+<li><strong>It does not make the trace sit on the track, and nothing here pretends it does.</strong>
+A sharper backdrop makes the registration error easier to see, not smaller. The Note&nbsp;10
+reports 12.0&nbsp;m median horizontal accuracy and the Pixel 6.8&nbsp;m against an Aruani track
+width of about 7&nbsp;m, and consecutive fixes are
+<a href="../13-metrics-feasibility.html#what-binds-a-corner-line">7.9&nbsp;m apart at the median,
+13.2&nbsp;m above 36&nbsp;km/h</a>. Nothing in this work snaps, shifts or fits the trajectory to
+make it look otherwise.</li>
+</ul>
+
+<h2 id="what-would-change-this">What would change this</h2>
+
+<p>A rider losing the backdrop at a circuit where it matters, with no pre-cache built. The answer
+then is the pre-cached zoom range above, not a return to one image — the zoom is what the single
+image could never give.</p>
+</main>
+</body>
+</html>

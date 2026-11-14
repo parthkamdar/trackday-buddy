@@ -94,6 +94,70 @@ and has been removed.]</em></p>
 what the stamp says.</strong> <code>./tdb inspect &lt;log&gt;</code> prints the log format
 version and the manifest fields, and those come from the code that actually ran.</p>
 </div>
+<h3 id="two-ways-a-development-machine-destroys-a-riders-recording">Two ways a development machine destroys a rider's recording — both happened, 2026-11-13</h3>
+
+<div class="status-card">
+<p><strong>On 2026-11-13 Parth rode twice believing the app was recording, and nothing was
+captured.</strong> Not a short log, not a corrupt log — <strong>no log</strong>. The RCA is
+conclusive and it is worth stating before the two causes, because "the sessions were deleted" was
+the first theory and it was wrong.</p>
+<p><code>dumpsys usagestats</code> held <strong>5,391 foreground-service starts since
+13&nbsp;Nov&nbsp;00:00 and not one of them belonged to any trackday-buddy package</strong>.
+<code>dumpsys appops</code> put the app's last GPS access at <strong>2026-11-08</strong>. So no
+capture service ever ran: <strong>nothing was recorded, and nothing was deleted.</strong></p>
+<p>Both causes were an agent's, working on this repo, on his phone, while he was using it.</p>
+</div>
+
+<p><strong>Cause 1 — the phone was tethered and being driven over adb while he was riding with
+it.</strong> <code>adb install -r</code> <em>kills the running app</em>. So does
+<code>adb shell am force-stop</code>, and so does an uninstall. A capture in progress does not
+survive any of them, and the phone gives the rider no sign. A development machine and a rider's
+recording cannot share a phone in the same hour.</p>
+
+<p><strong>The rule:</strong> before anyone rides with the phone, unplug it and leave it alone.
+If an agent session is running adb against it, that session is the hazard, not the app.</p>
+
+<p><strong>The code answer landed in <code>a0c8b41</code></strong> and it does not prevent this —
+it makes it visible. Pressing START now writes a durable
+<strong><code>&lt;stamp&gt;.tdbattempt</code></strong> marker <em>before anything that can
+fail</em>, so <strong>a recording the rider started leaves a row either way</strong>, saying what
+went wrong. A capture that collects nothing, or never starts at all, is no longer an empty
+session list. It would not have saved the 13&nbsp;Nov rides, but the rider would have known
+before the second one.</p>
+
+<p><strong>Cause 2 — two installs with the same name and the same icon.</strong> His real app and
+a test build sat side by side in the launcher, indistinguishable. That is how a rider records
+into the wrong app, and how someone deletes the wrong one.</p>
+
+<table>
+<thead>
+<tr><th>How a second copy was made</th><th>Launcher label</th><th><code>versionName</code></th><th>Safe to leave on a rider's phone?</th></tr>
+</thead>
+<tbody>
+<tr><td><code>:app:assembleProbe</code></td><td><strong><code>tdb probe</code></strong></td><td>…<code>-probe</code></td><td>Tellable apart at a glance. Still delete it when done.</td></tr>
+<tr><td><code>-PappIdSuffix=.verify</code> (or any suffix) on <code>assembleDebug</code></td><td><strong><code>trackday-buddy</code> — the same label and the same icon</strong></td><td><strong>the same string</strong></td><td><strong>No.</strong> Uninstall it before the phone leaves the desk.</td></tr>
+</tbody>
+</table>
+
+<p>The <code>probe</code> build type sets <code>manifestPlaceholders["appLabel"] = "tdb probe"</code>
+and a <code>-probe</code> version suffix. <strong>The <code>appIdSuffix</code> builds set
+neither</strong> — deliberately, because their whole purpose is to meet the app exactly as a
+stranger would, which means looking exactly like it. That is correct for the five minutes it is
+being used and dangerous for every minute after.</p>
+
+<p>List every copy on the phone, which is the check worth doing before handing it back:</p>
+<pre><code class="language-bash">adb shell pm list packages | grep trackdaybuddy</code></pre>
+
+<p>Anything other than <code>com.trackdaybuddy.app</code> should be gone before the rider takes
+the phone out. <strong>Pull its sessions first</strong> — an uninstall deletes them — and check
+the list afterwards, rather than trusting that the right one was removed:</p>
+<pre><code class="language-bash">adb shell ls -la /sdcard/Android/data/com.trackdaybuddy.app/files/sessions</code></pre>
+
+<p><strong>And confirm a ride actually recorded before trusting it.</strong> Two commands say
+whether the capture service ever ran, independently of the app's own session list:</p>
+<pre><code class="language-bash">adb shell dumpsys appops | grep -A3 com.trackdaybuddy.app</code></pre>
+<pre><code class="language-bash">adb shell dumpsys usagestats | grep -i trackdaybuddy | head -40</code></pre>
+
 <h3 id="uninstalling">Uninstalling</h3>
 <pre><code class="language-bash">adb uninstall com.trackdaybuddy.app</code></pre>
 <p>This deletes the app <strong>and every session recorded with it</strong>. Pull anything you want first.</p>

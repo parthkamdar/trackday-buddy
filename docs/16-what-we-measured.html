@@ -1347,6 +1347,256 @@ raw-Doppler work landed, <code>main</code> at <code>ec2ac5d</code> is <strong>61
 (<code>:core</code> 402, <code>:format</code> 88, <code>:replay</code> 73, <code>:app</code> 56).
 0 failures and 0 skipped in both, plus <code>checkNoAndroidAll</code>.</p>
 
+<h2 id="bangalore-roads-2026-11-14--the-first-physical-distance-reference">Bangalore roads, 2026-11-14 — the first physical distance reference this project has had</h2>
+
+<p>Two night rides through Indiranagar on the <strong>Pixel&nbsp;10</strong>, trouser pocket, both
+committed as fixtures. <strong>The second carries a trip meter reading of 8.1&nbsp;km</strong> —
+the first time any distance this project computes has been checked against something that is not
+software. Every distance figure before these was checked against another app, another phone or a
+map estimate.</p>
+
+<p>They are also the <strong>first ridden sessions our code has recorded on the primary
+device</strong>. Before them it had one 700&nbsp;m walk and two indoor desk logs.</p>
+
+<table>
+<thead>
+<tr><th>Session</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>road-bangalore-pixel-s1-20261114.tdblog</code></td><td>5&nbsp;min 23&nbsp;s, 316 GNSS fixes, 12,897 raw measurements. <code>INTEGRITY NOT CLEAN</code> — 1 out-of-order timestamp, on <code>gnss_clock</code> (the receiver clock, not a fix). Chord 1.371&nbsp;km, Doppler 1.295&nbsp;km. <strong>No odometer reading.</strong></td></tr>
+<tr><td><code>road-bangalore-pixel-s2-20261114.tdblog</code></td><td>16&nbsp;min 11&nbsp;s, 944 GNSS fixes, 40,904 raw measurements, 948,754 records, <code>INTEGRITY clean</code>. <strong>Odometer 8.1&nbsp;km.</strong></td></tr>
+</tbody>
+</table>
+
+<h3 id="what-the-odometer-says">What the odometer says, and which side of it each method lands on</h3>
+
+<table>
+<thead>
+<tr><th>Method</th><th>Distance</th><th>Against the trip meter</th></tr>
+</thead>
+<tbody>
+<tr><td>Doppler integration</td><td><strong>8.005 km</strong> ±0.040</td><td><strong>−1.2 %</strong></td></tr>
+<tr><td>chord sum</td><td><strong>8.341 km</strong> ±0.620</td><td><strong>+3.0 %</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The reading was pre-registered before any data existed.</strong>
+<a href="reviews/odometer-ride.html#3-the-odometer">reviews/odometer-ride.html §3</a> wrote down,
+in advance, that motorcycle odometers are commonly built to read <strong>3–10&nbsp;%
+optimistic</strong> — regulation permits over-reading and forbids under-reading — so
+<strong>a correct app should land <em>under</em> the trip meter, and reading over it means
+something is wrong with us</strong>. Doppler lands under. Chord lands over. <strong>Doppler is
+the closer of the two methods</strong>, and this is the first evidence on the question that is
+not another piece of software.</p>
+
+<p><strong>The pre-registered failure case does not reproduce.</strong> The same page named
+30–40&nbsp;% under as the Aruani shortfall appearing on a road, which would have been "a very big
+deal". We are at −1.2&nbsp;%.</p>
+
+<p><strong>Three limits, and they matter more than the third digit.</strong></p>
+
+<ul>
+<li><strong>One phone, one reading, two different rides.</strong> The protocol asked for two
+phones, one loop ridden twice, and a trip meter reading per lap. What happened was one phone and
+one reading. So this is a single absolute comparison, <strong>not the repeatability check the
+ride was designed around</strong> — and repeatability was the cleaner number, because it carries
+no reference error at all.</li>
+<li><strong>The intervals are not the result; the point estimates are.</strong> Chord's ±0.620 is
+wide enough to exclude nothing. Doppler's ±0.040 is too tight to believe — it propagates the
+receiver's reported speed noise and <em>no systematic term</em>.</li>
+<li><strong>The odometer is a reference of unknown bias.</strong> Nobody has calibrated this bike.
+The pre-registered 3–10&nbsp;% is a general fact about motorcycles. At Aruani the odometer and
+RaceChrono agreed to 1–4&nbsp;%, which is the only evidence that this one is not wildly out.</li>
+</ul>
+
+<div class="status-card">
+<p><strong>A defect that was supposed to be settled first, and was not.</strong>
+<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a> and
+<a href="STATUS.html#defects-found-and-not-yet-fixed">STATUS</a> both say three-or-more distance definitions must be
+reconciled <em>before any of them is quoted again</em>, and STATUS said it in as many words:
+"settle it before the odometer ride's numbers are read". <strong>It was not settled, and the
+numbers were read.</strong></p>
+<p>So the figures above are specifically <strong><code>tdb ride</code>'s</strong> two
+definitions, over the <code>gps/LocReq</code> stream, <strong>855 usable fixes of 944</strong>
+(89 too poor to use and not counted). Checked here on 2026-11-15, and this part is reassuring:
+<strong><code>tdb map</code> produces no competing Doppler figure for this session at all</strong>
+— it refuses, reporting "no Doppler distance: 1 of 944 fixes carry no speed" — so for
+<code>s2</code> there is one Doppler number, not four. The two tools do still disagree on which
+fixes count (855 against 944), which is the same defect showing somewhere new.</p>
+</div>
+
+<p><strong>Reproduce both numbers:</strong></p>
+<pre><code class="language-bash">./tdb ride tests/fixtures/sessions/road-bangalore-pixel-s2-20261114.tdblog</code></pre>
+
+<h3 id="position-error-splits-by-road-class">Position error splits by road class, and a single median hid it</h3>
+
+<p>Measured against OSM road geometry — 870 ways, 3,883 segments. <strong>The error does not
+average; it splits hard by road class.</strong></p>
+
+<table>
+<thead>
+<tr><th>Road class</th><th>Fixes</th><th>Mean offset</th><th>Significance</th></tr>
+</thead>
+<tbody>
+<tr><td>primary</td><td>221</td><td>0.4 m</td><td>1.8 σ — noise</td></tr>
+<tr><td>secondary</td><td>143</td><td>0.2 m</td><td>1.1 σ — noise</td></tr>
+<tr><td><strong>residential</strong></td><td>59</td><td><strong>4.2 m east</strong></td><td><strong>7.3 σ</strong></td></tr>
+</tbody>
+</table>
+
+<p>Named: Swamy Vivekananda Road 2.3&nbsp;m median and 80 Feet Road 1.7&nbsp;m, against 10th
+Cross Road 6.1&nbsp;m, 12th Cross Road 6.9&nbsp;m and 4th Cross Road 8.1&nbsp;m. On a street that
+narrow, 4&nbsp;m of lateral offset is most of the road, and <strong>it is visible on the phone's
+own map</strong>. The signature — consistent, lateral, only in the narrow streets — is multipath
+in a street canyon.</p>
+
+<p><strong>It must not be calibrated out with a constant.</strong> A 4&nbsp;m correction would
+spoil the main roads, where we are already at 0.2–0.4&nbsp;m. It is not a global bias.</p>
+
+<div class="status-card">
+<p><strong>The shape of the mistake is worth more than the number, and the next person will be
+tempted by the same one.</strong></p>
+<p>This was first reported as <strong>a single 2.4&nbsp;m median across all roads</strong>. Parth
+produced a screenshot showing the drawn line plainly outside a residential street, and
+<strong>he was right</strong>: the median had averaged a real split into a figure that described
+neither half of it. Both the reassuring 2.4&nbsp;m and the alarming 4.2&nbsp;m are correct
+arithmetic over the same fixes. <strong>One summary statistic over a mixed population is not a
+measurement of either population</strong>, and a reassuring median is exactly the kind of number
+nobody goes back to check.</p>
+</div>
+
+<p><strong>The control, without which the figure means nothing.</strong> In a dense street grid
+every point is near <em>some</em> way, so a nearest-way distance would look small however wrong
+the track was. Displacing the whole track and re-running the comparison:</p>
+
+<table>
+<thead>
+<tr><th>Displacement applied</th><th>Median offset reported</th></tr>
+</thead>
+<tbody>
+<tr><td>none</td><td>2.4 m</td></tr>
+<tr><td>15 m east</td><td>5.3 m</td></tr>
+<tr><td>30 m east</td><td>9.6 m</td></tr>
+<tr><td>85 m north-east</td><td>13.2 m</td></tr>
+</tbody>
+</table>
+
+<p><strong>Two things are not separated, and both cut the same way.</strong> 59 residential fixes
+is a thin sample. And OSM's own geometry for small residential roads is less reliable than for
+main roads, so <strong>part of the 4.2&nbsp;m may be the map rather than us</strong>. Riding one
+cross-road loop twice would separate them, because our own repeatability carries no map error.</p>
+
+<p><strong>What these offsets are not.</strong> They are mean <em>offsets</em> — a systematic
+lateral bias against a reference line — not a scatter and not an accuracy figure. The same
+session's receiver-reported horizontal accuracy is <strong>13.3&nbsp;m typical</strong>
+(<code>tdb ride</code>). "0.4&nbsp;m on primary roads" therefore means the line sits on the road
+on average there; it does not mean any single fix is good to 0.4&nbsp;m, and nothing here moves
+the <a href="13-metrics-feasibility.html">13</a> buckets.</p>
+
+<h3 id="carrier-phase-on-the-pixel">Carrier phase on the Pixel — the row docs/13 closed was closed on the other phone</h3>
+
+<p><code>road-bangalore-pixel-s2-20261114.tdblog</code> reads
+<strong><code>READY — this session can support TDCP</code></strong>:</p>
+
+<table>
+<thead>
+<tr><th></th><th>Aruani, Note 10, 2026-11-01/07</th><th><strong>Bangalore, Pixel 10, 2026-11-14</strong></th></tr>
+</thead>
+<tbody>
+<tr><td>measurements with a valid ADR</td><td>6.2–15.4 %</td><td><strong>47.3 %</strong></td></tr>
+<tr><td>valid ADR per epoch</td><td>fewer than 3 on two of three sessions</td><td><strong>20.2</strong></td></tr>
+<tr><td>navigation messages</td><td>160–641</td><td>368</td></tr>
+<tr><td>receiver clock</td><td>absent on the Note 10</td><td>present</td></tr>
+<tr><td>bands / constellations</td><td>single band</td><td>dual-frequency across BEIDOU, GALILEO, GLONASS, GPS, QZSS, SBAS</td></tr>
+</tbody>
+</table>
+
+<p>A velocity solution needs <strong>3</strong> valid per epoch. The Pixel delivers 20.2 — three
+to seven times the Note 10's valid-ADR fraction on the same app.</p>
+
+<p><strong>What this corrects.</strong>
+<a href="13-metrics-feasibility.html#low-confidence">13</a>'s <em>Racing line / path shape</em>
+row said "<strong>do not plan on TDCP improving this row</strong>". That sentence was written on
+Note&nbsp;10 data and <strong>is now wrong for the primary device</strong>; 13 has been corrected.
+What does not change is the distinction 13 already drew: <strong>carrier phase improves the shape
+<em>between</em> fixes. It does not add sample points</strong>, and the next section is why that
+is the binding limit.</p>
+
+<p><strong>What this is not.</strong> It is not a TDCP result. Nothing has been computed from
+these carrier phases. <code>READY</code> is a channel inventory on one road session — the same
+caution <a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a> attached to
+the walk's <code>READY</code>, for the same reason.</p>
+
+<h3 id="sampling-binds-before-accuracy-does">Sampling binds before accuracy does — measured fix spacing</h3>
+
+<p>Parth asked directly whether a 2&nbsp;m position error ruins a corner line at a kart track,
+and whether a bigger, faster circuit changes the answer. Measured on
+<code>track-aruani-s1-20261107.tdblog</code>, <code>gps</code> stream, 661 consecutive fix
+pairs:</p>
+
+<table>
+<thead>
+<tr><th></th><th>distance between consecutive fixes</th></tr>
+</thead>
+<tbody>
+<tr><td>median, whole session</td><td><strong>7.9 m</strong></td></tr>
+<tr><td>mean</td><td>7.6 m</td></tr>
+<tr><td>p90</td><td>14.7 m</td></tr>
+<tr><td><strong>median above 36 km/h</strong> (n = 194)</td><td><strong>13.2 m</strong></td></tr>
+<tr><td>median sampling interval</td><td>1.000 s</td></tr>
+</tbody>
+</table>
+
+<p><strong>So the answer is that sampling binds first.</strong> The fix rate is 1&nbsp;Hz, so
+<strong>the number of fixes in a corner is the number of seconds spent in it</strong> — speed
+does not change the count, it changes the spacing. Worked through, and the corner lengths here
+are <strong>estimates, not measured</strong>:</p>
+
+<table>
+<thead>
+<tr><th>Corner</th><th>Time in it</th><th>Fixes it gets</th></tr>
+</thead>
+<tbody>
+<tr><td>a 15 m kart hairpin at ~38 km/h</td><td>~1.4 s</td><td><strong>about 1.4</strong></td></tr>
+<tr><td>a 150 m circuit corner at 130 km/h</td><td>~4.2 s</td><td><strong>about 4.2</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>A bigger, faster circuit is therefore better, and for the unobvious reason</strong> —
+not because the errors shrink but because a longer corner takes longer to ride, and time is what
+buys samples. One and a half points do not describe an arc at all.</p>
+
+<p>Error as a fraction of usable track width, using the <em>measured</em> offsets above rather
+than an assumed figure:</p>
+
+<table>
+<thead>
+<tr><th>Track width</th><th>at 0.2–0.4 m (main road, open sky)</th><th>at 4.2 m (street canyon)</th></tr>
+</thead>
+<tbody>
+<tr><td>7 m, Aruani-sized kart track</td><td>3–6 %</td><td><strong>60 %</strong></td></tr>
+<tr><td>13 m, circuit</td><td>2–3 %</td><td>32 %</td></tr>
+</tbody>
+</table>
+
+<p><strong>A caveat on that table, stated rather than smoothed over.</strong> It uses road-ride
+bias figures because they are what has been measured against a reference geometry. A circuit's
+open sky should be better than a city street and worse than nothing has been measured there.
+What <em>has</em> been measured at Aruani is receiver-reported accuracy of 8–24&nbsp;m
+(Note&nbsp;10) and 6.8&nbsp;m (Pixel, on a walk), which is a different quantity — a scatter, not
+a bias.</p>
+
+<div class="status-card">
+<p><strong>We have no data from a large circuit at all.</strong> Not MMRT, not Kari, not CoASTT,
+not Velocity. Every statement in this project about bigger, faster tracks — including the table
+above — is <strong>reasoning from measurements taken on a 1&nbsp;km kart track and on Bangalore
+streets</strong>. Read it as such, and do not let it become a measured number by being
+repeated.</p>
+</div>
+
+<p><strong>Reproduce the spacing:</strong> dump the GNSS stream and difference consecutive rows.</p>
+<pre><code class="language-bash">./tdb fixes tests/fixtures/sessions/track-aruani-s1-20261107.tdblog --provider gps</code></pre>
+
 </main>
 </body>
 </html>

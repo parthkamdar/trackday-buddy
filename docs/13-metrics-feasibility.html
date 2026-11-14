@@ -20,6 +20,18 @@ path shape</em> loses the raw-Doppler hope it was left leaning on:
 Doppler at 1.039 times the vendor chord where closing the gap needs 1.62. <strong>Neither row
 changes bucket</strong> — what changes is what each one is waiting for.</p>
 </div>
+<div class="status-card">
+<p><strong>Amended 2026-11-15, and this one is a correction rather than a re-reading.</strong>
+This page's <em>Racing line / path shape</em> row said <em>"do not plan on TDCP improving this
+row"</em>. <strong>That sentence was written on Note&nbsp;10 data and is wrong for the primary
+device.</strong> The Pixel&nbsp;10's first ridden session, 2026-11-14, reports
+<code>READY — this session can support TDCP</code> with <strong>47.3&nbsp;% valid ADR and 20.2
+valid per epoch</strong> against the 3 a velocity solution needs
+(<a href="16-what-we-measured.html#carrier-phase-on-the-pixel">16</a>). The row is corrected
+below and <strong>still does not change bucket</strong>, because what binds a corner line is
+<a href="#what-binds-a-corner-line">sampling, not accuracy</a> — a new section, measured, that
+this page needed and did not have.</p>
+</div>
 <h2 id="the-two-facts-everything-else-follows-from">The two facts everything else follows from</h2>
 <p><strong>1. The phone rides in the inside breast pocket of a racing suit.</strong> Not on the bike — mounts are not allowed at most trackdays. So the IMU measures the <em>rider's torso</em>, not the motorcycle, and its orientation relative to the bike is never known. Measured on the two rides, with the bike stopped, the gravity direction moved a median of <strong>14.5°/s</strong> in a trouser pocket and <strong>1.09°/s</strong> in a thigh bag. A chest pocket inside leathers should be the steadiest of the three, but it is still a body, and the body is not the bike.</p>
 <p><strong>2. There is no live UI.</strong> The app records; the rider looks afterwards. This removes every real-time constraint and hands us one real advantage: <strong>we can process the session backwards as well as forwards.</strong> A forward-only filter is the best a live app can do. A smoother that has seen the whole session is strictly better at every point in it, and RaceChrono cannot do this. That is where our accuracy edge comes from — not from better hardware, which we do not have.</p>
@@ -65,7 +77,7 @@ changes bucket</strong> — what changes is what each one is waiting for.</p>
 <tr><th>Metric</th><th>What limits it</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Racing line / path shape</strong></td><td>At 1 Hz and 100 km/h the fixes are ~28 m apart, with an 8–24 m accuracy bucket. Good enough to see "you went in wide", nowhere near apex precision. Carrier-phase (TDCP) velocity integration improves the <em>shape</em> between fixes; it does not add sample points. <strong>No longer merely conditional — measured unsupported, 2026-11-06.</strong> Two separate problems. <a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">Satellite velocity is in no log we hold</a>, so TDCP is not computable from any session recorded to date and needs log format v4. <strong>And the carrier phase itself was not usable at Aruani:</strong> 6.2–15.4&nbsp;% of measurements carry a valid ADR, with 597–773 cycle slips per session, and two of three sessions average fewer than the three valid-per-epoch a velocity solution needs (<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a>). <strong>So do not plan on TDCP improving this row.</strong> The raw channel that survives is raw-Doppler velocity, which needs ephemeris but not phase continuity, and it improves speed rather than shape. <strong>Measured 2026-11-08, and it does not improve distance:</strong> raw Doppler agrees with the vendor chord to 4&nbsp;% and both are about 62&nbsp;% of an independent reference (<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>). <strong>So no raw channel is now expected to improve this row.</strong> Carrier phase did reach 9.6 valid ADR per epoch on one 2026-11-07 session, so TDCP is finally worth <em>attempting</em> — which is not the same as expecting it to pay (<a href="19-second-trackday.html#12-the-first-ephemeris-this-project-has-ever-recorded">19 §1.2</a>).<br><br>Separately, and not conditional: what is achievable here is <strong>lap-against-lap deviation of the rider's own line</strong>, never the line against the real track edges — we will never know where the kerb is to a metre. In the (s, n) frame a slowly varying absolute bias is common-mode and cancels between laps, which is the same reason lap <em>timing</em> survives 24 m position noise (<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, proposed).</td></tr>
+<tr><td><strong>Racing line / path shape</strong></td><td>At 1 Hz and 100 km/h the fixes are ~28 m apart, with an 8–24 m accuracy bucket. Good enough to see "you went in wide", nowhere near apex precision. Carrier-phase (TDCP) velocity integration improves the <em>shape</em> between fixes; it does not add sample points. <strong>No longer merely conditional — measured unsupported, 2026-11-06.</strong> Two separate problems. <a href="16-what-we-measured.html#phase-2s-second-capture-blocker--satellite-velocity-is-in-no-log-we-hold">Satellite velocity is in no log we hold</a>, so TDCP is not computable from any session recorded to date and needs log format v4. <strong>And the carrier phase itself was not usable at Aruani:</strong> 6.2–15.4&nbsp;% of measurements carry a valid ADR, with 597–773 cycle slips per session, and two of three sessions average fewer than the three valid-per-epoch a velocity solution needs (<a href="16-what-we-measured.html#carrier-phase-at-aruani-was-never-usable">16</a>). <strong>So do not plan on TDCP improving this row <em>on the Note&nbsp;10</em> — and that qualifier was missing until 2026-11-15, when it stopped being true of the phone the work is built on.</strong> <strong>Corrected, 2026-11-14:</strong> the Pixel&nbsp;10's first ridden session reports <code>READY — this session can support TDCP</code>, with <strong>47.3&nbsp;% of measurements carrying a valid ADR and 20.2 valid per epoch</strong> against the three a velocity solution needs, dual-frequency across six constellations and the receiver clock present (<a href="16-what-we-measured.html#carrier-phase-on-the-pixel">16</a>). That is three to seven times the Aruani figure, on the primary device, so <strong>TDCP is worth planning on again for this row — and it still improves the <em>shape between</em> fixes and adds no sample points</strong>, which is the limit the <a href="#what-binds-a-corner-line">section below</a> measures. Nothing has yet been computed from those carrier phases: <code>READY</code> is a channel inventory, not a result. The other raw channel is raw-Doppler velocity, which needs ephemeris but not phase continuity, and it improves speed rather than shape. <strong>Measured 2026-11-08, and it does not improve distance:</strong> raw Doppler agrees with the vendor chord to 4&nbsp;% and both are about 62&nbsp;% of an independent reference (<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>). <strong>So no raw channel is now expected to improve this row.</strong> Carrier phase did reach 9.6 valid ADR per epoch on one 2026-11-07 session, so TDCP is finally worth <em>attempting</em> — which is not the same as expecting it to pay (<a href="19-second-trackday.html#12-the-first-ephemeris-this-project-has-ever-recorded">19 §1.2</a>).<br><br>Separately, and not conditional: what is achievable here is <strong>lap-against-lap deviation of the rider's own line</strong>, never the line against the real track edges — we will never know where the kerb is to a metre. In the (s, n) frame a slowly varying absolute bias is common-mode and cancels between laps, which is the same reason lap <em>timing</em> survives 24 m position noise (<a href="decisions/0018-the-vendor-position-fix-is-a-coarse-anchor.html">ADR 0018</a>, proposed). <strong>The qualifier this project had never written down: the cancellation weakens as the two laps get further apart in time</strong>, because the satellites move — a GPS satellite covers roughly 30° of its orbit an hour, so the geometry producing the bias is not the same geometry twenty minutes later. Consecutive laps share a bias; the first lap of a session and the last share less of one. <em>Reasoning from orbital mechanics, not measured here</em> — no lap-to-lap comparison has yet been run as a function of lap separation, and it is the cheap check that would turn this into a number.</td></tr>
 <tr><td><strong>Braking point location</strong></td><td>Two different problems. The <em>onset</em> of braking is a sharp event in the 500 Hz accelerometer and is detectable in time even from a pocket. Turning that instant into a <em>place on the track</em> inherits the 1 Hz position. So: when you braked, reasonably; where you braked, roughly.</td></tr>
 <tr><td><strong>Braking and acceleration force (g)</strong></td><td>From GNSS speed differences this is a 1-second average — too coarse to describe a braking event that lasts three. From the IMU it is blocked outright: without knowing the phone's orientation, gravity cannot be separated from longitudinal acceleration.</td></tr>
 <tr><td><strong>Corner segmentation</strong> (where each corner begins and ends)</td><td>Needs curvature, which comes from heading, which is ±10° per fix. Noisy on one lap; stabilises as the track map is learned over many laps.</td></tr>
@@ -74,6 +86,59 @@ changes bucket</strong> — what changes is what each one is waiting for.</p>
 <tr><td><strong>Relative elevation and gradient</strong></td><td>Barometer at 10 Hz. Relative change over a lap is sound; it drifts with weather across a session, and absolute altitude is meaningless. Low value on flat Indian circuits regardless.</td></tr>
 </tbody>
 </table>
+<h2 id="what-binds-a-corner-line">What binds a corner line — sampling, not accuracy</h2>
+
+<p>Asked directly, 2026-11-14: does a 2&nbsp;m position error ruin a corner line at a kart track,
+and does a bigger, faster circuit change the answer? The conclusion was already on this page,
+buried in the <em>Racing line</em> row. It is here with the measurement attached because it is
+the question people actually ask.</p>
+
+<p><strong>Accuracy is the second limit. The first is that there are not enough points.</strong>
+Measured on <code>track-aruani-s1-20261107.tdblog</code> over 661 consecutive <code>gps</code>
+fix pairs: consecutive fixes are <strong>7.9&nbsp;m apart at the median</strong>, p90
+14.7&nbsp;m, and <strong>13.2&nbsp;m above 36&nbsp;km/h</strong>, at a 1.000&nbsp;s median
+interval
+(<a href="16-what-we-measured.html#sampling-binds-before-accuracy-does">16</a>).</p>
+
+<p>At 1&nbsp;Hz, <strong>the number of fixes in a corner is the number of seconds spent in
+it.</strong> Speed changes the spacing, not the count:</p>
+
+<table>
+<thead>
+<tr><th>Corner</th><th>Fixes it gets</th></tr>
+</thead>
+<tbody>
+<tr><td>a 15 m kart hairpin at ~38 km/h</td><td><strong>about 1.4</strong></td></tr>
+<tr><td>a 150 m circuit corner at 130 km/h</td><td><strong>about 4.2</strong></td></tr>
+</tbody>
+</table>
+
+<p><em>Those corner lengths are estimates, not measured.</em> The arithmetic is not: it is arc
+length divided by speed, at one fix per second.</p>
+
+<p><strong>So a bigger, faster circuit is better — and not because the errors shrink.</strong> A
+longer corner takes longer to ride, and time is what buys samples. One and a half points do not
+describe an arc at all, which is why no amount of position accuracy would give an apex at
+Aruani.</p>
+
+<p><strong>This is also why carrier phase is the honest lever and a sharper map is not.</strong>
+TDCP improves the <em>shape between</em> consecutive fixes by integrating velocity across the
+gap. It is the only channel that addresses the binding limit, and
+<a href="16-what-we-measured.html#carrier-phase-on-the-pixel">the primary device can now support
+it</a>. Nothing that snaps, shifts or smooths the trajectory onto a drawn track adds information,
+and this project does not do it.</p>
+
+<p><strong>And it is why the achievable metric is lap-against-lap deviation</strong>, never the
+line against the kerb — see the <em>Racing line / path shape</em> row above, and the qualifier
+there about the cancellation weakening as laps get further apart in time.</p>
+
+<div class="status-card">
+<p><strong>Every statement here about a bigger circuit is reasoning, not measurement.</strong>
+This project has <strong>no data from a large circuit at all</strong> — not MMRT, Kari, CoASTT or
+Velocity. Everything above is derived from a 1&nbsp;km kart track and from Bangalore streets. It
+will look like a measured result the third time it is repeated; it is not one.</p>
+</div>
+
 <h2 id="cannot">Cannot</h2>
 <p>Not "later" — not from this hardware in this pocket. Listing them so they stop being re-proposed.</p>
 <table>

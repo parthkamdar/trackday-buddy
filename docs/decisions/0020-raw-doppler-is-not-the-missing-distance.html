@@ -120,6 +120,42 @@ may be the right one. <strong>One four-minute walk, no odometer, no reference</s
 points, it does not settle, and the odometer ride is still the only discriminator.</p>
 </div>
 
+<div class="status-card">
+<p><strong>The odometer ride has now partly run — 2026-11-14 — and this is what it bears on this
+ADR. Read against this page on 2026-11-15; nothing here is retracted and no route is taken.</strong></p>
+<p>A Pixel&nbsp;10 road session of 16&nbsp;min&nbsp;11&nbsp;s against an 8.1&nbsp;km trip meter:
+<strong>Doppler 8.005&nbsp;km (−1.2&nbsp;%), chord 8.341&nbsp;km (+3.0&nbsp;%)</strong>, chord ÷
+Doppler <strong>1.042</strong>
+(<a href="../16-what-we-measured.html#what-the-odometer-says">16</a>). Four things follow, and
+the fourth is the one that matters.</p>
+<ol>
+<li><strong>Every measurement on this page stands.</strong> The 1.039 ratio, the clock-drift
+validation and the negative answer to B8 are 2026-11-07 Note&nbsp;10 figures over the raw
+channel. This ride touches none of them: it is a different phone, a road, and the vendor
+channels rather than the raw solve.</li>
+<li><strong>"Both are about 62&nbsp;% of an independent reference" was a statement about the
+Note&nbsp;10 at Aruani, and it should not be read as a property of the methods.</strong> On a
+healthy receiver, with a <em>physical</em> reference, neither method is short — both land within
+3&nbsp;% of a trip meter. So nothing intrinsic to chord-summing or to Doppler integration loses a
+third of the distance.</li>
+<li><strong>The reframing in the card above gains its first non-software support.</strong> "Which
+<em>receiver</em> loses it" survives this ride and "which <em>method</em> recovers it" is harder
+to hold: the two methods agree to 4&nbsp;% on this phone and bracket the truth. That is the same
+direction the 700&nbsp;m walk pointed, now with a reference attached.</li>
+<li><strong>And it is still not a test of the Note&nbsp;10, so it changes nothing about 0018's
+fate.</strong> The ride was <strong>one phone</strong>. The Note&nbsp;10 did not go, so its
+1.208 is unexplained, and no odometer reading exists for any session on it. The decision this
+page raises — supersede 0018 or amend it — is <strong>unchanged and still Parth's</strong>, and
+neither route is strengthened enough by this to be taken on it.</li>
+</ol>
+<p><strong>One honest irregularity.</strong> The <em>Consequences</em> below require three
+distance definitions to be reconciled "before any of them is quoted again". They were not, and
+the odometer numbers above were quoted anyway. They are specifically <code>tdb ride</code>'s two,
+over 855 usable fixes of 944 on the <code>gps/LocReq</code> stream; <code>tdb map</code> declines
+to produce a Doppler figure for this session at all, so there is no competing number for
+<em>this</em> log. The defect is still open.</p>
+</div>
+
 <h3 id="two-caveats-a-negative-result-has-to-carry">Two caveats a negative result has to carry</h3>
 
 <ul>

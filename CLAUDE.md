@@ -66,8 +66,10 @@ validates them.
          .tdbtrack JSON, CSV/VBO export
 :replay  JVM CLI — runs :core over recorded sessions. Phases 1-5 are developed here,
          not on a phone.
-:app     Android — capture service, debrief, map, checklist. Plain framework
-         views, no Compose. Decides nothing; calls :core.
+:app     Android — capture service, debrief, map, checklist. Decides nothing;
+         calls :core. The UI moves to Jetpack Compose with Material 3
+         (ADR 0023); phase 0 and 8's screens are still plain framework views.
+         Which Compose Material 3 version is an open question — see the ADR.
 ```
 
 `:core` and `:format` must never gain an Android dependency; CI enforces it. They also
