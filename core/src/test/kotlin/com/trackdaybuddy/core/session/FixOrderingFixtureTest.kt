@@ -48,6 +48,28 @@ class FixOrderingFixtureTest {
         "track-aruani-s4-20261107.tdblog" to 1L,
         "walk-twoapp-pixel-main-20261108.tdblog" to 10L,
         "walk-twoapp-pixel-probe-20261108.tdblog" to 10L,
+        "road-bangalore-pixel-s1-20261114.tdblog" to 7L,
+        "road-bangalore-pixel-s2-20261114.tdblog" to 2L,
+    )
+
+    /**
+     * Backward steps on a **sensor** channel, per fixture. Zero for every other.
+     *
+     * Separate from the fix invariant above because they are a different fact with a
+     * different meaning. A fix stepping back against its own provider is a defect: it
+     * is the invariant [SessionIngest] relies on. A receiver-clock record arriving out
+     * of order is a curiosity — nothing differences it, and no rider-visible number
+     * comes from its order.
+     *
+     * Until 2026-11-15 the test below asserted `outOfOrderTimestamps == 0` and said in
+     * its message that a provider had stepped back against itself. That total also
+     * counts sensor channels, so when `road-bangalore-pixel-s1-20261114` arrived with
+     * one out-of-order `gnss_clock` record the suite failed with a message naming the
+     * wrong cause. The counts are pinned apart now, and the message each one carries is
+     * the one its own evidence supports.
+     */
+    private val expectedChannelSteps = mapOf(
+        "road-bangalore-pixel-s1-20261114.tdblog" to 1L, // gnss_clock
     )
 
     @Test
@@ -56,8 +78,9 @@ class FixOrderingFixtureTest {
         for (file in files) {
             val integrity = summarize(file).integrity
             assertEquals(
-                0L, integrity.outOfOrderTimestamps,
-                "${file.name}: a stream stepped back against itself — a real defect, not interleave",
+                0L, integrity.outOfOrderByStream[IntegrityReport.FIX_WITHIN_PROVIDER] ?: 0L,
+                "${file.name}: a FIX stepped back against its own provider — a real defect, " +
+                    "not interleave, and the invariant SessionIngest relies on",
             )
             assertEquals(
                 expectedReorders[file.name] ?: 0L, integrity.crossProviderReorders,
@@ -67,6 +90,25 @@ class FixOrderingFixtureTest {
                 integrity.maxCrossProviderReorderNanos <= MAX_MEASURED_REORDER_NANOS,
                 "${file.name}: a cross-provider step of ${integrity.maxCrossProviderReorderNanos} ns " +
                     "is longer than any seen when this was reasoned about — look at it",
+            )
+        }
+    }
+
+    /**
+     * The sensor channels, pinned apart from the fixes.
+     *
+     * Not folded into the test above: these do not mean the same thing, and a suite
+     * that fails for either with one message cannot say which happened.
+     */
+    @Test
+    fun `out-of-order records on sensor channels are pinned per fixture`() {
+        for (file in fixtures()) {
+            val integrity = summarize(file).integrity
+            val onChannels = integrity.outOfOrderByStream
+                .filterKeys { it != IntegrityReport.FIX_WITHIN_PROVIDER }
+            assertEquals(
+                expectedChannelSteps[file.name] ?: 0L, onChannels.values.sum(),
+                "${file.name}: sensor-channel ordering changed — $onChannels",
             )
         }
     }
@@ -136,8 +178,26 @@ class FixOrderingFixtureTest {
             "walk-twoapp-pixel-probe-20261108.tdblog",
         )
 
-        /** road-bangalore-pocket-r3-20261106: 136.01482 ms, the largest in any fixture. */
-        const val MAX_MEASURED_REORDER_NANOS = 136_014_820L
+        /**
+         * The largest cross-provider step in any fixture: 230.168905 ms, in
+         * `road-bangalore-pixel-s2-20261114`.
+         *
+         * This is a tripwire, not a tolerance — it is set to the exact largest value
+         * measured so that anything bigger stops the suite and gets looked at. It was
+         * 136.01482 ms (`road-bangalore-pocket-r3-20261106`) until 2026-11-15.
+         *
+         * Looked at, as the tripwire asks. At t=333 s a FUSED fix stamped 333.417 s
+         * arrives after a GNSS fix stamped 333.647 s. The FUSED stream has its own
+         * cadence either side of it (333.305, 334.212) while GNSS lands on 333.647 and
+         * 334.647, so the two are simply running at different rates with different
+         * delivery lag, and `tNanos` is when the fix was valid rather than when it
+         * reached us. That is the mechanism
+         * [IntegrityReport.outOfOrderTimestamps] already describes, at a larger size
+         * than the Note 10 ever showed. Not a clock fault: a provider whose clock had
+         * drifted would step back against **itself**, and the test above proves none
+         * does.
+         */
+        const val MAX_MEASURED_REORDER_NANOS = 230_168_905L
 
         const val LFS_POINTER_MAX_BYTES = 1024L
     }
