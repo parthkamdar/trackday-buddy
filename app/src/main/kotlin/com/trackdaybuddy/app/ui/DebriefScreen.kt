@@ -170,7 +170,14 @@ public sealed interface DebriefScreen {
         public val isUnvalidated: Boolean = false,
     )
 
-    public data class Line(public val label: String, public val value: String)
+    public data class Line(
+        public val label: String,
+        public val value: String,
+        /** Why [value] is [UNKNOWN], when the figure was withheld; "" otherwise. */
+        public val why: String = "",
+    ) {
+        public val isWithheld: Boolean get() = why.isNotEmpty()
+    }
 
     /**
      * One lap, with its own absolute figures beside its time.
@@ -221,6 +228,8 @@ public sealed interface DebriefScreen {
         public val isBest: Boolean,
         /** Why it is not clean. Empty for an ordinary lap. */
         public val note: String,
+        /** Seconds slower than the best clean lap; 0 for the best, null when there is no best. */
+        public val deltaSeconds: Double? = null,
     )
 
     /**
@@ -238,6 +247,8 @@ public sealed interface DebriefScreen {
         public val exitSpeed: String,
         public val brakePoint: String,
         public val consistency: String,
+        /** Why the corner's figures are withheld, when they are; "" otherwise. */
+        public val why: String = "",
     )
 
     public companion object {
@@ -354,6 +365,7 @@ public sealed interface DebriefScreen {
                     isClean = lap.isClean,
                     isBest = best != null && kotlin.math.abs(lap.seconds - best) < 1e-9,
                     note = lap.reason,
+                    deltaSeconds = best?.let { lap.seconds - it },
                 )
             }
         }
@@ -479,6 +491,7 @@ public sealed interface DebriefScreen {
                     Line(
                         if (c.lapTimeSigma is Metric.Known) "consistency (unvalidated)" else "consistency",
                         metric(c.lapTimeSigma, "s"),
+                        RiderUnits.why(c.lapTimeSigma),
                     ),
                 )
             }
@@ -494,6 +507,10 @@ public sealed interface DebriefScreen {
                     exitSpeed = metric(rows.firstOrNull()?.exitSpeed, "m/s"),
                     brakePoint = metric(rows.firstOrNull()?.brakePoint, "m"),
                     consistency = metric(corner.minSpeedConsistency, "m/s"),
+                    why = listOf(
+                        rows.firstOrNull()?.minSpeed, rows.firstOrNull()?.exitSpeed,
+                        rows.firstOrNull()?.brakePoint, corner.minSpeedConsistency,
+                    ).map { RiderUnits.why(it) }.firstOrNull { it.isNotEmpty() }.orEmpty(),
                 )
             }
 

@@ -103,6 +103,88 @@
     <string name="sessions_not_a_recording">Not a recording: %1$s</string>
     <string name="session_attempt_reason">%1$s</string>
 
+    <!-- Debrief -->
+    <string name="debrief_read_first">Read this first</string>
+    <string name="debrief_cannot_time">This ride cannot be timed</string>
+    <string name="debrief_findings">What to work on</string>
+    <string name="debrief_laps">Laps</string>
+    <string name="debrief_laps_hint">Tap a lap for the detail.</string>
+    <string name="debrief_best_lap">Best lap</string>
+    <string name="debrief_no_laps">No laps here</string>
+    <string name="debrief_no_laps_fallback">Nothing timed this ride into laps.</string>
+    <string name="debrief_map">The ride on a map</string>
+    <string name="debrief_map_open">Open the map</string>
+    <string name="debrief_map_unavailable">No map for this ride</string>
+    <string name="debrief_numbers">The numbers behind it</string>
+    <string name="debrief_numbers_show">Show</string>
+    <string name="debrief_numbers_hide">Hide</string>
+    <string name="debrief_recorded">What was recorded</string>
+    <string name="debrief_ride">The whole ride</string>
+    <string name="debrief_session">Session</string>
+    <string name="debrief_corners">Corners</string>
+    <string name="debrief_limits">What this cannot tell you yet</string>
+    <string name="debrief_reading">Reading the ride…</string>
+    <string name="debrief_best_marker">Best</string>
+    <string name="debrief_not_clean">Not a clean lap</string>
+    <string name="withheld_value">Not shown</string>
+    <string name="withheld_footnote">Withheld on purpose: %1$s.</string>
+    <string name="withheld_footnote_many">%1$d figures are withheld on purpose. Each says why below.</string>
+    <string name="unvalidated_chip">Not yet checked against a reference at a track</string>
+    <string name="lap_detail_title">Lap %1$d of %2$d</string>
+    <string name="lap_figures">The lap in figures</string>
+    <string name="lap_read_with">Read these with the figures</string>
+    <string name="lap_map_notes">About the map</string>
+    <string name="lap_no_fixes_title">Nothing recorded inside this lap</string>
+
+    <!-- Map -->
+    <string name="map_title">Map</string>
+    <string name="map_loading">Reading the ride…</string>
+    <string name="map_caption">%1$s  ·  %2$d fixes  ·  top %3$d km/h</string>
+    <string name="map_no_track">No track here</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_whole_ride">Whole ride</string>
+    <string name="map_style_roads">Roads</string>
+    <string name="map_style_satellite">Satellite</string>
+    <string name="map_place">Place start/finish</string>
+    <string name="map_place_cancel">Cancel</string>
+    <string name="map_place_save">Save line</string>
+    <string name="map_place_prompt">Touch the map where the line goes. We will face it and size it for you.</string>
+    <string name="map_place_not_moving">You were not moving anywhere near there. Pick a spot on the loop.</string>
+    <string name="map_place_saved">Saved to %1$s</string>
+    <string name="map_place_saved_note">%1$s — this track now times your sessions here.</string>
+    <string name="map_no_imagery">No map imagery in this build, so the map draws the line alone.</string>
+    <string name="map_metered">Map imagery is off on mobile data until you say so.</string>
+    <string name="map_load_imagery">Load map imagery</string>
+    <string name="map_failed">Could not draw this ride</string>
+
+    <!-- Lap detail -->
+    <string name="lap_title">Lap %1$d of %2$d</string>
+    <string name="lap_loading">Reading the lap…</string>
+
+    <!-- Checklist -->
+    <string name="checklist_title">Trackday checklist</string>
+    <string name="checklist_progress">%1$d of %2$d done</string>
+    <string name="checklist_clear">Clear all ticks</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_setup">Phone setup</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_dynamic">Match wallpaper colours</string>
+    <string name="settings_dynamic_body">Uses your wallpaper\'s colours on Android 12 and later. Off, the app uses its own green.</string>
+    <string name="settings_maps">Maps</string>
+    <string name="settings_checklist">Before and after a trackday</string>
+    <string name="settings_checklist_open">Open the checklist</string>
+    <string name="settings_developer">Developer tools</string>
+    <string name="settings_developer_body">For checking the app itself. A rider never needs these.</string>
+    <string name="settings_preflight_run">Run the pre-flight check</string>
+    <string name="settings_inspect">Read a recording\'s log</string>
+    <string name="settings_inspect_run">Summarise and time laps</string>
+    <string name="settings_log">Technical log</string>
+    <string name="settings_build">Build</string>
+    <string name="settings_phone_id">Phone ID %1$s</string>
+
     <!-- Record, ready -->
     <string name="status_ready">Ready to record</string>
     <string name="status_check_again">Phone check did not measure well</string>

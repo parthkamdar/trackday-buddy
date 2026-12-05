@@ -52,6 +52,25 @@ import com.trackdaybuddy.app.ui.RecordAction
 import com.trackdaybuddy.app.ui.SetupSteps
 import com.trackdaybuddy.app.ui.elapsedLabel
 
+/** Everything the ready screen draws, as plain values, so it can be previewed. */
+internal class ReadyState(
+    val banner: Readiness.Banner,
+    val action: RecordAction.Resolved,
+    val mount: MountChoice.Selection,
+    val failure: String?,
+    val nudge: SetupSteps.StepCard?,
+)
+
+internal class ReadyActions(
+    val onPickMount: (Int) -> Unit,
+    val onTypeMount: (String) -> Unit,
+    val onStart: () -> Unit,
+    val onOpenSessions: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onNudgePrimary: (SetupSteps.StepCard, String) -> Unit,
+    val onNudgeSecondary: (SetupSteps.StepCard) -> Unit,
+)
+
 /**
  * Home. One job: press this, put the phone away.
  *
@@ -67,7 +86,7 @@ internal fun RecordScreen(
     modifier: Modifier = Modifier,
 ) {
     if (home.recording) {
-        RecordingView(home, modifier)
+        RecordingView(home.elapsedMs, home::stopCapture, modifier)
         return
     }
     when (HomeLayout.mode(home.inputs)) {
@@ -75,7 +94,34 @@ internal fun RecordScreen(
             TopRow(onOpenSettings)
             SetupGuide(home, Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp))
         }
-        HomeLayout.Mode.RECORD -> ReadyView(home, onOpenSessions, onOpenSettings, modifier)
+        HomeLayout.Mode.RECORD -> {
+            val i = home.inputs
+            val nudgeStep = HomeLayout.nudge(i)
+            ReadyView(
+                state = ReadyState(
+                    banner = Readiness.banner(i, home.recording, home.captureFailure != null, home.justStopped),
+                    action = home.resolveAction(),
+                    mount = home.mount,
+                    failure = home.startFailure ?: home.captureFailure,
+                    nudge = nudgeStep?.let {
+                        SetupSteps.describe(
+                            it, Readiness.StepStatus.NEXT, i, home.editingRider, home.setup.riderLabel,
+                            home.phoneCheckRunning, home.recording,
+                        )
+                    },
+                ),
+                actions = ReadyActions(
+                    onPickMount = home::pickMount,
+                    onTypeMount = home::typeMount,
+                    onStart = home::startCapture,
+                    onOpenSessions = onOpenSessions,
+                    onOpenSettings = onOpenSettings,
+                    onNudgePrimary = { card, text -> home.onStepPrimary(card.step, text) },
+                    onNudgeSecondary = { card -> home.onStepSecondary(card.step) },
+                ),
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -99,53 +145,46 @@ private fun TopRow(onOpenSettings: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReadyView(
-    home: HomeController,
-    onOpenSessions: () -> Unit,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier,
-) {
-    val i = home.inputs
-    val action = home.resolveAction()
-    val banner = Readiness.banner(i, home.recording, home.captureFailure != null, home.justStopped)
-    val blockedBy = MountChoice.whyBlocked(home.mount)
+internal fun ReadyView(state: ReadyState, actions: ReadyActions, modifier: Modifier = Modifier) {
+    val action = state.action
+    val blockedBy = MountChoice.whyBlocked(state.mount)
 
     Column(modifier.fillMaxSize()) {
-        TopRow(onOpenSettings)
+        TopRow(actions.onOpenSettings)
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(8.dp))
-            StatusLine(banner)
+            StatusLine(state.banner)
             Text(stringResource(R.string.placement_title), style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MountChoice.PRESETS.forEachIndexed { index, preset ->
                     FilterChip(
-                        selected = home.mount.index == index,
-                        onClick = { home.pickMount(index) },
+                        selected = state.mount.index == index,
+                        onClick = { actions.onPickMount(index) },
                         label = { Text(preset.label) },
                     )
                 }
                 FilterChip(
-                    selected = home.mount.isOther,
-                    onClick = { home.pickMount(MountChoice.OTHER_INDEX) },
+                    selected = state.mount.isOther,
+                    onClick = { actions.onPickMount(MountChoice.OTHER_INDEX) },
                     label = { Text(MountChoice.OTHER_LABEL) },
                 )
             }
-            if (home.mount.isOther) {
+            if (state.mount.isOther) {
                 OutlinedTextField(
-                    value = home.mount.freeText,
-                    onValueChange = home::typeMount,
+                    value = state.mount.freeText,
+                    onValueChange = actions.onTypeMount,
                     label = { Text(stringResource(R.string.placement_other_label)) },
                     placeholder = { Text(stringResource(R.string.record_mount_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Outcome(home, banner, onOpenSessions)
-            HomeLayout.nudge(i)?.let { Nudge(it, home) }
+            Outcome(state.banner, state.failure, actions.onOpenSessions)
+            state.nudge?.let { Nudge(it, actions) }
             Spacer(Modifier.height(8.dp))
         }
 
@@ -154,7 +193,7 @@ private fun ReadyView(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ProblemNote(action)
-            RecordButton(action, onClick = home::startCapture)
+            RecordButton(action, onClick = actions.onStart)
             if (blockedBy != null && action.kind != RecordAction.Kind.BLOCKED) {
                 Text(
                     blockedBy,
@@ -188,8 +227,7 @@ private fun StatusLine(banner: Readiness.Banner) {
 
 /** What just happened, if anything: a saved ride, or a recording that left nothing. */
 @Composable
-private fun Outcome(home: HomeController, banner: Readiness.Banner, onOpenSessions: () -> Unit) {
-    val failure = home.startFailure ?: home.captureFailure
+private fun Outcome(banner: Readiness.Banner, failure: String?, onOpenSessions: () -> Unit) {
     when {
         failure != null -> CautionCard(
             title = stringResource(R.string.status_failed),
@@ -252,12 +290,8 @@ private fun RecordButton(action: RecordAction.Resolved, onClick: () -> Unit) {
 
 /** A step worth doing that does not block recording, offered quietly. */
 @Composable
-private fun Nudge(step: Readiness.Step, home: HomeController) {
-    val i = home.inputs
-    val card = SetupSteps.describe(
-        step, Readiness.StepStatus.NEXT, i, home.editingRider, home.setup.riderLabel,
-        home.phoneCheckRunning, home.recording,
-    )
+private fun Nudge(card: SetupSteps.StepCard, actions: ReadyActions) {
+    var text by remember { mutableStateOf("") }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.large,
@@ -272,7 +306,6 @@ private fun Nudge(step: Readiness.Step, home: HomeController) {
             Text(stringResource(card.titleRes), style = MaterialTheme.typography.titleSmall)
             card.bodyRes?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
             if (card.showsInput) {
-                var text by remember { mutableStateOf("") }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(SetupMemory.RIDER_LABEL_MAX) },
@@ -280,29 +313,22 @@ private fun Nudge(step: Readiness.Step, home: HomeController) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                NudgeButtons(card, home, text)
-            } else {
-                NudgeButtons(card, home, "")
             }
-        }
-    }
-}
-
-@Composable
-private fun NudgeButtons(card: SetupSteps.StepCard, home: HomeController, riderText: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        card.primaryRes?.let {
-            FilledTonalButton(onClick = { home.onStepPrimary(card.step, riderText) }) { Text(stringResource(it)) }
-        }
-        TextButton(onClick = { home.onStepSecondary(card.step) }) {
-            Text(stringResource(card.secondaryRes ?: R.string.nudge_skip))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                card.primaryRes?.let {
+                    FilledTonalButton(onClick = { actions.onNudgePrimary(card, text) }) { Text(stringResource(it)) }
+                }
+                TextButton(onClick = { actions.onNudgeSecondary(card) }) {
+                    Text(stringResource(card.secondaryRes ?: R.string.nudge_skip))
+                }
+            }
         }
     }
 }
 
 /** Recording, the clock, how to stop. Nothing else, ever. */
 @Composable
-private fun RecordingView(home: HomeController, modifier: Modifier) {
+internal fun RecordingView(elapsedMs: Long, onStop: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -317,7 +343,7 @@ private fun RecordingView(home: HomeController, modifier: Modifier) {
                 Text(stringResource(R.string.recording_title), style = MaterialTheme.typography.titleLarge)
             }
             Spacer(Modifier.height(16.dp))
-            Text(elapsedLabel(home.elapsedMs), style = Figures.Hero)
+            Text(elapsedLabel(elapsedMs), style = Figures.Hero)
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.recording_hint),
@@ -328,7 +354,7 @@ private fun RecordingView(home: HomeController, modifier: Modifier) {
             )
         }
         Button(
-            onClick = home::stopCapture,
+            onClick = onStop,
             modifier = Modifier.fillMaxWidth().height(72.dp),
             shape = MaterialTheme.shapes.extraLarge,
             colors = ButtonDefaults.buttonColors(

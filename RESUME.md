@@ -2,19 +2,15 @@
 
 Branch `claude/m3-ui-0f2759`. Delete this file in the final commit.
 
-## Done
-- Foundation: Compose + M3 in `:app` (catalog-pinned), theme (`theme/`), tabular `Figures`,
-  semantic caution colours outside the scheme, window theme + night colours, manifest.
-- Old `MainActivity` is `LegacyMainActivity` (exported, no launcher; adb-only until last commit).
-- Record/Home in Compose: `HomeController` (setup/permissions/phone check/preflight/start/stop/
-  watchdog, ported from the old activity), pure `ui/HomeLayout` + `ui/SetupSteps` (+17 tests),
-  `screens/RecordScreen`, `screens/SetupGuide`, `screens/AppShell` (Record/Sessions bar, hidden
-  while recording). Settings button does nothing yet.
-- Sessions list: `SessionsController` (catalog, summaries cached in filesDir/summaries, never computed
-  while recording, share/save/delete), `ui/SessionListItem` + `SessionSummary`/`SummaryCodec`
-  (+8 tests), `screens/SessionsScreen`. A row opens the OLD DebriefActivity until the Compose one lands.
-- `MountChoiceTest` guard widened to every file that uses `MountChoice` in code.
-- 132 app tests green, lint green, assembleDebug OK.
+## Done (all committed; 142 app tests, lint and assembleDebug green)
+- Foundation, theme, tabular `Figures`, semantic caution colours; `MountChoiceTest` guard widened.
+- Record/Home (`HomeController`, `ui/HomeLayout`, `ui/SetupSteps`, `RecordScreen`, `SetupGuide`).
+- Sessions (`SessionsController`, `ui/SessionListItem`, `SummaryCodec`, `SessionsScreen`).
+- Debrief (`DebriefPage`: findings, laps with ladder bars, map card, numbers last), withheld state
+  (`components/Figure.kt`, `RiderUnits.why`, `DebriefScreen.Line.why`), `ui/LapLadder`, `ui/FigureText`.
+- Lap detail, Map (MapView wrapped via AndroidView; `MapController`), Checklist, Settings
+  (setup, dynamic-colour switch, maps download, developer tools), `AppNav` (navigation-compose).
+- `LegacyMainActivity` + old Debrief/Lap/Map/Checklist activities still exist (unused by the new UI).
 
 ## Decisions held
 - **Version:** material3 1.5.0 is stable but the whole 1.5 wave needs compileSdk 37/37.1; only
@@ -25,12 +21,17 @@ Branch `claude/m3-ui-0f2759`. Delete this file in the final commit.
 - Do not compute session summaries while recording (CPU/heat in a pocket).
 - Dynamic colour default ON for API 31+, with a Settings toggle; caution amber stays fixed.
 
-## Next three
-1. Debrief (findings, laps, map card, data last); `Withheld` state: extend `DebriefScreen.Line`
-   with a `why`; lap detail; MapView via AndroidView; checklist; Settings (tools, log, dynamic
-   colour toggle, maps download); app icon; strings; remove SetTextI18n suppression.
-2. Delete Legacy* + old activities, gate, screenshots, RESULT.md.
+## Next
+1. Rebase onto main once Master commits the :core lap change (`LapLine.note`, `timeTrustworthy`):
+   then show `note` on CLEAN laps too (DebriefScreen.lapTable note, LapDetailScreen.warning) + tests.
+2. @Preview per screen (light+dark, real content, a withheld metric, empty states) — needs
+   a refactor so pages take plain state; ReadyView/RecordingView already do.
+3. Strings: remove `SetTextI18n` suppression; localise remaining literals in screens; launcher icon;
+   delete Legacy* + old activities + manifest entries; full gate; RESULT.md.
 
 ## Open
+- Master (2026-12-06): screenshots option (c) — do NOT touch the Pixel, no emulator image. Previews instead.
+- Layout questions that need eyes: tabular figures on Google Sans (Pixel) — does `tnum` work? bottom nav
+  with 2 items; Record button/placement chips height on small phones; accent-on-dynamic-colour.
 - Screenshots need a device or emulator: no emulator image installed; Pixel 10 is on adb but I
   must not install without asking. Ask Parth (via parent session) once there is a real screen.

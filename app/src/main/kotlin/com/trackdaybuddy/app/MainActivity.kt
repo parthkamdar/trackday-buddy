@@ -1,6 +1,5 @@
 package com.trackdaybuddy.app
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,7 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.trackdaybuddy.app.screens.AppShell
+import com.trackdaybuddy.app.screens.AppNav
 import com.trackdaybuddy.app.theme.TrackdayTheme
 import kotlinx.coroutines.delay
 
@@ -24,6 +23,8 @@ public class MainActivity : ComponentActivity() {
 
     private lateinit var home: HomeController
     private lateinit var sessions: SessionsController
+    private lateinit var tools: ToolsController
+    private lateinit var prefs: AppPrefs
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,8 +37,10 @@ public class MainActivity : ComponentActivity() {
             riderLabel = { home.setup.riderLabel },
             log = home::appendLog,
         )
+        tools = ToolsController(this, home)
+        prefs = AppPrefs(this)
         setContent {
-            TrackdayTheme {
+            TrackdayTheme(dynamicColor = prefs.dynamicColour) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     // The capture service's state is two plain statics, so re-read them on
                     // a short tick while the screen is in front.
@@ -51,18 +54,7 @@ public class MainActivity : ComponentActivity() {
                             delay(if (home.recording) 500L else 1_000L)
                         }
                     }
-                    AppShell(
-                        home = home,
-                        sessions = sessions,
-                        // Until the Compose debrief lands this opens the phase-0 screen.
-                        onOpenSession = { row ->
-                            startActivity(
-                                Intent(this, DebriefActivity::class.java)
-                                    .putExtra(DebriefActivity.EXTRA_SESSION_PATH, sessions.fileOf(row.entry).absolutePath),
-                            )
-                        },
-                        onOpenSettings = {},
-                    )
+                    AppNav(home, sessions, tools, prefs)
                 }
             }
         }

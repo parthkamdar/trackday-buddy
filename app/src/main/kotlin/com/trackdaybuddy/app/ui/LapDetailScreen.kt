@@ -128,10 +128,11 @@ public sealed interface LapDetailScreen {
                     Section(
                         "SPEED",
                         listOf(
-                            DebriefScreen.Line("top", RiderUnits.kmh(digest.topSpeedMps)),
+                            DebriefScreen.Line("top", RiderUnits.kmh(digest.topSpeedMps), RiderUnits.why(digest.topSpeedMps)),
                             DebriefScreen.Line(
                                 "average moving",
                                 RiderUnits.kmh(digest.meanMovingSpeedMps),
+                                RiderUnits.why(digest.meanMovingSpeedMps),
                             ),
                         ),
                     ),
@@ -140,8 +141,8 @@ public sealed interface LapDetailScreen {
                     Section(
                         "DISTANCE AND TIME",
                         listOf(
-                            DebriefScreen.Line("lap distance", RiderUnits.metres(digest.distanceM)),
-                            DebriefScreen.Line("moving", RiderUnits.duration(digest.movingSeconds)),
+                            DebriefScreen.Line("lap distance", RiderUnits.metres(digest.distanceM), RiderUnits.why(digest.distanceM)),
+                            DebriefScreen.Line("moving", RiderUnits.duration(digest.movingSeconds), RiderUnits.why(digest.movingSeconds)),
                             DebriefScreen.Line("wall clock", RiderUnits.duration(digest.wallSeconds)),
                         ),
                     ),
@@ -153,15 +154,18 @@ public sealed interface LapDetailScreen {
                             DebriefScreen.Line(
                                 "hardest brake",
                                 RiderUnits.gForce(digest.hardestBrakingMps2),
+                                RiderUnits.why(digest.hardestBrakingMps2),
                             ),
                             DebriefScreen.Line(
                                 "hardest drive",
                                 RiderUnits.gForce(digest.hardestAccelerationMps2),
+                                RiderUnits.why(digest.hardestAccelerationMps2),
                             ),
                             // Named for what it is, and never for what it is not.
                             DebriefScreen.Line(
                                 "hardest turn",
                                 RiderUnits.gForce(digest.peakLateralMps2),
+                                RiderUnits.why(digest.peakLateralMps2),
                             ),
                         ),
                     ),

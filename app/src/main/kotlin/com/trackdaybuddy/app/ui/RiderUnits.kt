@@ -114,5 +114,17 @@ internal object RiderUnits {
         else -> UNKNOWN
     }
 
+    /**
+     * Why a figure is not shown, in the rider's words, or "" when it is shown.
+     *
+     * A suppressed metric is a first-class state in this project, not an error, and "—"
+     * alone throws away the one thing worth saying about it: why. The reason is
+     * [com.trackdaybuddy.core.metric.SuppressionReason.riderFacing], unchanged.
+     */
+    fun why(metric: Metric?): String = when (metric) {
+        is Metric.Suppressed -> metric.reason.riderFacing.replaceFirstChar { it.uppercase() }
+        else -> ""
+    }
+
     private const val G = 9.80665
 }
