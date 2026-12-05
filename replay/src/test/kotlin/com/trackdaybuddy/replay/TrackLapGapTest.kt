@@ -7,6 +7,7 @@ import com.trackdaybuddy.core.track.TrackFrame
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -33,6 +34,11 @@ import kotlin.math.abs
  * **The finding: where the gap falls is everything.** Mid-lap costs nothing at all. On a
  * crossing it moves that crossing, and the error grows with the outage — ±88 ms at 12 s,
  * ±250 ms at 20 s, ±7.7 s at 30 s — while the pair of laps always sums correctly.
+ *
+ * That finding is now the rule: [com.trackdaybuddy.core.lap.Lap.boundarySpanIntervals]
+ * decides whether a lap time is comparable, and
+ * [com.trackdaybuddy.core.lap.Lap.interiorGapSeconds] is reported without excluding
+ * anything. The last test here is the regression guard for it.
  */
 class TrackLapGapTest {
 
@@ -126,31 +132,53 @@ class TrackLapGapTest {
     }
 
     @Test
-    fun `the clean flag condemns a lap whose time the outage did not touch`(@TempDir dir: Path) {
-        // This is the defect, not a demonstration of correct behaviour. `DebriefBuilder`
-        // reads `spansGap` and tells the rider "GPS dropped out during this lap", which
-        // they read as "this time is not to be trusted". The two tests above establish
-        // that a mid-lap outage leaves the time exact to the nanosecond. So the flag is
-        // raised on a lap that is right, and a rider who sees it on most of a session
-        // learns to ignore it — which is what makes the three laps that ARE wrong
-        // invisible. Change this test when the rule is narrowed to gaps near a crossing.
+    fun `a mid-lap outage is no longer a reason to exclude a lap`(@TempDir dir: Path) {
+        // The regression test for the defect this file was written to measure. Until
+        // 2026-12-05 a lap was excluded when any dropout started anywhere inside it, so
+        // this exact session — one outage, between two well-placed crossings — lost laps
+        // from the comparison whose times the two tests above prove are exact to the
+        // nanosecond.
+        //
+        // What is asserted is that the dropout contributes nothing: the crossings either
+        // side are still single-interval, the bike did not stop, no gate was missed. What
+        // is deliberately *not* asserted is that such a lap is always clean, because on
+        // this fixture it is not: a 20-second outage on a 51-second lap leaves 40 % of the
+        // lap unobserved, the chord drawn across it understates the distance badly, and
+        // the lap then fails the circuit-distance test honestly. Its *time* is still
+        // exact, which is what the first test here measures. The real 2026-12-05 Aruani
+        // sessions show the ordinary case: seven laps carrying 2-7 s mid-lap dropouts are
+        // clean, and `AruaniPixelLapDetectionTest` pins that.
         assumeTrue(track() != null, "aruani-grid.tdbtrack not found")
         val set = detect(dir, "flag", MID_LAP..(MID_LAP + 20.0))
-        val flagged = set.laps.filter { it.spansGap }
+        val touched = set.laps.filter { it.interiorGapSeconds > 0.0 }
         assertTrue(
-            flagged.isNotEmpty(),
-            "the generator stopped producing a detectable gap, so this says nothing about the flag",
+            touched.isNotEmpty(),
+            "the generator stopped producing a detectable mid-lap outage, so this test " +
+                "is passing without exercising anything",
         )
-        val base = laps(dir, "base-for-flag", null)
-        for (lap in flagged) {
-            val i = lap.index - set.laps.first().index
-            if (i in base.indices) {
-                assertEquals(
-                    base[i], lap.durationSeconds, 1e-6,
-                    "lap ${lap.index} was flagged AND its time moved - re-read the premise",
-                )
-            }
+        for (lap in touched) {
+            assertEquals(
+                1, lap.boundarySpanIntervals,
+                "lap ${lap.index}: the outage reached a crossing, so this is not the mid-lap case",
+            )
+            assertFalse(
+                lap.stoppedDuringLap,
+                "lap ${lap.index}: a dropout was read as the bike standing still",
+            )
+            assertFalse(
+                lap.containsMissedGate,
+                "lap ${lap.index}: a dropout was read as a missed crossing",
+            )
         }
+    }
+
+    /** Why a lap was excluded, for an assertion message that explains itself. */
+    private fun com.trackdaybuddy.core.lap.Lap.reasonForTest(): String = when {
+        stoppedDuringLap -> "lap $index stopped ${standstillSeconds}s"
+        containsMissedGate -> "lap $index missed gate"
+        !boundaryObserved -> "lap $index boundary span $boundarySpanIntervals"
+        validity != com.trackdaybuddy.core.lap.LapValidity.CLEAN -> "lap $index $validity"
+        else -> "lap $index ok"
     }
 
     private companion object {

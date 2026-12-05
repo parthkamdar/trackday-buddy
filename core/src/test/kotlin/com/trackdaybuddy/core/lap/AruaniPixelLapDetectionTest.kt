@@ -44,6 +44,17 @@ import kotlin.math.roundToLong
  *     points at is fixes this app rejected for accuracy worse than 32 m — the receiver
  *     delivered a fix every second throughout — and laps carrying the flag match
  *     RaceChrono as closely as laps without it.
+ *  5. **What replaced it, and what the old flag was hiding.** A lap time is two crossings
+ *     subtracted, so only the crossings decide it: `Lap.boundarySpanIntervals` is how far
+ *     apart the fixes were at the worse of the two, and the error scales with it (95 ms at
+ *     one interval, 1224 ms at four). The narrowed rule compares 16 of these 25 laps
+ *     against the old rule's 8, and every lap it keeps is within 95 ms while every error
+ *     above that is dropped. Narrowing it also exposed three failures the old flag had
+ *     been covering by accident, each now its own test: a missed crossing inside a lap
+ *     (`containsMissedGate`), a lap measuring too little ground to be a lap of the
+ *     circuit (`LapValidity.IMPLAUSIBLE_DISTANCE`), and a lap the rider stopped in
+ *     (`stoppedDuringLap`) — which alone had been reporting a 39.8 s consistency figure
+ *     as this session's headline.
  *
  * Every number below is what the phone recorded, not a target.
  */
@@ -174,7 +185,7 @@ class AruaniPixelLapDetectionTest {
                 val errorMs = (abs(lap.durationSeconds - theirs[i]) * 1000).roundToLong()
                 val span = maxOf(intervals(result.crossings[i]), intervals(result.crossings[i + 1]))
                 bySpan.getOrPut(span) { mutableListOf() } += errorMs
-                if (span == 1 && lap.spansGap) flaggedOneIntervalMs += errorMs
+                if (span == 1 && lap.interiorGapSeconds > 0.0) flaggedOneIntervalMs += errorMs
             }
         }
         // RaceChrono is the reference, not the truth — but it interpolates between the same
@@ -188,7 +199,9 @@ class AruaniPixelLapDetectionTest {
         // One missing fix at the line costs nothing visible; three missing cost up to 1.2 s.
         // The span of the crossing is what a lap time's honesty depends on.
 
-        // The old flag marked 6 of the 12 best-timed laps unclean.
+        // The old flag marked 6 of the 12 best-timed laps unclean. Kept as the
+        // measurement that justified narrowing the rule — these six are now compared, and
+        // `the narrowed rule keeps every accurate lap` is where that is pinned.
         assertEquals(6, flaggedOneIntervalMs.size, "best-timed laps the dropout flag marked unclean")
         assertTrue(flaggedOneIntervalMs.max() <= 95L, "and they are no worse than the rest")
     }
@@ -257,6 +270,116 @@ class AruaniPixelLapDetectionTest {
         return votes.maxBy { it.value }.key * 10_000_000L
     }
 
+    @Test
+    fun `the narrowed rule keeps every accurate lap and drops every inaccurate one`() {
+        val track = aruani() ?: return
+        // Per session: the error against RaceChrono of each lap kept, in ms, and why each
+        // dropped lap was dropped with its error. Read the dropped column first — it is
+        // where every error above 95 ms lives.
+        val keptErrors = mutableMapOf<String, List<Long>>()
+        val droppedReasons = mutableMapOf<String, List<String>>()
+        for (name in SESSIONS) {
+            val session = ingest(name) ?: return
+            val ref = reference(name) ?: return
+            val result = LapDetector.detect(session, track.startFinish!!, TrackFrame.of(track, session.frame))
+            val theirs = ref.lapStartsEpochMs.zipWithNext { a, b -> (b - a) / 1000.0 }
+            assertEquals(theirs.size, result.laps.size, "$name: laps")
+            val kept = mutableListOf<Long>()
+            val dropped = mutableListOf<String>()
+            for ((i, lap) in result.laps.withIndex()) {
+                val errorMs = (abs(lap.durationSeconds - theirs[i]) * 1000).roundToLong()
+                if (lap.timeTrustworthy) {
+                    kept += errorMs
+                } else {
+                    val why = when {
+                        lap.stoppedDuringLap -> "stopped"
+                        lap.containsMissedGate -> "missedGate"
+                        !lap.boundaryObserved -> "span${lap.boundarySpanIntervals}"
+                        else -> lap.validity.name
+                    }
+                    dropped += "lap${lap.index}:$why:${errorMs}ms"
+                }
+            }
+            keptErrors[name] = kept
+            droppedReasons[name] = dropped
+        }
+
+        // The whole claim in one assertion. Every lap the rule keeps agrees with
+        // RaceChrono to 95 ms or better; every lap outside that is dropped, and the
+        // reason given for dropping it names a measured property of the recording rather
+        // than "GPS dropped out", which the old rule said about laps accurate to 2 ms.
+        assertEquals(
+            mapOf(
+                "s1" to listOf(73L, 39L, 21L, 2L, 14L),
+                "s2" to listOf(55L, 59L, 27L),
+                "s3" to listOf(91L, 17L, 56L, 16L, 41L, 95L, 19L, 28L),
+            ),
+            keptErrors,
+            "error against RaceChrono, ms, of each lap kept",
+        )
+        assertEquals(
+            mapOf(
+                "s1" to listOf("lap4:SHORT:17ms"),
+                "s2" to listOf("lap1:span3:17ms", "lap5:span3:179ms", "lap6:span4:188ms"),
+                "s3" to listOf(
+                    "lap1:span4:782ms", "lap5:span4:1199ms", "lap6:span4:1224ms",
+                    "lap8:SHORT:26ms", "lap11:stopped:54ms",
+                ),
+            ),
+            droppedReasons,
+            "why each lap was dropped, and what dropping it saved",
+        )
+
+        // Stated separately because it is the invariant, not the fixture: a rule that
+        // kept a 1.2 s error would still satisfy the lists above if someone updated them
+        // to match. 100 ms is the lap-to-lap accuracy this project claims.
+        val worstKept = keptErrors.values.flatten().max()
+        assertTrue(
+            worstKept <= 100L,
+            "a lap wrong by $worstKept ms is being presented as comparable",
+        )
+        val droppedErrors = droppedReasons.values.flatten()
+            .map { it.substringAfterLast(':').removeSuffix("ms").toLong() }
+        assertEquals(
+            1224L, droppedErrors.max(),
+            "the worst error in the whole session set has to be one of the dropped laps",
+        )
+        // 16 of 25, against 8 of 25 under the old rule — and the 8 it kept were not a
+        // better 8. Pinned so a future change to the rule has to account for the laps it
+        // costs a rider as well as the ones it saves them.
+        assertEquals(16, keptErrors.values.sumOf { it.size }, "comparable laps across the three sessions")
+    }
+
+    @Test
+    fun `a lap the rider stopped in no longer sets the session's consistency`() {
+        // Session 3 lap 11 ran 2:58.9 against a 58 s median while measuring an ordinary
+        // 951 m with both crossings single-interval — every distance and boundary test
+        // passed it. The rider was stationary for 106 s of it. On its own it took the
+        // session's lap-time spread to sigma 39.8 s, which is the headline consistency
+        // number a rider reads, so it was worse than a missing lap: it was a confident
+        // wrong answer. Nothing but the standstill measurement can see this lap.
+        val track = aruani() ?: return
+        val session = ingest("s3") ?: return
+        val result = LapDetector.detect(session, track.startFinish!!, TrackFrame.of(track, session.frame))
+
+        val stopped = result.laps.filter { it.stoppedDuringLap }
+        assertEquals(1, stopped.size, "exactly one lap of session 3 was ridden with a stop in it")
+        assertEquals(106, stopped.single().standstillSeconds.roundToInt(), "seconds stationary")
+        assertTrue(stopped.single() !in result.cleanLaps, "the stopped lap is still being compared")
+
+        // Every other lap of the session measured exactly zero standing time, which is
+        // what makes the threshold uncontroversial — there is nothing near it.
+        assertEquals(
+            0.0,
+            result.laps.filter { !it.stoppedDuringLap }.maxOf { it.standstillSeconds },
+            1e-9,
+            "a lap that was not stopped in measured some standing time after all",
+        )
+
+        val sigma = CleanSpread.sigmaSeconds(result.cleanLaps.map { it.durationSeconds })
+        assertEquals(1.28, sigma, 0.02, "lap-time spread over the comparable laps, s")
+    }
+
     private fun reference(name: String): Reference? {
         val f = findUp("tests/fixtures/reference/racechrono-aruani-$name-20261205-fixes.csv")
         assumeTrue(f != null, "RaceChrono reference for $name not found")
@@ -266,6 +389,15 @@ class AruaniPixelLapDetectionTest {
             fixes = rows.filter { it[0] == "fix" }.map { RcFix(it[1].toLong(), it[2].toLong() to it[3].toLong()) },
             lapStartsEpochMs = rows.filter { it[0] == "lap" }.map { it[1].toLong() },
         )
+    }
+
+    /** Sample standard deviation, the same figure the debrief's `spread` line reports. */
+    private object CleanSpread {
+        fun sigmaSeconds(times: List<Double>): Double {
+            if (times.size < 2) return 0.0
+            val mean = times.average()
+            return Math.sqrt(times.sumOf { (it - mean) * (it - mean) } / (times.size - 1))
+        }
     }
 
     private fun aruani(): TrackDefinition? {

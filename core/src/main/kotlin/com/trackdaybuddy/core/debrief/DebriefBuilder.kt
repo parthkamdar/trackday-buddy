@@ -105,13 +105,38 @@ public object DebriefBuilder {
                 LapLine(
                     index = it.index,
                     seconds = it.durationSeconds,
-                    isClean = it.validity == com.trackdaybuddy.core.lap.LapValidity.CLEAN &&
-                        !it.spansGap,
+                    // Only the boundaries decide this. A dropout in the middle of a lap
+                    // leaves its time exact, so it no longer costs the lap its place in
+                    // the comparison — it earns a sentence instead, below.
+                    isClean = it.timeTrustworthy,
                     reason = when {
-                        it.spansGap -> "GPS dropped out during this lap"
+                        // Ordered worst first. A missed crossing outranks everything —
+                        // the number is two laps added together. A bad boundary outranks
+                        // a bad length, because a lap that looks short may only look
+                        // short for that reason.
+                        it.stoppedDuringLap ->
+                            "you were stopped for %.0f s during this lap, so it is not a lap time"
+                                .format(it.standstillSeconds)
+                        it.containsMissedGate ->
+                            "you passed the start/finish inside this lap and we did not " +
+                                "see it, so this time covers more than one lap"
+                        !it.boundaryObserved ->
+                            "the start/finish crossing was placed across " +
+                                "${it.boundarySpanIntervals} fix intervals, so this lap " +
+                                "and the one beside it trade time — their total is still right"
                         it.validity != com.trackdaybuddy.core.lap.LapValidity.CLEAN ->
                             it.validity.riderFacing
                         else -> ""
+                    },
+                    // Said about a lap we are keeping, so it goes in `note` and not in
+                    // `reason`: the lap time is exact and the rider should still know
+                    // that part of the lap is missing from everything measured inside it.
+                    note = if (it.interiorGapSeconds > 0.0) {
+                        "GPS dropped out for %.0f s mid-lap. The lap time is unaffected, but "
+                            .format(it.interiorGapSeconds) +
+                            "sector times and brake points within this lap are incomplete."
+                    } else {
+                        ""
                     },
                 )
             },

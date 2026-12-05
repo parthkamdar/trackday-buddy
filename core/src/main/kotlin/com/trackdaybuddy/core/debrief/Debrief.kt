@@ -83,6 +83,18 @@ public data class LapLine(
     val isClean: Boolean,
     /** Why it is not clean, in words a rider can read. Empty when it is. */
     val reason: String,
+    /**
+     * Something true about this lap that does not disqualify it. Empty when there is
+     * nothing to add.
+     *
+     * Separate from [reason] because three callers legitimately drop [reason] when
+     * [isClean] is true, and that invariant is worth keeping: "why this lap is excluded"
+     * and "what to know about a lap we are keeping" are different sentences. A mid-lap
+     * GNSS dropout is the case that forced the distinction — it leaves the lap time
+     * exact but means part of the lap went unrecorded, so the sector times within it are
+     * incomplete while the lap time beside them is not.
+     */
+    val note: String = "",
 )
 
 /**

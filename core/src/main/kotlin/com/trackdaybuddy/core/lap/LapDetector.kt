@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.LineGeometry
 import com.trackdaybuddy.core.map.TrackMap
+import com.trackdaybuddy.core.session.FixGap
 import com.trackdaybuddy.core.session.FixSample
 import com.trackdaybuddy.core.session.PathLength
 import com.trackdaybuddy.core.session.Session
@@ -72,6 +73,30 @@ public object LapDetector {
      * It is a fraction of the **track's** length, never of anything this detector
      * measured. See the class KDoc.
      */
+    /**
+     * How far apart the two fixes a crossing sits between may be, in nominal fix
+     * intervals, before the lap times either side of it stop being comparable.
+     *
+     * **Calibrated, not derived, and that distinction matters here.** Every other
+     * track-scale parameter in this project comes from the track or the device; this one
+     * comes from 25 laps recorded on one day, and it is the one number in lap detection
+     * that a second trackday could move. It sits in the measured gap between a 2-interval
+     * crossing's worst error (59 ms) and a 3-interval crossing's (179 ms) — see
+     * [Crossing.spanNanos] for the whole table and `AruaniPixelLapDetectionTest` for the
+     * fixtures that produced it. Widen or narrow it when a fixture says to, and change
+     * that test's expectations in the same commit so the reason stays attached.
+     *
+     * **Why not the dropout list.** Until 2026-12-05 a lap was called unclean when any
+     * dropout started anywhere inside it. On these three sessions that condemned 17 laps
+     * to catch the 3 that were wrong, and 14 of the 17 matched RaceChrono to under
+     * 200 ms. `TrackLapGapTest` measures why: an outage between crossings leaves the lap
+     * time *exact*, while one across a crossing moves it, taking from one lap and giving
+     * to the next. The dropout list answers "was any riding unobserved", which is a real
+     * question about sectors and brake points. It is the wrong question about a lap time,
+     * and asking it there is what taught a rider to ignore the flag.
+     */
+    public const val MAX_CLEAN_CROSSING_SPAN_INTERVALS: Int = 2
+
     public const val MIN_LAP_DISTANCE_FRACTION: Double = 0.5
 
     /**
@@ -96,6 +121,43 @@ public object LapDetector {
      * reading: a rider who goes off and rejoins does not ride 1.6 laps between
      * crossings.
      */
+    /**
+     * How long the bike may read as stationary inside a lap before the lap stops being a
+     * lap time, counted in nominal fix intervals.
+     *
+     * Two intervals — at 1 Hz, two seconds. One pair of fixes can read below walking
+     * pace from noise alone; two consecutive seconds of it on a motorcycle on a circuit
+     * cannot. Counted in intervals rather than seconds so a 10 Hz receiver is judged by
+     * the same amount of evidence rather than twenty times as much.
+     *
+     * The measurement leaves a wide margin either side. Over the 25 laps of the
+     * 2026-12-05 Aruani sessions, 24 measured **exactly zero** standing time and the
+     * twenty-fifth measured **106 s** — a rider stopped on track. There is nothing in
+     * between to be careful about, and a figure chosen anywhere in that range would
+     * behave identically on every lap recorded so far; this one is the smallest that
+     * noise cannot reach.
+     */
+    private const val MAX_CLEAN_STANDSTILL_INTERVALS: Double = 2.0
+
+    /**
+     * The least of the circuit a lap may measure and still be called one lap.
+     *
+     * Reasoned from geometry with measured headroom, not fitted. A rider completing a
+     * lap must cover close to the centreline's length — cutting apexes shortens the path
+     * by a few per cent on a tight circuit, not by a quarter — so a lap measuring well
+     * under the centreline is a *measurement* that ran short, whatever the riding was.
+     *
+     * The headroom is what makes the figure defensible. On the Pixel 10 at Aruani on
+     * 2026-12-05 our session distance ran −0.6 %, −2.8 % and −1.5 % against RaceChrono
+     * (docs/16), so a good lap sits near 0.97–1.0 and this floor is a long way below
+     * anything measured on a working receiver. The Note 10 on 2026-11-01 ran 26–38 %
+     * short, which is a long way above it. Nothing measured lands between.
+     *
+     * Only askable with a centreline. Without one, [LapValidity.UNKNOWN] and the
+     * session-relative test are all there is.
+     */
+    private const val MIN_PLAUSIBLE_LAP_FRACTION: Double = 0.9
+
     private const val MISSED_GATE_LAPS: Double = 1.6
 
     /**
@@ -238,6 +300,20 @@ public object LapDetector {
             .let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
 
         val gaps = session.ingest.gaps
+        // The yardstick for a crossing's span: how often the receiver actually produced
+        // a fix, median so one dropout does not redefine it, floored at 1 ns so the
+        // division below is safe on a session whose fixes all share a timestamp.
+        //
+        // **Over every fix, including the ones ingest rejected.** This was the median of
+        // the *usable* fixes for about an hour, and the 2026-11-01 Note 10 fixtures threw
+        // it out: that receiver was reporting 32 m and most of its fixes were rejected,
+        // so the median surviving interval was itself several seconds. A crossing placed
+        // across 6 s of rejected fixes then measured as "one interval" — the degradation
+        // had become the standard it was being judged against, and three laps of the
+        // worst session this project has recorded came out clean. Rejected fixes still
+        // tell us when the receiver spoke, which is the only thing being asked here.
+        val medianIntervalNanos =
+            (medianFixIntervalSeconds(session.fixes) * 1e9).toLong().coerceAtLeast(1L)
         val laps = kept.zipWithNext { start, end ->
             val distance = end.distanceM - start.distanceM
             Lap(
@@ -245,8 +321,23 @@ public object LapDetector {
                 startTNanos = start.tNanos,
                 endTNanos = end.tNanos,
                 distanceM = distance,
-                validity = validity(distance, typicalLapM),
-                spansGap = gaps.any { it.afterTNanos in start.tNanos until end.tNanos },
+                validity = validity(distance, typicalLapM, circuitLapM),
+                // A lap time is two crossings subtracted, so its honesty is the honesty
+                // of the worse of them. Nothing about the riding in between can fix a
+                // misplaced boundary, and nothing in between can spoil a good pair.
+                boundarySpanIntervals = maxOf(
+                    spanIntervals(start, medianIntervalNanos),
+                    spanIntervals(end, medianIntervalNanos),
+                ),
+                // Dropouts that are genuinely inside the lap: they cost nothing in lap
+                // time and everything in anything measured within the lap. Reported
+                // separately because conflating the two is the defect being fixed here.
+                interiorGapSeconds = gaps
+                    .filter {
+                        it.afterTNanos in start.tNanos until end.tNanos &&
+                            !brackets(it, start) && !brackets(it, end)
+                    }
+                    .maxOfOrNull { it.durationSeconds } ?: 0.0,
             )
         }.mapIndexed { i, lap -> lap.copy(index = i + 1) }
 
@@ -255,6 +346,23 @@ public object LapDetector {
         // and absorbing that into a single long lap is the quiet failure P4 exists to
         // prevent: the lap time would be the sum of two laps and nothing would say so.
         val missed = missedGates(kept, circuitLapM)
+
+        // Carried onto the laps themselves, so nothing downstream has to cross-reference
+        // two lists to find out whether a lap time is the sum of two. Reported on the
+        // LapSet as well, because "which spans" is a different question from "is this
+        // lap one of them".
+        val maxCleanStandstillSeconds =
+            MAX_CLEAN_STANDSTILL_INTERVALS * medianIntervalNanos / 1e9
+        val lapsChecked = laps.map { lap ->
+            val standstill = standstillWithin(fixes, lap.startTNanos, lap.endTNanos)
+            lap.copy(
+                containsMissedGate = missed.any {
+                    lap.startTNanos >= it.afterTNanos && lap.endTNanos <= it.beforeTNanos
+                },
+                standstillSeconds = standstill,
+                stoppedDuringLap = standstill > maxCleanStandstillSeconds,
+            )
+        }
 
         val retriggerNote = if (candidatesDeduped.size > kept.size) {
             "${candidatesDeduped.size - kept.size} re-trigger(s) rejected below " +
@@ -279,7 +387,7 @@ public object LapDetector {
         }
 
         return LapSet(
-            laps = laps,
+            laps = lapsChecked,
             crossings = kept,
             sessionDistanceM = travelled,
             note = note(gateNote, retriggerNote, missedNote),
@@ -334,6 +442,58 @@ public object LapDetector {
      * Measured rather than assumed: the Aruani sessions ran at 0.97, 0.87 and 0.76 Hz
      * on a receiver asked for 10 Hz, so a nominal rate would be wrong by a third.
      */
+    /**
+     * A crossing's bracketing interval, counted in nominal fix intervals.
+     *
+     * One means "between two consecutive fixes", which is the ordinary case and the one
+     * that matches RaceChrono. Rounded rather than truncated, so a span of 1.9 intervals
+     * is the two-interval case it almost certainly is. Never below one: a crossing is
+     * always placed across at least the gap it was found in.
+     *
+     * A span of zero means nothing measured it — a [Crossing] built before this field
+     * existed, or by a path that cannot answer the question — and that reads as the
+     * clean case rather than the suspect one. Deliberate: a fabricated suspicion would
+     * suppress real lap times, which is the harm this whole change is undoing.
+     */
+    private fun spanIntervals(crossing: Crossing, medianIntervalNanos: Long): Int =
+        if (crossing.spanNanos <= 0L) {
+            1
+        } else {
+            Math.max(1, Math.round(crossing.spanNanos.toDouble() / medianIntervalNanos).toInt())
+        }
+
+    /**
+     * How long the motorcycle stood still between [fromTNanos] and [toTNanos].
+     *
+     * Sums the intervals whose two ends are both stationary, which is the same test the
+     * gate applies to a crossing. An interval straddling the window's edge is counted
+     * only for the part inside it, so two consecutive laps cannot both claim the same
+     * stop and neither can claim more standing than it contains.
+     */
+    private fun standstillWithin(
+        fixes: List<FixSample>,
+        fromTNanos: Long,
+        toTNanos: Long,
+    ): Double {
+        var nanos = 0L
+        for (i in 0 until fixes.size - 1) {
+            val a = fixes[i]
+            val b = fixes[i + 1]
+            if (b.tNanos <= fromTNanos || a.tNanos >= toTNanos) continue
+            if (!PathLength.isStandstill(a, b)) continue
+            val from = Math.max(a.tNanos, fromTNanos)
+            val to = Math.min(b.tNanos, toTNanos)
+            if (to > from) nanos += to - from
+        }
+        return nanos / 1e9
+    }
+
+    /** Did [gap] swallow the moment [crossing] was placed at? */
+    private fun brackets(gap: FixGap, crossing: Crossing): Boolean {
+        val endTNanos = gap.afterTNanos + (gap.durationSeconds * 1e9).toLong()
+        return crossing.tNanos >= gap.afterTNanos && crossing.tNanos <= endTNanos
+    }
+
     private fun medianFixIntervalSeconds(fixes: List<FixSample>): Double {
         val intervals = ArrayList<Double>(fixes.size)
         for (i in 0 until fixes.size - 1) {
@@ -368,6 +528,7 @@ public object LapDetector {
                 tNanos = interpolateTime(a, b, hit),
                 distanceM = cumulative[i] + (cumulative[i + 1] - cumulative[i]) * hit,
                 fixIndex = i,
+                spanNanos = b.tNanos - a.tNanos,
             )
         }
         return candidates
@@ -500,7 +661,22 @@ public object LapDetector {
         return a.tNanos + (clamped * 1e9).toLong()
     }
 
-    private fun validity(distanceM: Double, typicalLapM: Double): LapValidity = when {
+    /**
+     * Whether this lap is comparable with the others, by distance.
+     *
+     * Two tests, and they answer different questions. [circuitLapM] asks "could this be
+     * one lap of this circuit at all", which only the track can answer; [typicalLapM]
+     * asks "is this lap like your others", which only the session can. The circuit test
+     * goes first, because a session that is uniformly wrong passes the session test by
+     * definition — see [LapValidity.IMPLAUSIBLE_DISTANCE] for the sessions that proved it.
+     */
+    private fun validity(
+        distanceM: Double,
+        typicalLapM: Double,
+        circuitLapM: Double?,
+    ): LapValidity = when {
+        circuitLapM != null && circuitLapM > 0.0 &&
+            distanceM < circuitLapM * MIN_PLAUSIBLE_LAP_FRACTION -> LapValidity.IMPLAUSIBLE_DISTANCE
         typicalLapM <= 0.0 -> LapValidity.UNKNOWN
         distanceM < typicalLapM * 0.9 -> LapValidity.SHORT
         distanceM > typicalLapM * 1.1 -> LapValidity.LONG
@@ -514,6 +690,31 @@ public data class Crossing(
     val distanceM: Double,
     /** Index into the usable fixes of the sample before the crossing. */
     val fixIndex: Int,
+    /**
+     * Time between the two usable fixes this crossing was placed between.
+     *
+     * **This is what decides whether a lap time can be trusted**, and it is measured
+     * rather than argued. Over the three 2026-12-05 Aruani sessions, against RaceChrono
+     * on the same ride (`AruaniPixelLapDetectionTest`), the worst error by this span
+     * counted in nominal fix intervals was:
+     *
+     * | span | laps | worst error |
+     * |---|---|---|
+     * | 1 interval | 12 | 95 ms |
+     * | 2 | 7 | 59 ms |
+     * | 3 | 2 | 179 ms |
+     * | 4 | 4 | 1224 ms |
+     *
+     * A crossing sitting between two consecutive fixes is interpolated across a tenth
+     * of a second of riding and lands where RaceChrono puts it. One placed across three
+     * missing fixes is interpolated across several seconds, over a chord that does not
+     * follow the rider's actual line, and can be a second out.
+     *
+     * In [GateMode.RADIUS] the crossing is extrapolated from a single fix rather than
+     * interpolated between two, so this carries the fix spacing around that fix — the
+     * same question (how much riding was unobserved here) asked of a different geometry.
+     */
+    val spanNanos: Long = 0L,
 )
 
 public data class Lap(
@@ -523,15 +724,99 @@ public data class Lap(
     val distanceM: Double,
     val validity: LapValidity,
     /**
-     * True when a GNSS dropout falls inside this lap.
+     * How far apart the fixes were at the worse of this lap's two crossings, counted in
+     * nominal fix intervals. One is the ordinary case.
      *
-     * The lap time can still be right — the crossings either side may both be clean —
-     * but part of the lap was not observed, so anything derived from *within* it is
-     * missing a piece. Shown rather than used to discard: the rider decides.
+     * This is the lap *time's* honesty and the only thing that decides it, because a lap
+     * time is two crossings subtracted and nothing else. See [Crossing.spanNanos] for
+     * the measured cost of each value and
+     * [LapDetector.MAX_CLEAN_CROSSING_SPAN_INTERVALS] for where the line is drawn.
      */
-    val spansGap: Boolean = false,
+    val boundarySpanIntervals: Int = 1,
+    /**
+     * The longest GNSS dropout that fell inside this lap without touching either
+     * crossing, in seconds. Zero when there was none.
+     *
+     * **This does not make the lap time wrong**, and that is the point of keeping it
+     * apart from [boundarySpanIntervals]. `TrackLapGapTest` measures it: a 12-second and
+     * a 20-second outage between crossings each left every lap time identical to the
+     * baseline to the nanosecond. What it does cost is everything measured *within* the
+     * lap — sector times, brake points, corner speeds — because that stretch of riding
+     * was not observed. So it is worth telling a rider, in those words, and it is not
+     * worth suppressing their lap time over.
+     */
+    val interiorGapSeconds: Double = 0.0,
+    /**
+     * True when the rider passed the start/finish line inside this lap without the gate
+     * seeing it, so this "lap time" is the sum of two or more laps.
+     *
+     * The worst thing that can be wrong with a lap time, and until 2026-12-05 nothing
+     * excluded it. [validity] cannot catch it on a bad session: `LONG` is judged against
+     * the session's own median lap, and on the 2026-11-01 Note 10 sessions most laps held
+     * a missed crossing, so a double-length lap *was* the median and every one of them
+     * read as ordinary. The over-broad dropout flag happened to exclude them anyway,
+     * which is the second cost of a flag that fires on everything: it hid this.
+     *
+     * [LapSet.missedGatesUnknown] is the case where this cannot be answered at all —
+     * no centreline, so there is no lap length to compare against. It is false here then,
+     * which is the pre-existing behaviour and not a claim that nothing was missed.
+     */
+    val containsMissedGate: Boolean = false,
+    /**
+     * Seconds within this lap for which the motorcycle was not moving.
+     *
+     * A lap the rider stopped in is not a lap time, and no test based on distance or on
+     * the boundaries can see it: on the 2026-12-05 Aruani session 3, lap 11 ran 2:58.9
+     * against a 58 s median while measuring an ordinary 951 m with both crossings well
+     * placed. Every other check passed it, and it alone took the session's lap-time
+     * spread to sigma 39.8 s — a meaningless headline number produced from a lap where
+     * the bike was stationary on track.
+     *
+     * Deliberately a measured stop and not a slow time. "This lap was much slower than
+     * your others" is the thing the app exists to tell a rider, so excluding laps for
+     * being slow would be circular and would hide the variation that is the whole point.
+     * Standing still is a fact about the ride instead, and it is decided by the same
+     * [PathLength.isStandstill] the gate already uses, so the two cannot disagree about
+     * what moving means.
+     */
+    val standstillSeconds: Double = 0.0,
+    /**
+     * True when [standstillSeconds] is long enough that the bike really stopped, rather
+     * than one noisy pair of fixes reading below walking pace.
+     *
+     * The verdict is kept beside the measurement instead of being recomputed from it,
+     * because the line is drawn in the receiver's own fix intervals and only the detector
+     * knows the session's cadence. See [MAX_CLEAN_STANDSTILL_INTERVALS].
+     */
+    val stoppedDuringLap: Boolean = false,
 ) {
     public val durationSeconds: Double get() = (endTNanos - startTNanos) / 1e9
+
+    /** Were both ends of this lap seen well enough to subtract them? */
+    public val boundaryObserved: Boolean
+        get() = boundarySpanIntervals <= LapDetector.MAX_CLEAN_CROSSING_SPAN_INTERVALS
+
+    /**
+     * Is this lap's *time* trustworthy enough to compare with the others?
+     *
+     * Three things can make it not, and they are deliberately three: a missed crossing
+     * (the time is the sum of two laps), a badly placed boundary (the time is out by up
+     * to a second), or a length unlike the rest (the rider cut the track or went off).
+     * A dropout in the middle of a lap is not among them — measured, not assumed.
+     */
+    public val timeTrustworthy: Boolean
+        get() = !containsMissedGate && !stoppedDuringLap && boundaryObserved &&
+            validity == LapValidity.CLEAN
+
+    /**
+     * Was any part of this lap, or either of its boundaries, unobserved?
+     *
+     * For raw diagnostic output only — `tdb laps` prints it beside a lap. **Not a verdict
+     * on the lap time**: ask [boundaryObserved] for that. The two were the same field
+     * until 2026-12-05, and conflating them is what made the flag useless; the
+     * replacement is deliberately harder to misread.
+     */
+    public val spansGap: Boolean get() = interiorGapSeconds > 0.0 || !boundaryObserved
 }
 
 /**
@@ -544,6 +829,21 @@ public enum class LapValidity(public val riderFacing: String) {
     CLEAN("clean"),
     SHORT("shorter than your other laps — cut the track, or a missed crossing"),
     LONG("longer than your other laps — went off, or a missed crossing"),
+    /**
+     * The lap covered too little ground to be a lap of this circuit at all.
+     *
+     * Distinct from [SHORT], which is judged against the session's own other laps and so
+     * cannot see a session that is uniformly wrong. This is judged against the
+     * centreline, and it exists because of the 2026-11-01 Note 10 sessions: every lap
+     * there measured around 600 m on an 809 m circuit, so each was within 1 % of the
+     * session's median and read as ordinary, while RaceChrono on the same phone and the
+     * same ride had a best of 1:00.24 against our 50.35. A lap time computed over 74 %
+     * of a circuit is not a fast lap.
+     */
+    IMPLAUSIBLE_DISTANCE(
+        "we measured too little ground for this to be one lap of this circuit — " +
+            "the GPS distance ran short, so this time is not comparable",
+    ),
     UNKNOWN("not enough laps to judge"),
 }
 
@@ -613,8 +913,13 @@ public data class LapSet(
      */
     val missedGatesUnknown: Boolean = false,
 ) {
-    /** Comparable laps: the right length, and fully observed. */
+    /**
+     * Comparable laps: the right length, and both boundaries seen.
+     *
+     * A dropout in the middle of a lap no longer disqualifies it, because it does not
+     * change the lap time — measured, not assumed; see [Lap.interiorGapSeconds].
+     */
     public val cleanLaps: List<Lap>
-        get() = laps.filter { it.validity == LapValidity.CLEAN && !it.spansGap }
+        get() = laps.filter { it.timeTrustworthy }
     public val best: Lap? get() = cleanLaps.minByOrNull { it.durationSeconds }
 }

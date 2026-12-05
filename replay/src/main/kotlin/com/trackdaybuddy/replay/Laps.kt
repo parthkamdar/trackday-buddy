@@ -114,9 +114,20 @@ internal object Laps {
                     lap == best -> "    best"
                     else -> "%+8.3f".format(delta)
                 }
+                // Boundary first: it is the only one of the three that means the lap
+                // *time* is suspect, and it is the one a short-looking lap may be
+                // explained by. The mid-lap dropout is last because it costs the lap
+                // time nothing — see Lap.interiorGapSeconds.
                 val flag = when {
+                    lap.stoppedDuringLap ->
+                        "  <- stopped for %.0f s".format(lap.standstillSeconds)
+                    lap.containsMissedGate -> "  <- a start/finish crossing inside this lap was missed"
+                    !lap.boundaryObserved ->
+                        "  <- crossing placed across ${lap.boundarySpanIntervals} fix intervals"
                     lap.validity != LapValidity.CLEAN -> "  <- ${lap.validity.riderFacing}"
-                    lap.spansGap -> "  <- GPS dropped out during this lap"
+                    lap.interiorGapSeconds > 0.0 ->
+                        "  <- %.0f s dropout mid-lap (lap time unaffected)"
+                            .format(lap.interiorGapSeconds)
                     else -> ""
                 }
                 appendLine(

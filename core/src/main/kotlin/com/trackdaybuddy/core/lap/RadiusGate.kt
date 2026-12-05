@@ -193,6 +193,16 @@ public object RadiusGate {
                     tNanos = fix.tNanos + (dtSeconds * 1e9).toLong(),
                     distanceM = cumulativeDistanceM[i] + alongTrackM,
                     fixIndex = i,
+                    // How much riding around this fix went unobserved. The line gate
+                    // gets this from the pair it interpolated between; here there is no
+                    // pair, so it is the wider of the two neighbouring intervals, which
+                    // is the same question asked of an extrapolated crossing. Without it
+                    // a radius crossing would read as perfectly placed no matter what
+                    // the receiver was doing. See Crossing.spanNanos.
+                    spanNanos = maxOf(
+                        if (i > 0) fix.tNanos - fixes[i - 1].tNanos else 0L,
+                        if (i + 1 < fixes.size) fixes[i + 1].tNanos - fix.tNanos else 0L,
+                    ),
                 )
             }
         }

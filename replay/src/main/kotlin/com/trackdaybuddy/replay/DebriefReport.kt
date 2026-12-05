@@ -118,7 +118,10 @@ internal object DebriefReport {
             appendLine(
                 "  lap %2d  %8.2f s  %s".format(
                     Locale.ROOT, position + 1, lap.seconds,
-                    if (lap.isClean) "" else lap.reason,
+                    // `note` is for a lap we are keeping, so unlike `reason` it is
+                    // printed whether or not the lap is clean. Dropping it here is how
+                    // the mid-lap dropout message would have gone missing.
+                    if (lap.isClean) lap.note else lap.reason,
                 ).trimEnd(),
             )
         }
