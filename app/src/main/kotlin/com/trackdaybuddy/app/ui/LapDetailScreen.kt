@@ -42,6 +42,8 @@ public sealed interface LapDetailScreen {
         public val standing: String,
         /** Amber when the lap is not comparable with the others, empty when it is. */
         public val warning: String,
+        /** Something true about this lap that does not disqualify it; "" when nothing. */
+        public val keptNote: String,
         public val sections: List<Section>,
         /** What must be read alongside the figures for them not to mislead. */
         public val notes: List<String>,
@@ -78,6 +80,7 @@ public sealed interface LapDetailScreen {
             time = RiderUnits.lapClock(lap.seconds),
             standing = standing(lap, bestSeconds, previousSeconds),
             warning = if (lap.isClean) "" else lap.reason,
+            keptNote = lap.note,
             sections = sections(digest),
             notes = digest?.notes.orEmpty(),
         )

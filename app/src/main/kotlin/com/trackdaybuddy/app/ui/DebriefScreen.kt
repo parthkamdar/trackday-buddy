@@ -230,6 +230,11 @@ public sealed interface DebriefScreen {
         public val note: String,
         /** Seconds slower than the best clean lap; 0 for the best, null when there is no best. */
         public val deltaSeconds: Double? = null,
+        /**
+         * Something true about a lap we are keeping, which is not a reason to doubt it:
+         * [note] is why a lap is excluded, this is what to know about one that is not.
+         */
+        public val keptNote: String = "",
     )
 
     /**
@@ -366,6 +371,7 @@ public sealed interface DebriefScreen {
                     isBest = best != null && kotlin.math.abs(lap.seconds - best) < 1e-9,
                     note = lap.reason,
                     deltaSeconds = best?.let { lap.seconds - it },
+                    keptNote = lap.note,
                 )
             }
         }

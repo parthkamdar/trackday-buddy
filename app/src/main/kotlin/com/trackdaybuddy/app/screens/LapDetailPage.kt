@@ -140,6 +140,9 @@ private fun LapContent(
                 }
             }
             if (screen.warning.isNotBlank()) CautionCard(screen.warning)
+            if (screen.keptNote.isNotBlank()) {
+                Text(screen.keptNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             for (section in screen.sections) {
                 Column {

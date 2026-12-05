@@ -300,6 +300,16 @@ private fun LapRowView(lap: DebriefScreen.LapRow, fraction: Float, onClick: () -
                 modifier = Modifier.padding(start = 32.dp, top = 2.dp),
             )
         }
+        // A kept lap can still have something worth saying: its time is exact, but part
+        // of it went unrecorded. Said quietly, because it is not a doubt about the lap.
+        if (lap.keptNote.isNotBlank()) {
+            Text(
+                lap.keptNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 32.dp, top = 2.dp),
+            )
+        }
     }
 }
 
