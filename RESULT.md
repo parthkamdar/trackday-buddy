@@ -171,4 +171,4 @@ with `local.properties` present (it is git-ignored; I created it in this worktre
 Pushed as `claude/m3-ui-compose`. The earlier ref `claude/m3-ui-0f2759` holds the same work before a rebase onto
 `origin/main` (31c8bf2) and can be deleted. One commit subject is stale: `ddad284` is titled "WIP … (not yet
 compiled)", but a squash folded the next commit into it, so it contains the Debrief, lap, map, checklist and
-settings screens and **does build**. Every commit on the branch builds.
+settings screens and **does build**. Each commit was built when it was made; I did not re-build every one after the rebase onto `origin/main`.
