@@ -53,19 +53,31 @@
 
         <!--
             configChanges: the phone check runs for up to two and a half minutes and a
-            stranger will rotate the phone during it. The screen is built in code and
-            has no orientation-specific layout, so being recreated buys nothing and
-            costs the on-screen state.
+            stranger will rotate the phone during it. Compose redraws from state on any of
+            these, so being recreated would buy nothing and cost the on-screen state: the
+            recording timer, the placement answer, a share in flight.
         -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.TrackdayBuddy"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection|keyboard|navigation"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            The phase-0 developer screen, kept reachable (adb shell am start) until the
+            Compose screens have replaced everything it did. Deleted in the last commit
+            of the phase-9 branch.
+        -->
+        <activity
+            android:name=".LegacyMainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true" />
 
         <!--
             The first screen a rider reads rather than operates. Not exported: it is
