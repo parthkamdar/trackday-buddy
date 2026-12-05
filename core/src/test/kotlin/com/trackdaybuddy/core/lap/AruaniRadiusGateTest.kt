@@ -33,8 +33,10 @@ import java.io.File
  * real.** A wider radius finds more candidates monotonically (see
  * `the lap count rises with the radius, which is why the radius is not tuned here`), and
  * without ground truth per lap there is nothing here that says the extra ones are
- * genuine rather than noise inside one pass. What is established is that the circle finds
- * more than the line on the same data, and by how much.
+ * genuine rather than noise inside one pass. What was established is how many each finds
+ * on the same data — and since 2026-12-05, that most of the circle's old lead over the
+ * line was the line's moving test, not its geometry (see
+ * `the line and the circle on the same data`).
  */
 class AruaniRadiusGateTest {
 
@@ -64,15 +66,24 @@ class AruaniRadiusGateTest {
     }
 
     @Test
-    fun `the circle finds more laps than the line on the same data`() {
+    fun `the line and the circle on the same data`() {
         val track = aruani() ?: return
 
-        // Both gates, same sessions, same distance method, same debounce floor. The line
-        // column is the state of the art before this change; 28 is what was ridden.
+        // Both gates, same sessions, same distance method, same debounce floor. 28 is
+        // what was ridden.
+        //
+        // Until 2026-12-05 this read line 3/4/1 = 8 against radius 3/7/2 = 12, and was
+        // called "the circle finds more laps than the line". Most of that difference was
+        // not geometry. The line gate refused a crossing unless the speed beat three times
+        // the fix's speed accuracy; the radius gate only asks for 1.0 m/s. With the line
+        // gate asking the same question as PathLength, it finds 13 to the circle's 12
+        // here, and 25 to 20 on the Pixel sessions of 2026-12-05, where RaceChrono's own
+        // crossings say all 25 are right (AruaniPixelLapDetectionTest). ADR 0019 was
+        // decided on the 8-against-12 figure.
         val expected = mapOf(
             //        line, radius
-            "s1" to (3 to 3),
-            "s2" to (4 to 7),
+            "s1" to (4 to 3),
+            "s2" to (8 to 7),
             "s3" to (1 to 2),
         )
         var lineTotal = 0
@@ -95,7 +106,7 @@ class AruaniRadiusGateTest {
             assertEquals(0, line.cleanLaps.size, "$name: line gate clean laps")
             assertEquals(0, radius.cleanLaps.size, "$name: radius gate clean laps")
         }
-        assertEquals(8, lineTotal, "line gate, three sessions, against 28 ridden laps")
+        assertEquals(13, lineTotal, "line gate, three sessions, against 28 ridden laps")
         assertEquals(12, radiusTotal, "radius gate, three sessions, against 28 ridden laps")
     }
 
@@ -139,10 +150,12 @@ class AruaniRadiusGateTest {
         // see has a time that is the sum of two laps, and nothing used to say so. The
         // spans below are 2.2 to 4.6 laps of an 809 m circuit — not long laps by any
         // reading.
+        // Line column 4/4/2 until 2026-12-05, when the line gate stopped refusing slow
+        // crossings and found three of the ones it used to report missed.
         val expected = mapOf(
             //        line, radius  — crossings the span implies were missed
-            "s1" to (4 to 5),
-            "s2" to (4 to 3),
+            "s1" to (3 to 5),
+            "s2" to (2 to 3),
             "s3" to (2 to 2),
         )
         for (name in SESSIONS) {
