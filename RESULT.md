@@ -165,3 +165,10 @@ plugin. I tried this expecting trouble and there was none. (Kotlin 2.5.0 exists;
 with `local.properties` present (it is git-ignored; I created it in this worktree). Result below.
 
 **Result, 2026-12-06, `--rerun-tasks`, fixtures pulled (`git lfs pull`; without it five `:replay` tests fail with `LogFormatException`, which is the known cold-start step and not this branch):** BUILD SUCCESSFUL. :core 494, :format 88, :replay 111, :app 145 tests, 0 failures, 0 skipped; `checkNoAndroidAll`, `:app:lintDebug` and `:app:assembleDebug` green. :app went from 107 tests to 145 (+38 on the new `ui/` logic: `HomeLayout`, `SetupSteps`, `SessionListItem`/`SummaryCodec`, `LapLadder`, withheld figures, lap notes). Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, about 32 MB.
+
+## Branch history
+
+Pushed as `claude/m3-ui-compose`. The earlier ref `claude/m3-ui-0f2759` holds the same work before a rebase onto
+`origin/main` (31c8bf2) and can be deleted. One commit subject is stale: `ddad284` is titled "WIP … (not yet
+compiled)", but a squash folded the next commit into it, so it contains the Debrief, lap, map, checklist and
+settings screens and **does build**. Every commit on the branch builds.
