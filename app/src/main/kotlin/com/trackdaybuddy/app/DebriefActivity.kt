@@ -203,6 +203,8 @@ public class DebriefActivity : Activity() {
 
         if (screen.tiles.isNotEmpty()) content.addView(tileRow(screen.tiles))
 
+        renderThings(screen)
+
         if (screen.lapTable.isEmpty()) {
             content.addView(heading("NO LAPS HERE"))
             content.addView(
@@ -359,6 +361,35 @@ public class DebriefActivity : Activity() {
         }
     }
 
+    /**
+     * The three findings — the product, and the whole reason for the app.
+     *
+     * On the **Lap data** tab, because that is the one a rider reads. Until 2026-12-05
+     * this block lived in [renderReady], which draws the *Raw data* tab: the capture
+     * report, the suppressed metric table, the limitations. So the coaching was behind
+     * the engineer's tab and nobody riding would ever have found it. `tdb debrief`
+     * printed all three for the same session while the phone showed none, which is how
+     * it was caught — and there is no test that could have caught it, because both tabs
+     * render the same correct [DebriefScreen.Ready].
+     *
+     * Above the lap table on purpose: P5 is three findings beating forty charts, and a
+     * finding below a six-row table is a chart.
+     */
+    private fun renderThings(screen: DebriefScreen.Ready) {
+        if (screen.things.isEmpty() && screen.nothingToShow.isBlank()) return
+        content.addView(heading("THREE THINGS"))
+        if (screen.things.isEmpty()) {
+            content.addView(body(screen.nothingToShow, Color.GRAY))
+        }
+        for ((i, thing) in screen.things.withIndex()) {
+            content.addView(body("${i + 1}.  ${thing.headline}", Color.WHITE, LARGE))
+            content.addView(body("      ${thing.detail}", Color.GRAY, SMALL))
+            if (thing.isUnvalidated) {
+                content.addView(body("      " + UNVALIDATED_NOTE, Color.rgb(255, 190, 90), SMALL))
+            }
+        }
+    }
+
     private fun renderReady(screen: DebriefScreen.Ready) {
         content.addView(title(screen.trackName))
         content.addView(body(screen.sessionName, Color.GRAY, SMALL))
@@ -394,20 +425,6 @@ public class DebriefActivity : Activity() {
         if (screen.noTrackHere.isNotBlank()) {
             content.addView(heading("NO LAP TIMES, AND WHY"))
             content.addView(body(screen.noTrackHere, Color.rgb(255, 190, 90)))
-        }
-
-        if (screen.things.isNotEmpty() || screen.nothingToShow.isNotBlank()) {
-            content.addView(heading("THREE THINGS"))
-            if (screen.things.isEmpty()) {
-                content.addView(body(screen.nothingToShow, Color.GRAY))
-            }
-            for ((i, thing) in screen.things.withIndex()) {
-                content.addView(body("${i + 1}.  ${thing.headline}", Color.WHITE, LARGE))
-                content.addView(body("      ${thing.detail}", Color.GRAY, SMALL))
-                if (thing.isUnvalidated) {
-                    content.addView(body("      " + UNVALIDATED_NOTE, Color.rgb(255, 190, 90), SMALL))
-                }
-            }
         }
 
         if (screen.laps.isNotEmpty()) {
