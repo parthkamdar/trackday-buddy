@@ -124,41 +124,69 @@ class MountChoiceTest {
      * test cannot construct an `Activity`, so this reads the source instead. It is a
      * guard of the same kind as `checkNoAndroidAll`: cheap, and it fails on the commit
      * that reintroduces the thing rather than on the trackday after it.
+     *
+     * **It guards every file that touches [MountChoice], not one named file.** It used to
+     * read `MainActivity.kt` alone, which was right while the Record screen was one
+     * activity. The Compose UI spreads the answer across a controller and a screen, and a
+     * guard pinned to a file name would quietly guard nothing the day the code moved —
+     * which is why it also fails if it finds no file at all.
      */
     @Test
     fun `the Record screen has no way to remember an answer`() {
-        val source = mainActivitySource()
-        val lines = source.lines()
+        val sources = filesThatTouchMountChoice()
+        assertTrue(sources.isNotEmpty(), "no file uses MountChoice, so this guard guards nothing")
 
-        for (forbidden in listOf("SharedPreferences", "getSharedPreferences", "mountNote\"")) {
-            val hits = lines.withIndex().filter { forbidden in it.value }
+        for ((name, source) in sources) {
+            val lines = source.lines()
+            for (forbidden in listOf(
+                "SharedPreferences", "getSharedPreferences", "rememberSaveable", "SavedStateHandle",
+                "mountNote\"",
+            )) {
+                val hits = lines.withIndex().filter { forbidden in it.value }
+                assertTrue(
+                    hits.isEmpty(),
+                    "$name mentions `$forbidden` at " +
+                        hits.joinToString { "line ${it.index + 1}" } +
+                        ". The mount answer must not be persisted or restored: that is how " +
+                        "all three Aruani sessions came to claim the wrong placement.",
+                )
+            }
+
+            // A pre-fill does not need a preference — setting the free text to anything
+            // but an empty string would do it too.
+            val prefills = lines.withIndex().filter {
+                Regex("""mountField\.setText\((?!"")""").containsMatchIn(it.value) ||
+                    Regex("""Selection\([^)]*freeText\s*=\s*"[^"]""").containsMatchIn(it.value)
+            }
             assertTrue(
-                hits.isEmpty(),
-                "MainActivity mentions `$forbidden` at " +
-                    hits.joinToString { "line ${it.index + 1}" } +
-                    ". The mount answer must not be persisted or restored: that is how " +
-                    "all three Aruani sessions came to claim the wrong placement.",
+                prefills.isEmpty(),
+                "$name pre-fills the mount free text at " +
+                    prefills.joinToString { "line ${it.index + 1}: ${it.value.trim()}" },
             )
         }
-
-        // A pre-fill does not need a preference — setText on the free-text field with
-        // anything but an empty string would do it too.
-        val prefills = lines.withIndex().filter {
-            Regex("""mountField\.setText\((?!"")""").containsMatchIn(it.value)
-        }
-        assertTrue(
-            prefills.isEmpty(),
-            "the mount field is pre-filled at " +
-                prefills.joinToString { "line ${it.index + 1}: ${it.value.trim()}" },
-        )
     }
 
-    private fun mainActivitySource(): String {
-        val relative = "app/src/main/kotlin/com/trackdaybuddy/app/MainActivity.kt"
+    private fun filesThatTouchMountChoice(): List<Pair<String, String>> {
+        val relative = "app/src/main/kotlin/com/trackdaybuddy/app"
         var dir: java.io.File? = java.io.File("").absoluteFile
         while (dir != null) {
-            val candidate = java.io.File(dir, relative)
-            if (candidate.isFile) return candidate.readText()
+            val root = java.io.File(dir, relative)
+            if (root.isDirectory) {
+                return root.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" && it.name != "MountChoice.kt" }
+                    .map { it.name to it.readText() }
+                    .filter { (_, text) ->
+                        // Code that uses it, not a comment that mentions it: SetupMemory's
+                        // KDoc names this very test, and it is a store that rightly has
+                        // preferences in it.
+                        text.lines().any {
+                            val t = it.trim()
+                            "MountChoice" in t && !t.startsWith("*") && !t.startsWith("//") &&
+                                !t.startsWith("/*")
+                        }
+                    }
+                    .toList()
+            }
             dir = dir.parentFile
         }
         throw AssertionError(

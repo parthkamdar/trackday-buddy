@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The window theme, which Compose draws over. It exists for the half-second before the
+    first frame: without a matching window background a dark phone flashes white on
+    launch, which in a paddock at dusk is a small act of aggression. Colours match the
+    fallback scheme's background (theme/Color.kt); with dynamic colour the first frame is
+    a near-match and the content settles into the wallpaper scheme.
+-->
+<resources>
+    <style name="Theme.TrackdayBuddy" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

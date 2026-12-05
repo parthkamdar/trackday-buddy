@@ -4,6 +4,9 @@ plugins {
     // AGP 9 compiles Kotlin itself; the separate kotlin-android plugin is gone.
     // https://kotl.in/gradle/agp-built-in-kotlin
     alias(libs.plugins.android.application)
+    // Compiler plugin for @Composable. AGP 9 compiles Kotlin itself, and this plugin
+    // rides on top of that; there is still no separate kotlin-android plugin.
+    alias(libs.plugins.kotlin.compose)
 }
 
 /**
@@ -214,10 +217,19 @@ if (mapboxToken.isEmpty()) {
 }
 
 dependencies {
-    // Deliberately the only dependency. Phase 0's capture activity uses plain framework
-    // views, so there is no androidx surface to keep in sync yet. The real UI arrives in
-    // phase 9 (docs/11-engineering.html §7) and brings Compose with it.
     implementation(project(":core"))
+
+    // The UI is Jetpack Compose with Material 3 (ADR 0023). Compose lives in :app only:
+    // :core and :format stay Android-free, and checkNoAndroidAll enforces that.
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
 
     // Plain JVM unit tests, no emulator and no Robolectric. What they cover is the
     // screen's logic held apart from its views — step states, elapsed time, what the
