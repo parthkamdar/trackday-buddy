@@ -88,6 +88,21 @@
     <string name="cd_settings">Settings</string>
     <string name="cd_back">Back</string>
 
+    <!-- Sessions -->
+    <string name="sessions_title">Sessions</string>
+    <string name="sessions_empty_title">No rides yet</string>
+    <string name="sessions_empty_body">Press Record, ride, then press Stop when you are back. The ride lands here, with your laps.</string>
+    <string name="sessions_best">best</string>
+    <string name="sessions_reading">Reading the ride…</string>
+    <string name="session_menu_send">Send</string>
+    <string name="session_menu_save">Save to a folder</string>
+    <string name="session_menu_delete">Delete</string>
+    <string name="cd_more">More</string>
+    <string name="cd_send">Send this ride</string>
+    <string name="sessions_send_all_action">Send all %1$d</string>
+    <string name="sessions_not_a_recording">Not a recording: %1$s</string>
+    <string name="session_attempt_reason">%1$s</string>
+
     <!-- Record, ready -->
     <string name="status_ready">Ready to record</string>
     <string name="status_check_again">Phone check did not measure well</string>

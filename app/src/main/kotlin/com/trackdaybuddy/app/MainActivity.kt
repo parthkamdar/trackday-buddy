@@ -1,5 +1,6 @@
 package com.trackdaybuddy.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,11 +23,19 @@ import kotlinx.coroutines.delay
 public class MainActivity : ComponentActivity() {
 
     private lateinit var home: HomeController
+    private lateinit var sessions: SessionsController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         home = HomeController(this)
+        sessions = SessionsController(
+            activity = this,
+            sessionsDir = home::sessionsDir,
+            isRecording = { home.recording },
+            riderLabel = { home.setup.riderLabel },
+            log = home::appendLog,
+        )
         setContent {
             TrackdayTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -42,7 +51,18 @@ public class MainActivity : ComponentActivity() {
                             delay(if (home.recording) 500L else 1_000L)
                         }
                     }
-                    AppShell(home = home, onOpenSettings = {})
+                    AppShell(
+                        home = home,
+                        sessions = sessions,
+                        // Until the Compose debrief lands this opens the phase-0 screen.
+                        onOpenSession = { row ->
+                            startActivity(
+                                Intent(this, DebriefActivity::class.java)
+                                    .putExtra(DebriefActivity.EXTRA_SESSION_PATH, sessions.fileOf(row.entry).absolutePath),
+                            )
+                        },
+                        onOpenSettings = {},
+                    )
                 }
             }
         }
@@ -50,6 +70,7 @@ public class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         home.onDestroy()
+        sessions.onDestroy()
         super.onDestroy()
     }
 }

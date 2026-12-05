@@ -11,6 +11,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.trackdaybuddy.app.HomeController
 import com.trackdaybuddy.app.R
+import com.trackdaybuddy.app.SessionsController
 
 private enum class Tab { RECORD, SESSIONS }
 
@@ -32,9 +34,14 @@ private enum class Tab { RECORD, SESSIONS }
 @Composable
 internal fun AppShell(
     home: HomeController,
+    sessions: SessionsController,
+    onOpenSession: (SessionsController.Row) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.RECORD) }
+    LaunchedEffect(tab, home.recording, home.justStopped) {
+        if (!home.recording) sessions.refresh()
+    }
     Scaffold(
         bottomBar = {
             if (!home.recording) {
@@ -62,7 +69,7 @@ internal fun AppShell(
                 onOpenSettings = onOpenSettings,
                 modifier = Modifier.padding(padding),
             )
-            Tab.SESSIONS -> Text("Sessions", modifier = Modifier.padding(padding))
+            Tab.SESSIONS -> SessionsScreen(sessions, onOpenSession, Modifier.padding(padding))
         }
     }
 }
