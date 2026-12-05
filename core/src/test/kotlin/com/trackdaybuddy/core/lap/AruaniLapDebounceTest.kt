@@ -79,8 +79,12 @@ class AruaniLapDebounceTest {
         // moved all of them — chords read 12-14 % longer than Doppler on S1 and S2 and
         // the same on S3. The mechanism this test pins is unaffected: two of the three
         // still stand above a whole lap of the circuit, which is the point.
+        // 2026-12-05: 813, 303 and 1065 m, from 879, 378 and 1065. The gate stopped
+        // refusing crossings the bike made at 6-10 m/s (AruaniPixelLapDetectionTest), so
+        // S1 and S2 found more candidates and their median gaps shrank. S1's old floor
+        // still stands above a lap — by 4 m now — so the mechanism is unchanged.
         assertEquals(
-            listOf("s1" to 879, "s2" to 378, "s3" to 1065),
+            listOf("s1" to 813, "s2" to 303, "s3" to 1065),
             oldFloors,
             "the old median-gap floors, over chord-summed distance",
         )
@@ -119,9 +123,16 @@ class AruaniLapDebounceTest {
         // that is now 12-14 % longer on S1 and S2. The conclusion does not move: the
         // largest candidate the floor rejects is 358 m against a 404 m floor and an
         // 809 m lap, so lowering the floor still recovers nothing.
+        //
+        // 2026-12-05: 6, 11 and 3 candidates, from 5, 7 and 3. The "was it moving" test
+        // had been refusing crossings made at walking-pace-plus — 1 in S1, 4 in S2 — so
+        // "the gate is simply not being crossed" was too strong: the gate was crossed 20
+        // times for 28 laps, and the moving test refused 5 of those. 17 F2 still holds for
+        // this phone — 20 is not 28 — but the candidate counts above it were not the
+        // geometry alone. Every gap the floor rejects is still under 360 m.
         val expected = mapOf(
-            "s1" to listOf(1039, 1759, 3521, 164),
-            "s2" to listOf(358, 2169, 687, 757, 205, 2476),
+            "s1" to listOf(1039, 1759, 1626, 1895, 164),
+            "s2" to listOf(358, 1563, 606, 687, 549, 208, 205, 600, 1876, 608),
             "s3" to listOf(349, 2131),
         )
         for (name in SESSIONS) {
@@ -156,7 +167,14 @@ class AruaniLapDebounceTest {
         // Pinned so that the velocity work (roadmap B1/B2) shows up here as the
         // improvement it is, and so nobody reads 3/4/1 as fixed. RaceChrono, same phone,
         // same sessions: 6, 13 and 9.
-        val expected = mapOf("s1" to 3, "s2" to 4, "s3" to 1)
+        //
+        // 2026-12-05: 4, 8 and 1, from 3, 4 and 1, when the gate's moving test changed.
+        // Not all of the new laps are right. S2 now holds a 50.5 s lap and a 58.6 s lap
+        // where RaceChrono's best that session was 1:00.24 — crossings placed across 6-8 s
+        // of rejected fixes on a receiver reporting 32 m. The old rule refused some of
+        // those by accident, not by design: it also admitted two crossings 30 s apart.
+        // Nothing here is clean, and that is the part that has to stay true.
+        val expected = mapOf("s1" to 4, "s2" to 8, "s3" to 1)
         for (name in SESSIONS) {
             val session = ingest(name) ?: return
             val frame = TrackFrame.of(track, session.frame)
