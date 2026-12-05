@@ -9,9 +9,12 @@ Branch `claude/m3-ui-0f2759`. Delete this file in the final commit.
 - Record/Home in Compose: `HomeController` (setup/permissions/phone check/preflight/start/stop/
   watchdog, ported from the old activity), pure `ui/HomeLayout` + `ui/SetupSteps` (+17 tests),
   `screens/RecordScreen`, `screens/SetupGuide`, `screens/AppShell` (Record/Sessions bar, hidden
-  while recording). Sessions tab is a stub. Settings button does nothing yet.
+  while recording). Settings button does nothing yet.
+- Sessions list: `SessionsController` (catalog, summaries cached in filesDir/summaries, never computed
+  while recording, share/save/delete), `ui/SessionListItem` + `SessionSummary`/`SummaryCodec`
+  (+8 tests), `screens/SessionsScreen`. A row opens the OLD DebriefActivity until the Compose one lands.
 - `MountChoiceTest` guard widened to every file that uses `MountChoice` in code.
-- 124 app tests green, lint green, assembleDebug OK.
+- 132 app tests green, lint green, assembleDebug OK.
 
 ## Decisions held
 - **Version:** material3 1.5.0 is stable but the whole 1.5 wave needs compileSdk 37/37.1; only
@@ -23,12 +26,10 @@ Branch `claude/m3-ui-0f2759`. Delete this file in the final commit.
 - Dynamic colour default ON for API 31+, with a Settings toggle; caution amber stays fixed.
 
 ## Next three
-1. Sessions list: `SessionSummary` + disk cache OUTSIDE the sessions dir (sidecars there show as
-   "Not a recording"), pure `SessionListItem` (tested), share/save/delete from the old activity.
-2. Debrief (findings, laps, map card, data last); `Withheld` state: extend `DebriefScreen.Line`
+1. Debrief (findings, laps, map card, data last); `Withheld` state: extend `DebriefScreen.Line`
    with a `why`; lap detail; MapView via AndroidView; checklist; Settings (tools, log, dynamic
    colour toggle, maps download); app icon; strings; remove SetTextI18n suppression.
-3. Delete Legacy* + old activities, gate, screenshots, RESULT.md.
+2. Delete Legacy* + old activities, gate, screenshots, RESULT.md.
 
 ## Open
 - Screenshots need a device or emulator: no emulator image installed; Pixel 10 is on adb but I
