@@ -39,6 +39,8 @@ usage:
                                                  or a .mapbox-token file
   tdb synth   <out.tdblog> [opts] write a synthetic log (plumbing tests only)
                                   --laps N  --gnss-gap  --drop-samples  --truncate
+                                  [--gap-at <seconds>]  put the outage exactly there,
+                                                 so what it costs can be measured
                                   --track <t.tdbtrack>  ride a real centreline
                                   [--hz N] [--noise <metres>]
   tdb import-track <in.rcz> [out.tdbtrack] [--start-finish "<line name>"]
@@ -132,7 +134,7 @@ private fun inspect(args: List<String>): Int {
 }
 
 private fun synth(args: List<String>): Int {
-    val parsed = Args.parse(args, valued = setOf("--track", "--laps", "--hz", "--noise"))
+    val parsed = Args.parse(args, valued = setOf("--track", "--laps", "--hz", "--noise", "--gap-at", "--gap-for"))
     val path = parsed.first()
     if (path == null) {
         System.err.println("synth needs an output path")
@@ -166,8 +168,14 @@ private fun synth(args: List<String>): Int {
         // spread is coming from somewhere else.
         val hz = parsed.int("--hz") ?: 1
         val noise = parsed.double("--noise") ?: 0.0
+        // --gap-at puts the outage exactly where a question needs it; --gap-for sets
+        // how long it lasts. Six seconds by default, which is the order of the real
+        // dropouts in the 2026-12-05 Aruani logs.
+        val gapAt = parsed.double("--gap-at")
+        val gapFor = parsed.double("--gap-for") ?: 6.0
         val records = TrackLapSession.write(
             file, track, laps, seed = 1, gnssHz = hz, positionNoiseM = noise,
+            gapSeconds = gapAt?.let { it..(it + gapFor) },
         )
         println("wrote ${file.path}: $records records on ${track.name}, ${file.length() / 1024} KiB")
         println("NOTE: synthetic data. Plumbing tests only - never an accuracy claim.")
@@ -176,7 +184,8 @@ private fun synth(args: List<String>): Int {
     val records = SyntheticSession.write(
         target = file,
         laps = laps,
-        injectGnssGap = parsed.has("--gnss-gap"),
+        injectGnssGap = parsed.has("--gnss-gap") || parsed.value("--gap-at") != null,
+        gapAtSeconds = parsed.value("--gap-at")?.toDoubleOrNull(),
         injectDroppedSamples = parsed.has("--drop-samples"),
         seed = 1,
     )

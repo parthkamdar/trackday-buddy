@@ -69,6 +69,17 @@ internal object TrackLapSession {
          * about how to measure distance has to survive it.
          */
         positionNoiseM: Double = 0.0,
+        /**
+         * An outage: no GNSS fix is written between these two times, in seconds from
+         * the session's start. Null writes an unbroken stream.
+         *
+         * Here so a gap can be put somewhere chosen rather than somewhere convenient.
+         * The rider's true lap times are known by construction in this generator, so
+         * placing an outage **on** a start/finish crossing and then **between** two of
+         * them measures what each costs, instead of reasoning about it. That is the
+         * difference between a hypothesis about `LapDetector` and a result.
+         */
+        gapSeconds: ClosedFloatingPointRange<Double>? = null,
     ): Long {
         val centerline = track.centerline
         require(centerline.size >= 4) { "track has no usable centreline" }
@@ -117,8 +128,30 @@ internal object TrackLapSession {
                 if (step % sampleEvery == 0L) {
                     val east = points[i].x + (points[next].x - points[i].x) * f
                     val north = points[i].y + (points[next].y - points[i].y) * f
+                    // Drawn before the gap is applied, and deliberately. Skipping the
+                    // draw as well would shift the noise sequence for every later fix,
+                    // so two runs differing only in *where* the gap is would also
+                    // differ in the noise everywhere after it — and the comparison
+                    // those two runs exist to make would be measuring the wrong thing.
                     val noisyEast = east + gaussian(random) * positionNoiseM
                     val noisyNorth = north + gaussian(random) * positionNoiseM
+                    if (gapSeconds != null && tSeconds in gapSeconds) {
+                        // Burn exactly the draws a written fix would have made. Without
+                        // this the gap's *position* changes the noise everywhere after
+                        // it, and two runs that differ only in where the outage falls
+                        // would differ in the noise too — measuring the wrong thing.
+                        // Mirrors the calls below; `a gap late in the session leaves
+                        // every lap time untouched` in TrackLapGapTest proves it still
+                        // does.
+                        listOf(4f, 6f, 6f, 8f, 8f, 12f).random(random)
+                        random.nextDouble(-0.1, 0.3)
+                        random.nextInt(18, 32)
+                        repeat(10) { random.nextDouble(-5.0, 8.0) }
+                        tSeconds += integrationDt
+                        distance += speed * integrationDt
+                        step++
+                        continue
+                    }
                     val geo = frame.toGeo(
                         com.trackdaybuddy.core.geo.Vec3(noisyEast, noisyNorth, 0.0),
                     )

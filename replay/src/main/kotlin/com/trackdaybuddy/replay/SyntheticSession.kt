@@ -47,6 +47,17 @@ internal object SyntheticSession {
         injectGnssGap: Boolean,
         injectDroppedSamples: Boolean,
         seed: Int,
+        /**
+         * Where the outage starts, in seconds from the session's first sample.
+         *
+         * Null keeps the historical 40 %-of-the-way placement, which lands mid-lap by
+         * accident rather than by choice. Given a value, the gap can be put exactly where
+         * a question needs it — on the start/finish crossing at `LAP_SECONDS * n`, or
+         * halfway between two — which is what turns this from a plumbing fixture into a
+         * controlled experiment: the true lap times are known by construction, so what a
+         * gap costs can be measured rather than argued about.
+         */
+        gapAtSeconds: Double? = null,
     ): Long {
         val random = Random(seed)
         val durationSeconds = LAP_SECONDS * laps
@@ -55,8 +66,8 @@ internal object SyntheticSession {
         val latPerM = 1.0 / 110_574.0
         val lonPerM = 1.0 / (111_320.0 * cos(Math.toRadians(ORIGIN_LAT)))
 
-        // A single GNSS outage mid-session, as a pit building or a tree line would cause.
-        val gapStart = durationSeconds * 0.4
+        // A single GNSS outage, as a pit building or a tree line would cause.
+        val gapStart = gapAtSeconds ?: (durationSeconds * 0.4)
         val gapEnd = gapStart + 6.0
         fun inGap(t: Double) = injectGnssGap && t in gapStart..gapEnd
 
