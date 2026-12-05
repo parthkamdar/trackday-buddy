@@ -34,53 +34,88 @@
     <string name="step_waiting">After the step above.</string>
     <string name="open_settings">Open settings</string>
 
-    <string name="step_location_title">1. Allow precise location</string>
+    <string name="step_location_title">Allow precise location</string>
     <string name="step_location_why">Recording is GPS. Without precise location nothing can be recorded.</string>
     <string name="step_location_button">Allow location</string>
     <string name="step_location_approximate">Only approximate location was allowed. That is too coarse to record anything: allow precise location.</string>
     <string name="step_location_refused">Location was refused, so nothing can be recorded. In Settings: Permissions → Location → Allow only while using the app, and turn on Use precise location.</string>
-    <string name="step_location_done">✓ 1. Precise location allowed</string>
+    <string name="step_location_done">Precise location allowed</string>
 
-    <string name="step_services_title">2. Turn on Location</string>
+    <string name="step_services_title">Turn on Location</string>
     <string name="step_services_why">Location is switched off for the whole phone.</string>
     <string name="step_services_button">Open location settings</string>
-    <string name="step_services_done">✓ 2. Location is on</string>
+    <string name="step_services_done">Location is on</string>
 
-    <string name="step_notifications_title">3. Allow notifications</string>
+    <string name="step_notifications_title">Allow notifications</string>
     <string name="step_notifications_why">Shows \"Recording\" with a Stop button while it runs. Recording works without it.</string>
     <string name="step_notifications_button">Allow notifications</string>
     <string name="step_notifications_refused">Not allowed. Recording still works; stop it from this screen.</string>
-    <string name="step_notifications_done">✓ 3. Notifications allowed</string>
-    <string name="step_notifications_not_needed">✓ 3. Notifications: nothing to allow on this Android version</string>
+    <string name="step_notifications_done">Notifications allowed</string>
+    <string name="step_notifications_not_needed">Notifications: nothing to allow on this Android version</string>
 
-    <string name="step_check_title">4. Check this phone</string>
+    <string name="step_check_title">Check this phone</string>
     <string name="step_check_why">Go outside where you can see open sky, press the button and keep the screen on. Usually about a minute; at most two and a half.</string>
     <string name="step_check_button">Check this phone</string>
     <string name="step_check_running">Checking. %1$s</string>
     <string name="check_progress_acquiring">Looking for satellites — %1$d s so far, %2$d seen.</string>
     <string name="check_progress_measuring">Found them, measuring — %1$d s so far.</string>
-    <string name="step_check_done">✓ 4. This phone is checked and ready</string>
+    <string name="step_check_done">This phone is checked and ready</string>
     <string name="step_check_no_fix">Run the check again outside, with open sky above you. Last time the phone never found its position, so the check measured nothing.</string>
     <string name="step_check_no_measurements">Run the check again outside, with open sky above you. Last time the phone found its position but gave no satellite measurements. If it says this again outdoors, this phone cannot give them, and its recordings will hold positions only.</string>
     <string name="step_check_again">Check again</string>
     <string name="step_check_needs_location">Allow location first: the check needs it to see satellites.</string>
 
-    <string name="step_rider_title">5. Who is riding? (optional)</string>
+    <string name="step_rider_title">Who is riding? (optional)</string>
     <string name="step_rider_why">A name, and the bike if you like. It goes into every recording so the files can be told apart. Nothing else; it stays on this phone unless you send a recording.</string>
     <string name="step_rider_hint">e.g. Arjun, Duke 390</string>
     <string name="step_rider_save">Save</string>
     <string name="step_rider_skip">Skip</string>
-    <string name="step_rider_done">✓ 5. Recordings are labelled: %1$s</string>
-    <string name="step_rider_skipped">5. Recordings are not labelled with a name.</string>
+    <string name="step_rider_done">Riding as %1$s</string>
+    <string name="step_rider_skipped">Recordings are not labelled with a name.</string>
     <string name="step_rider_change">Change</string>
-    <string name="step_battery_title">6. Let it run in a pocket</string>
+    <string name="step_battery_title">Let it run in a pocket</string>
     <string name="step_battery_why">A ride is 20 to 60 minutes with the screen off. Some phones stop apps to save battery, which would end the recording early. This asks Android not to. Your choice.</string>
     <string name="step_battery_button">Allow</string>
     <string name="step_battery_decline">Not now</string>
     <string name="step_battery_declined">Skipped. If a long recording stops early, come back and allow it.</string>
     <string name="step_battery_ask_again">Allow after all</string>
-    <string name="step_battery_done">✓ 6. Allowed to run with the screen off</string>
-    <string name="step_battery_unavailable">✓ 6. Battery: nothing to allow on this phone</string>
+    <string name="step_battery_done">Allowed to run with the screen off</string>
+    <string name="step_battery_unavailable">Battery: nothing to allow on this phone</string>
+
+    <!-- Shell -->
+    <string name="tab_record">Record</string>
+    <string name="tab_sessions">Sessions</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Back</string>
+
+    <!-- Record, ready -->
+    <string name="status_ready">Ready to record</string>
+    <string name="status_check_again">Phone check did not measure well</string>
+    <string name="status_checking">Checking this phone</string>
+    <string name="status_saved">Saved</string>
+    <string name="status_saved_body">Your ride is in Sessions.</string>
+    <string name="status_saved_action">Open Sessions</string>
+    <string name="status_failed">Nothing was recorded</string>
+    <string name="placement_title">Where will the phone be?</string>
+    <string name="placement_other_label">Where is it?</string>
+    <string name="record_cta">Start recording</string>
+    <string name="record_cta_anyway">Record anyway</string>
+    <string name="record_cta_stop">Stop recording</string>
+    <string name="record_cta_checking">Checking the phone…</string>
+    <string name="nudge_label">Worth doing once</string>
+    <string name="nudge_skip">Not now</string>
+
+    <!-- Recording: almost nothing, on purpose (principle 5) -->
+    <string name="recording_title">Recording</string>
+    <string name="recording_hint">Lock the phone and put it away. Come back and press Stop when you are done.</string>
+
+    <!-- Setup guide -->
+    <string name="setup_title">Set up this phone</string>
+    <string name="setup_lead">A few one-time steps, about three minutes, partly outdoors.</string>
+    <string name="setup_progress">%1$d of %2$d done</string>
+    <string name="setup_done_heading">Done</string>
+    <string name="setup_later_heading">Then</string>
+    <string name="check_progress_waiting">Starting…</string>
 
     <!-- Record -->
     <string name="record_heading">Record</string>

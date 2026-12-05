@@ -4,31 +4,52 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.trackdaybuddy.app.theme.Figures
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.trackdaybuddy.app.screens.AppShell
 import com.trackdaybuddy.app.theme.TrackdayTheme
+import kotlinx.coroutines.delay
 
-/** Foundation proof: Compose + Material 3 build, install and theme. Replaced by the app shell. */
+/**
+ * The app's one activity: a Compose host. What the screens show is decided in `ui/`,
+ * what they do to the phone is in the controllers, and this class only wires the two.
+ */
 public class MainActivity : ComponentActivity() {
+
+    private lateinit var home: HomeController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        home = HomeController(this)
         setContent {
             TrackdayTheme {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.padding(24.dp)) {
-                        Text("1:31.84", style = Figures.Hero)
-                        Text("1:48.10", style = Figures.Large)
-                        Text("Material 3 is wired in.", style = MaterialTheme.typography.bodyLarge)
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    // The capture service's state is two plain statics, so re-read them on
+                    // a short tick while the screen is in front.
+                    LifecycleResumeEffect(Unit) {
+                        home.onResume()
+                        onPauseOrDispose { }
                     }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            home.poll()
+                            delay(if (home.recording) 500L else 1_000L)
+                        }
+                    }
+                    AppShell(home = home, onOpenSettings = {})
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        home.onDestroy()
+        super.onDestroy()
     }
 }
