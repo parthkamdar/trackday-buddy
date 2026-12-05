@@ -17,6 +17,45 @@ it, and <strong>no trackday is needed for part 1</strong>. It closes the one gap
 but nothing yet rules out a second app adding a smaller harm on top of it.</p>
 
 <div class="status-card">
+<p><strong>Part 2's row 7 was partly run at a trackday on 2026-12-05, and it is the most direct
+evidence this question has ever had — but it is not an A/B/A toggle and it closes
+nothing.</strong></p>
+<p>Three sessions at Aruani Grid on the <strong>Pixel&nbsp;10</strong>, our app and
+<strong>RaceChrono recording on the same phone</strong> throughout. Our raw GNSS channel delivered
+<strong>36,138 / 27,596 / 52,169 measurements at a flat 1.00&nbsp;Hz with zero gaps</strong>,
+dual-frequency across six constellations, 42–45 satellites used, ephemeris and receiver clock
+present in all three (<a href="../20-aruani-on-the-pixel.html#5-the-second-consumer-question">20 §5</a>).
+<strong>A second full-tracking consumer did not cost us the raw channel at a track.</strong> That
+is the whole claim, and it is narrow deliberately.</p>
+<p><strong>Why it closes neither part.</strong> There was <strong>no A condition</strong> — every
+session that day had RaceChrono running, so nothing separates a step from a drift, which is the
+one thing part 1 is designed to do. And the <em>position</em> channel did degrade across the
+morning: S1 ingested clean with 7.65&nbsp;m median accuracy and no gaps, while S2 and S3 rejected
+51 and 48 fixes for accuracy worse than 32&nbsp;m and opened <strong>31 and 24 holes of
+2–8&nbsp;s</strong>. <strong>A second consumer is a live candidate for that and cannot be ruled
+in or out from this day</strong>, alongside track riding, the sky and the time of day. Thermal is
+excluded: no session throttled, and the cleanest ran warmest.</p>
+<p><strong>What it changes about the design below.</strong></p>
+<ul>
+<li><strong>"RaceChrono cannot be the second app" is wrong at a trackday.</strong> The card below
+is right about a driveway — no track can be selected there — but at a circuit there is one, and
+RaceChrono has now been used as the second consumer for three sessions. <strong>Part 2 should
+name it rather than ruling it out</strong>; part 1 still needs consumers with no track concept.</li>
+<li><strong>Row 7's "run our app on the Pixel too" is done, and it gave this project its first
+ridden track session on the primary device.</strong> What row 7 asked for and did not get is the
+<strong>Note&nbsp;10 running beside it</strong> — the phone did not go — so the pair that makes
+rows 7 and 8 a measurement is still half missing.</li>
+<li><strong>Row 10 — the trip meter, photographed per session — was not done</strong>, and it has
+become more valuable than it was: it is now the only thing that would separate our chord sum from
+our Doppler row, which disagree by 5–13&nbsp;% at the track and in the other direction on the road
+(<a href="../20-aruani-on-the-pixel.html#21-the-doppler-row-contradicts-the-odometer-ride">20 §2.1</a>).
+It is one photograph at the start and one at the end.</li>
+</ul>
+<p><strong>What to run next is unchanged</strong>: the four-minute single-instance Note&nbsp;10
+recording, then the stationary hour with its A blocks.</p>
+</div>
+
+<div class="status-card">
 <p><strong>Block B1 has been run, 2026-11-08, and it came back clean — but as a walk, not as the
 A/B/A toggle below.</strong> Two installs of our own app recorded one 700&nbsp;m walk
 simultaneously, on <em>both</em> phones. On the Note&nbsp;10 the pair agree to
@@ -57,6 +96,11 @@ and <a href="#part-2--the-cell-that-needs-a-track">part 2</a> is unaffected.</p>
 track to be selected before recording starts, and you have checked that RaceChrono will not let
 a start/finish be placed on a road. A driveway is not a track, so the toggle experiment below
 needs second consumers that have <strong>no track concept at all</strong>.</p>
+<p><strong>Qualified 2026-12-05: this is true of part 1 and false of part 2.</strong> At a
+trackday a track <em>is</em> selected, and RaceChrono ran as our second consumer for three
+sessions on one phone. So the heading should read "cannot be the second app <em>in a
+driveway</em>". <strong>Part 1's toggle still needs consumers with no track concept</strong> —
+GNSSLogger and Google Maps — and that is unchanged.</p>
 <p>This is the same constraint that weakened the competitive-baseline gate
 (<a href="../11-engineering.html#5-accuracy-gates">11 §5</a>). It is worth re-checking once, in
 case a recent RaceChrono version allows a free-roam recording — if it does, part 1 gets a fourth
@@ -159,7 +203,7 @@ the same leathers:</p>
 <tr><th></th><th>What to do</th><th>Why it has to be this way</th></tr>
 </thead>
 <tbody>
-<tr><td>7</td><td>Session 1 — <strong>our app alone</strong> on the Note 10, <strong>Pixel running RaceChrono</strong> as reference. <strong>Better now: run <em>our app</em> on the Pixel too</strong>, since it is the primary device and records there</td><td>The Pixel is the only reference there is (<a href="../19-second-trackday.html#24-the-first-truth-reference-this-project-has">19 §2.4</a>). Without it a single session's distance means nothing. Our app on the Pixel as well as RaceChrono would also give this project its <strong>first ridden session on the primary device</strong>, which it does not have.</td></tr>
+<tr><td>7<br><strong>partly run<br>2026-12-05</strong></td><td>Session 1 — <strong>our app alone</strong> on the Note 10, <strong>Pixel running RaceChrono</strong> as reference. <strong>Better now: run <em>our app</em> on the Pixel too</strong>, since it is the primary device and records there</td><td>The Pixel is the only reference there is (<a href="../19-second-trackday.html#24-the-first-truth-reference-this-project-has">19 §2.4</a>). Without it a single session's distance means nothing. Our app on the Pixel as well as RaceChrono would also give this project its <strong>first ridden session on the primary device</strong>, which it does not have.</td></tr>
 <tr><td>8</td><td>Session 2 — <strong>our app <em>and</em> RaceChrono</strong> on the Note 10, Pixel unchanged</td><td>This reproduces 2026-11-07 exactly. The pair is the measurement; neither session alone is.</td></tr>
 <tr><td>9</td><td><strong>Back to back, same morning.</strong> Not two different days</td><td>Two trackdays apart confounds the pocket, the weather and the sky — which is precisely what makes <a href="../19-second-trackday.html#33-c-median-satellites-used-and-the-confound">19 §3.3</a> suggestive rather than conclusive.</td></tr>
 <tr><td>10</td><td><strong>Trip meter photographed at the start and end of each session</strong></td><td><strong>C2.</strong> The only mechanical reference, and the only thing that can tell the Pixel's +9&nbsp;% from the rider's line.</td></tr>

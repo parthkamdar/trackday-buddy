@@ -250,9 +250,22 @@ that matters for a corner line.
 
 ## 2026-12-05 — Aruani on the Pixel, with a RaceChrono reference for every lap
 
-Three sessions at Aruani Grid, Pixel 10 in a trouser pocket, rider label
-`parth duke 390`, **with RaceChrono recording on the same phone at the same time**.
-All three `INTEGRITY clean`.
+Three sessions at Aruani Grid, Pixel 10, rider label `parth duke 390`, **with RaceChrono
+recording on the same phone at the same time**. All three `INTEGRITY clean`.
+
+> **Two corrections to this section, 2026-12-05, found while re-deriving its numbers for
+> [docs/20](../../../docs/20-aruani-on-the-pixel.html).**
+>
+> 1. **The mount was the *breast* pocket, not the trouser pocket.** All three manifests read
+>    `mount breast pocket`. It matters: the breast pocket is where the phone is meant to live,
+>    every earlier Aruani session was a trouser pocket, and 17 §F1 is about what that cost. So
+>    these are the first track sessions from the correct position on the correct device.
+> 2. **The `Fixes` column below is the *merged* multi-provider count**, at ~2.07 Hz — the figure
+>    `docs/STATUS.html`'s defect list says must never be compared across devices. The GNSS
+>    provider alone delivers **674 / 586 / 1,063** fixes at ~1.00 Hz, and that is what
+>    `tdb laps` ingests and what every lap and distance number here is computed from.
+>
+> Everything else in this section re-derived exactly as written.
 
 | File | Duration | Fixes | Raw measurements | Median h-acc | Max sats |
 |---|---|---|---|---|---|
@@ -274,9 +287,18 @@ the project's largest open defect at a track. It is a Note 10 result, not ours.
 
 ### Lap times agree with RaceChrono to tens of milliseconds
 
-Eight laps aligned on both sides: **mean +26 ms, sd 83 ms, worst +167 ms.** The
+Eight laps — the ones where our detector found both crossings and both systems report a
+complete lap, S2's 1–4 and S3's 6–9: **mean +26 ms, sd 83 ms, worst +167 ms.** The
 competitive-baseline gate wants sigma < 50 ms, so it still reads FAIL — but the gate had
 never run at all before today, because no RaceChrono session reference existed.
+
+> **Read that sd carefully, 2026-12-05.** 83 ms is the *population* standard deviation of a
+> subset chosen after seeing the answer; on the gate's own convention (sample sd, which is what
+> `tdb compare` prints) the same eight laps give **88.5 ms**. **No command in this repo prints
+> either figure.** What `tdb compare` actually reports is **sigma 460.5 ms on S2 and 62,288 ms on
+> S3**, with **S1 unable to align at all** (2 laps overlap, 3 needed), because the misdetected
+> laps sit in the same statistic. That is correct behaviour, and the gate fails by much more than
+> the eight good laps suggest.
 
 S3's laps 6–9 are the cleanest run: −91, +79, +34, −62 ms. One of them is a 178.9 s lap
 matched to **79 ms**, which is a stronger check than a fast lap: the two systems agreed
@@ -303,6 +325,18 @@ Pixel throughout all three sessions, and the raw GNSS channel delivered **36,138
 One phone, three sessions — not the A/B/A toggle that page asks for, but far more direct
 evidence than existed before.
 
+> **The *position* channel is a different story, and there is no A condition — 2026-12-05.**
+> S1 ingests clean with 7.65 m median accuracy and no gaps. **S2 and S3 reject 51 and 48 fixes
+> for accuracy worse than 32 m and open 31 and 24 holes of 2–8 s.** That is the Note 10's
+> raw-good / position-bad split appearing on the Pixel in milder form. **Every session that day
+> had RaceChrono running**, so a second consumer cannot be ruled in or out as a cause, alongside
+> track riding, the sky and the time of day. Thermal is excluded: nothing throttled, and the
+> cleanest session ran warmest.
+
+**These three sessions are the subject of
+[docs/20-aruani-on-the-pixel.html](../../../docs/20-aruani-on-the-pixel.html)**, which carries the
+full account, what it attributes in 17, and the five defects it exposed.
+
 ### The references, and where they came from
 
 `tests/fixtures/reference/racechrono-aruani-s*-20261205.csv`.
@@ -314,5 +348,23 @@ finish timestamp in epoch milliseconds, plus `bestLaptime`, `lapCount` and
 session-elapsed-seconds pair `ReferenceLaps.RaceChronoCsv` reads. The conversion is
 arithmetic on timestamps and nothing else.
 
-This closes the gap `10 §10` recorded as "no RaceChrono session export exists", and it
-does so for free, repeatably, for any future session.
+This closes the gap recorded as "no RaceChrono session export exists", and it does so for
+free, repeatably, for any future session. **The procedure is written up at
+[docs/reviews/racechrono-reference-export.html](../../../docs/reviews/racechrono-reference-export.html).**
+
+> **Two things about these three CSVs, 2026-12-05.**
+>
+> 1. **Each one duplicates its final row and so carries a phantom 0.000-second lap.**
+>    `RaceChronoCsv.parse` derives a lap from the interval between consecutive lap numbers and
+>    drops the last group, so the duplicate is *not* needed to close the last real lap — removing
+>    it yields exactly RaceChrono's counts (6, 6, 13). Harmless here by luck, since the phantom
+>    went unmatched in both aligned sessions; it would dominate sigma if an alignment matched it.
+>    **Not corrected: changing a committed reference changes what the gate reads.**
+> 2. **The claim was in `11 §5` and `18 §8.6`, not `10 §10`** — 10 has three sections and says
+>    nothing about exports. Both have been corrected, as has `STATUS`.
+>
+> **And the three RaceChrono *distances* above are nowhere in this repo.** They come from
+> `lengthDistance` read off a screen; these CSVs carry lap boundaries only. So the distance
+> comparison — the headline result of this trackday — **cannot be re-derived or made a gate**.
+> Committing the three `.rcz` files would fix it; they are small and `tdb import-track` already
+> reads the format.

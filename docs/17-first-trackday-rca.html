@@ -101,6 +101,14 @@ speedAccuracyMps = if (location.hasSpeedAccuracy()) … else -1f,   // guarded</
 <h3 id="f8--our-distance-under-reads-by-3040--and-the-odometer-was-right-confirmed">F8 — Our distance under-reads by 30–40 %, and the odometer was right. <strong>Confirmed.</strong></h3>
 <p>6.60 / 7.66 / 6.67 km against RaceChrono's 9.222 / 12.444 / 10.714 and a trip meter reading 8.9 / 12.3 / 10.6. While riding we report 29–34 km/h where the real figure is about 52. Both our speed channel and our position stream fall short, because both are outputs of the same 8-satellite solution. Full evidence and the arithmetic in §4.</p>
 <p><strong>This is the finding that matters most after F1</strong>, because unlike lap timing it cannot be fixed by a better algorithm over the same input.</p>
+<blockquote>
+<p><strong>Attributed 2026-12-05.</strong> "Our distance under-reads by 30–40&nbsp;%" is a
+<strong>Note&nbsp;10</strong> statement. At this circuit on the Pixel&nbsp;10 the same code reads
+<strong>within 3&nbsp;%</strong> of RaceChrono on the same phone. The sentence above it is
+therefore right in a way that was not visible at the time: it cannot be fixed by a better
+algorithm over the same input, and it was fixed by a better input
+(<a href="20-aruani-on-the-pixel.html">20</a>).</p>
+</blockquote>
 <h2 id="3-what-is-not-the-cause">3. What is <strong>not</strong> the cause</h2>
 <p>Ruled out with evidence, so the fix does not chase them.</p>
 <div class="status-card">
@@ -158,6 +166,29 @@ circuit, and "the failure has never once reproduced on a road" now needs that qu
 </blockquote>
 <hr>
 <h2 id="4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">4. The distance shortfall: resolved — <strong>we are wrong, not the odometer</strong></h2>
+<div class="status-card">
+<p><strong>Attributed 2026-12-05, and nothing below is retracted. This section's conclusion was
+right; its subject was the Note&nbsp;10, not this project's arithmetic.</strong></p>
+<p>Three sessions at <em>this circuit</em> on the Pixel&nbsp;10, with RaceChrono recording on the
+same phone, put our chord sum at <strong>−0.6&nbsp;%, −2.8&nbsp;%, −1.5&nbsp;%</strong> of
+RaceChrono's session distance, against the <strong>−28.4&nbsp;%, −38.4&nbsp;%,
+−37.7&nbsp;%</strong> in the table below. <strong>No line of our distance code changed between
+the two days.</strong> So the 30–40&nbsp;% is a property of the Note&nbsp;10's position engine,
+and the heading's "we are wrong, not the odometer" should now be read as <em>we were wrong on
+that phone</em>. Full account: <a href="20-aruani-on-the-pixel.html#2-distance">20 §2</a>.</p>
+<p><strong>What this section got right and is worth keeping.</strong> Its central argument — that
+you cannot go round an 812&nbsp;m loop thirteen times and record 7.6&nbsp;km, and that the
+odometer was therefore not the thing at fault — was correct, and correct from lap counts alone
+without needing any distance figure. The hypothesis it excluded (that the odometer over-read)
+stays excluded. <strong>And "the shortfall is not an artefact of one formula" is confirmed from
+the other direction</strong>: on a healthy receiver both formulas land within 3&nbsp;% of a
+reference, so neither method loses a third of the distance.</p>
+<p><strong>What has gone the other way.</strong> Our Doppler row on the Pixel is
+<strong>5–13&nbsp;% short</strong> of RaceChrono at this circuit, where on a road against a trip
+meter it was the <em>better</em> of the two methods. That is a new and separate open problem
+(<a href="20-aruani-on-the-pixel.html#21-the-doppler-row-contradicts-the-odometer-ride">20 §2.1</a>),
+and it is not this section's shortfall returning — 5–13&nbsp;% is not 30–40&nbsp;%.</p>
+</div>
 <p>RaceChrono's full lap tables arrived on 2026-11-02 and settle it. They were not in the CSV exports (§5); they are in the app.</p>
 <table>
 <thead>
@@ -209,6 +240,20 @@ not change §4's conclusion; it means the shortfall is not an artefact of one fo
 <p><strong>Both come from the same place.</strong> Position and Doppler velocity are two outputs of one degraded solution computed from 8 satellites. When the solution collapses, the engine smooths — and a smoothed path is a <em>shorter</em> path, with corners cut and speed sagging.</p>
 <p>Dropouts are <strong>not</strong> the mechanism: across every gap longer than 2.5 s we credited 248 / 1133 / 1666 m against a straight-line 239 / 1085 / 1559 m between the gap edges. The trapezoid integrates across a gap correctly. The loss is spread through the riding, not concentrated at the holes.</p>
 <h3 id="the-one-thing-still-unexplained">The one thing still unexplained</h3>
+<div class="status-card">
+<p><strong>Answered 2026-12-05, and the answer is dull: it was a better receiver.</strong> This
+heading asks how RaceChrono got it right on a different phone at the same moment. That phone was
+a Pixel. Our own code now records within 3&nbsp;% of RaceChrono's distance on a Pixel at this
+circuit, so nothing about RaceChrono's processing needs to explain the gap — the gap was the
+hardware under it. <strong>Of the three candidates below, none is needed for this
+question.</strong> Two were already excluded on 2026-11-06 (see the card after the table); the
+third, raw GNSS, was built and measured and buys nothing
+(<a href="decisions/0020-raw-doppler-is-not-the-missing-distance.html">ADR 0020</a>).</p>
+<p><strong>What is still unexplained is the Note&nbsp;10 itself</strong> — why its position engine
+collapses while its raw channel runs perfectly — and that is
+<a href="19-second-trackday.html#3-the-device-question">19 §3</a>'s question, not this one. The
+Note&nbsp;10 has not been to a track since 2026-11-07.</p>
+</div>
 <p><strong>How RaceChrono got it right, on a different phone, at the same moment.</strong> Its
 session distances match a mechanical odometer to 1–4&nbsp;% while ours are 30–40&nbsp;%
 short. <em>[Corrected 2026-11-06. This paragraph used to say "on the same phone", and cited the

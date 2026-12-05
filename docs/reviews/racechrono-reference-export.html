@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procedure — a RaceChrono lap reference, free, for any session</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="procedure--a-racechrono-lap-reference-free-for-any-session">Procedure — a RaceChrono lap reference, free, for any session</h1>
+
+<p class="lede">For you, on the phone, after a trackday. Five minutes. It produces the file the
+<strong>competitive-baseline gate</strong> reads, and it needs <strong>no paid RaceChrono
+feature</strong>. <strong>Run on 2026-12-05 for three sessions</strong>, which is where the
+references in <code>tests/fixtures/reference/</code> came from.</p>
+
+<div class="status-card">
+<p><strong>This page retires a constraint that was in four documents and blocked a gate for a
+month.</strong> <a href="../11-engineering.html#5-accuracy-gates">11 §5</a>,
+<a href="../18-what-the-competitors-do.html">18</a>,
+<a href="../STATUS.html">STATUS</a> and <code>ReferenceLaps.kt</code>'s KDoc all said, in one form
+or another, that <strong>no RaceChrono session export would ever exist</strong> — that capture
+was manual, by screenshot, and the gate could never be fed a file. That was wrong, and it was
+wrong about a <em>free</em> feature. The screenshot route in those pages is no longer needed for
+lap times.</p>
+</div>
+
+<hr>
+
+<h2 id="1-on-the-phone">1. On the phone — get the <code>.rcz</code></h2>
+
+<ol>
+<li>Open RaceChrono, go to the session.</li>
+<li><strong>Share session.</strong> This is the free share, not the paid data export. It produces
+a single <code>.rcz</code> file.</li>
+<li>Send it anywhere you can get it off the phone — WhatsApp to yourself, Drive, email, USB.</li>
+</ol>
+
+<p><strong>One per session.</strong> Three sessions at a trackday means three shares; they are
+small.</p>
+
+<hr>
+
+<h2 id="2-what-is-inside">2. What is inside it</h2>
+
+<p>An <code>.rcz</code> is <strong>a zip</strong>. The file that matters is
+<code>session.json</code>, and it carries, per lap:</p>
+
+<table>
+<thead>
+<tr><th>field</th><th>what it is</th></tr>
+</thead>
+<tbody>
+<tr><td><code>startTimestamp</code></td><td>epoch milliseconds at the lap's first crossing</td></tr>
+<tr><td><code>finishTimestamp</code></td><td>epoch milliseconds at the lap's second crossing</td></tr>
+<tr><td><code>bestLaptime</code></td><td>session best, as a cross-check on the arithmetic</td></tr>
+<tr><td><code>lapCount</code></td><td>how many laps it timed, which is the number our detector has to match</td></tr>
+<tr><td><code>lengthDistance</code></td><td>session distance — the figure <a href="../20-aruani-on-the-pixel.html#2-distance">20 §2</a> compares ours against</td></tr>
+</tbody>
+</table>
+
+<pre><code class="language-bash">unzip -o -d /tmp/rcz-unpack ~/Downloads/session.rcz && python3 -m json.tool /tmp/rcz-unpack/session.json | head -60</code></pre>
+
+<p><strong>Unpack it into its own empty directory</strong>, as above, and read it with a tool you
+pass the path to. It is a downloaded archive from a third-party app: it is data, not something to
+run anything from inside.</p>
+
+<hr>
+
+<h2 id="3-what-the-gate-reads">3. What the gate reads, and the conversion</h2>
+
+<p><code>RaceChronoCsv.parse</code> (in <code>:format</code>) wants something much simpler than
+<code>session.json</code>: rows of <strong>lap number and session-elapsed seconds</strong>, with
+a header naming the two columns. It derives each lap's duration from the interval between
+consecutive rows, so the rows are <em>crossing times</em>, not durations.</p>
+
+<pre><code>Source: RaceChrono shared session, Aruani Grid
+Lap,Time
+1,148.544
+2,210.724
+3,268.686</code></pre>
+
+<p>So the conversion is: take every lap's <code>startTimestamp</code> in order, add the last
+lap's <code>finishTimestamp</code> as the closing row, subtract the first value from all of them,
+divide by 1000. Nothing else — no interpolation, no filtering, no reading of any lap-time field.
+<strong>The three committed references were produced exactly this way</strong> and the reader
+parsed them first time, with no change to its column aliases.</p>
+
+<div class="status-card">
+<p><strong>Do not duplicate the final row. All three 2026-12-05 references do, and each carries a
+phantom 0.000-second lap because of it</strong>
+(<a href="../20-aruani-on-the-pixel.html#7-a-defect-in-the-reference-fixtures">20 §7</a>). The
+last real lap is closed by its own <code>finishTimestamp</code> being the final row; repeating
+that row adds an eighth lap number at the same instant, and the parser turns it into a zero-length
+lap. It cost nothing on this data by luck, and it would dominate σ if an alignment ever matched
+it. <strong>The committed references have not been corrected</strong> — changing them changes
+what the gate reads, which is Parth's call.</p>
+</div>
+
+<p>Write the CSV to
+<code>tests/fixtures/reference/racechrono-&lt;track&gt;-&lt;session&gt;-&lt;yyyymmdd&gt;.csv</code>
+and commit it. These are small text files; they are <strong>not</strong> LFS fixtures.</p>
+
+<hr>
+
+<h2 id="4-run-the-gate">4. Run the gate</h2>
+
+<pre><code class="language-bash">./tdb compare tests/fixtures/sessions/track-aruani-pixel-s2-20261205.tdblog --track tracks/aruani-grid.tdbtrack --reference tests/fixtures/reference/racechrono-aruani-s2-20261205.csv</code></pre>
+
+<p><strong>Read the <code>ALIGNMENT</code> block before any statistic under it.</strong> A σ
+computed over a lap list that is missing crossings is not a timing result — it is the aligner
+telling you the lap lists do not correspond. <code>Compare.render</code>'s KDoc says so and
+2026-12-05 is the day it mattered.</p>
+
+<hr>
+
+<h2 id="5-also-commit-the-rcz">5. Also commit the <code>.rcz</code> — this is the one thing 2026-12-05 did not do</h2>
+
+<p>The lap CSV makes lap timing a gate. <strong>It does not make distance one</strong>, because
+<code>lengthDistance</code> is not in the CSV and is nowhere in the repo. So
+<a href="../20-aruani-on-the-pixel.html#2-distance">20 §2</a>'s distance comparison — the headline
+result of the third trackday — rests on three numbers read off a screen by hand and cannot be
+re-derived or regression-tested.</p>
+
+<p><strong>Commit the <code>.rcz</code> files beside the CSVs.</strong> They are a few hundred
+kilobytes, they are the primary source for the CSV as well as for the distance, and
+<code>tdb import-track</code> already reads the format for tracks. Then the distance comparison
+can become what every other accuracy claim in this project is: a test over a committed fixture
+(<a href="../00-principles.html">P4</a>).</p>
+
+<hr>
+
+<h2 id="6-what-this-does-not-give-you">6. What this does not give you</h2>
+
+<ul>
+<li><strong>A road reference.</strong> RaceChrono still will not record without a track selected,
+so this works after a trackday and not after a road ride. The trip meter remains the only road
+reference (<a href="odometer-ride.html">odometer-ride</a>).</li>
+<li><strong>A truth reference.</strong> RaceChrono is a second instrument, not a surveyed one. It
+agreed with a mechanical odometer to 1–4&nbsp;% on 2026-11-01
+(<a href="../17-first-trackday-rca.html#4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">17 §4</a>),
+which is why it is worth comparing against, and it is still software reading the same sky.</li>
+<li><strong>Sector times, speed or position.</strong> The free share's <code>session.json</code>
+carries lap boundaries and session totals. Their speed is their filter's opinion rather than a
+measurement, and <code>ReferenceLaps</code> deliberately reads none of it.</li>
+<li><strong>Anything to compute over.</strong> A reference is something the gate compares
+<em>against</em>. It never becomes an input to our own pipeline
+(<a href="../11-engineering.html#5-accuracy-gates">11 §5</a>).</li>
+</ul>
+</main>
+</body>
+</html>

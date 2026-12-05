@@ -813,7 +813,10 @@ photographed or written down at the start and end of each session. <em>[It rides
 changed shape entirely.</strong> It was "full-session exports, at 1&nbsp;Hz, with the phone
 recorded". <strong>No export is coming at all</strong> — Parth cannot export from RaceChrono; data
 capture is manual, by screenshot — so the <em>"ask for 1&nbsp;Hz, not merely longer"</em> advice is
-retired as moot. A screenshot can carry session distance, lap count and per-lap times at the
+retired as moot. <em>[Half-corrected 2026-12-05: the free</em> share session <em>does produce a
+file with every lap boundary in it, so lap times no longer need a screenshot and the gate has run
+on three committed references — <a href="#86-two-constraints-that-change-c3-and-the-competitive-gate">§8.6</a>.
+A 1&nbsp;Hz stream is still not on offer and would still not be worth having.]</em> A screenshot can carry session distance, lap count and per-lap times at the
 10&nbsp;ms the gate needs, but only once lap detection produces matchable laps, and with two
 phones the gate measures two receivers as much as two algorithms. Full statement, including the
 form a screenshot has to take before it may be committed, in
@@ -854,6 +857,30 @@ wrong.</p>
 from "ask for a longer export, at 1&nbsp;Hz" into "read the lap table off the screen", and it
 retires the <em>"ask for 1&nbsp;Hz, not merely longer"</em> advice entirely — which was good
 advice about a file that will not exist.</p>
+
+<div class="status-card">
+<p><strong>Constraint 2 is retired, 2026-12-05. The file exists, it is free, and C3 no longer
+needs a screenshot for lap times.</strong></p>
+<p>RaceChrono's <em>share session</em> — the free share, not the paid data export — produces a
+<code>.rcz</code>, which is a zip holding <code>session.json</code>. That file carries every lap's
+<code>startTimestamp</code> and <code>finishTimestamp</code> in epoch milliseconds, plus
+<code>bestLaptime</code>, <code>lapCount</code> and <code>lengthDistance</code>. Three references
+for the 2026-12-05 Aruani sessions are committed and the competitive gate has now run on them
+(<a href="20-aruani-on-the-pixel.html#3-lap-timing">20 §3</a>,
+<a href="reviews/racechrono-reference-export.html">the procedure</a>).</p>
+<p><strong>What this does not retire.</strong> Constraint 1 above stands — a track must be
+selected, so this is a trackday instrument only. And the <em>"ask for 1&nbsp;Hz"</em> advice stays
+retired for a different reason than the one given here: the share carries lap boundaries and
+session totals, not a 1&nbsp;Hz sample stream, and their per-sample speed is their filter's
+opinion rather than a measurement
+(<a href="#85-one-difference-we-should-keep">§8.5</a>) — so a 1&nbsp;Hz RaceChrono trace would
+not be worth having even if it were offered.</p>
+<p><strong>And the two-phones caveat is gone for this fixture set.</strong> On 2026-12-05 our app
+and RaceChrono ran on the <em>same</em> Pixel&nbsp;10, so laps matched by time compare two
+algorithms rather than two receivers, which is what C3 was for.</p>
+</div>
+
+<p></p>
 
 <p><strong>What the screenshot route can carry, and what it costs.</strong></p>
 

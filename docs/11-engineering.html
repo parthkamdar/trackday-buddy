@@ -177,7 +177,7 @@ velocity is in no log we hold</a>. The pipeline above is what the code does toda
 <tr><td><strong>Lap-time stability</strong></td><td>re-processing a session with the input window shifted by ±N samples changes any lap time by &lt; 10 ms</td><td>any session with laps — a road loop via <code>tdb make-track</code></td></tr>
 <tr><td><strong>Closed-loop drift</strong></td><td>the smoothed trajectory for one lap returns to its start within 5 m</td><td>any closed loop ≥ 500 m — a block of streets</td></tr>
 <tr><td><strong>Speed integration</strong></td><td>distance from integrating the speed trace over a lap matches the mapped lap length within 0.5 %</td><td>a loop of known length</td></tr>
-<tr><td><strong>Competitive baseline</strong></td><td>lap times vs RaceChrono on the same session: consistent offset, σ &lt; 50 ms. <strong>Weaker than designed — see the note below the table</strong></td><td>RaceChrono on the same ride. <strong>Not on a road loop:</strong> RaceChrono cannot record a road ride at all</td></tr>
+<tr><td><strong>Competitive baseline</strong></td><td>lap times vs RaceChrono on the same session: consistent offset, σ &lt; 50 ms. <strong>RUN for the first time 2026-12-05, and it FAILS</strong> — σ 460 ms and 62.3 s on two sessions, and a third could not be aligned (<a href="20-aruani-on-the-pixel.html#3-lap-timing">20 §3</a>)</td><td>RaceChrono on the same ride. <strong>Not on a road loop:</strong> RaceChrono cannot record a road ride at all. <strong>A file reference now exists and is free</strong> — <a href="reviews/racechrono-reference-export.html">the procedure</a></td></tr>
 <tr><td><strong>Reference agreement</strong></td><td>lap times vs a reference receiver on the same session: consistent offset, σ &lt; 30 ms</td><td>a reference receiver we have not bought</td></tr>
 </tbody>
 </table>
@@ -191,6 +191,26 @@ loop too" in the <em>Needs</em> column was wrong.</p>
 <p><strong>2. Exports are not available to him.</strong> Data capture from RaceChrono is
 <strong>manual, by screenshot</strong>. <strong>No export is coming</strong>, so the gate cannot
 be fed a file, and C3 is not "ask for a longer export".</p>
+<p><strong>Constraint 2 is retired, 2026-12-05 — it was wrong, and it was wrong about a free
+feature.</strong> RaceChrono's <em>share session</em> produces a <code>.rcz</code>, a zip holding
+a <code>session.json</code> that carries every lap's start and finish timestamp in epoch
+milliseconds. Converting those to the lap-number / session-elapsed-seconds pairs
+<code>RaceChronoCsv</code> reads is arithmetic on timestamps and nothing else.
+<strong>Three references are committed</strong> under
+<code>tests/fixtures/reference/racechrono-aruani-s*-20261205.csv</code> and the reader parsed them
+first time. The procedure is <a href="reviews/racechrono-reference-export.html">a page of its
+own</a> so nobody has to ask again. <strong>Constraint 1 stands</strong>: a track must still be
+selected, so this works after a trackday and never after a road ride.</p>
+<p><strong>What the gate found when it finally ran, and both halves matter.</strong> Where our
+detector finds a gate crossing the lap time is right to <strong>~100&nbsp;ms</strong> — eight
+laps at mean +26&nbsp;ms, worst +167&nbsp;ms, including a 178.9&nbsp;s lap matched to 79&nbsp;ms.
+Where it misses one the lap does not exist, and <strong>those misdetections are in the same
+σ</strong>, which is why the gate reports 460&nbsp;ms and 62.3&nbsp;s rather than 88. That is
+correct behaviour and not a reason to re-state the threshold: a lap list missing four crossings is
+not a timing result. <strong>The 50&nbsp;ms threshold is untouched and must stay untouched</strong>
+until the crossings are found. The "two phones" caveat below no longer applies to this fixture
+set — our app and RaceChrono ran on the <em>same</em> Pixel, so the comparison isolates two
+algorithms rather than two receivers, which is what the gate was written to do.</p>
 <p><strong>What a screenshot can and cannot carry.</strong> It can carry session distance, lap
 count and per-lap times at the 10&nbsp;ms precision the σ&nbsp;&lt;&nbsp;50&nbsp;ms gate needs —
 their best lap reads <code>0:59.83</code>. But it only becomes usable <strong>once lap detection
@@ -208,10 +228,18 @@ compute <em>over</em></strong>.</p>
 "enforce, don't trust" gap of exactly the kind this project is organised to prevent.</strong></p>
 <p>In a worktree with no <code>local.properties</code> and no <code>ANDROID_HOME</code> or
 <code>ANDROID_SDK_ROOT</code>, <code>settings.gradle.kts</code> <strong>excludes
-<code>:app</code> entirely</strong>. So <code>./gradlew :app:testDebugUnitTest</code>
-<strong>succeeds silently while testing nothing</strong>, and the documented gate —
-<code>:core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code> —
-reports green over three projects of four. Nothing says so at the time.</p>
+<code>:app</code> entirely</strong>, so the gate runs three projects of four.</p>
+<p><strong>Corrected 2026-12-05, measured in a fresh worktree with no
+<code>local.properties</code>: the <em>documented</em> gate now fails loudly.</strong> Gradle
+9.8.2 refuses a named task in an absent project —
+<code>Cannot locate tasks that match ':app:testDebugUnitTest' as project 'app' not found</code>
+— and stops before running any test. This card previously said
+<code>./gradlew :app:testDebugUnitTest</code> <em>"succeeds silently while testing nothing"</em>;
+that is no longer true of this Gradle, and
+<a href="STATUS.html#cold-start">STATUS's Cold start item 2</a> already described the loud
+failure. <strong>What is still true and still the hazard</strong>: an <em>unqualified</em>
+<code>./gradlew check</code> passes over three projects of four and says nothing, which is why
+the gate is documented as four explicit task paths.</p>
 <p>Anyone re-running the gate in a fresh worktree needs a gitignored
 <code>local.properties</code> with <code>sdk.dir</code>; see
 <a href="15-android-build-and-install.html">15</a>. <strong>The real fix is a check that fails

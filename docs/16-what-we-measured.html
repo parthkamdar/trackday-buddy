@@ -1597,6 +1597,190 @@ repeated.</p>
 <p><strong>Reproduce the spacing:</strong> dump the GNSS stream and difference consecutive rows.</p>
 <pre><code class="language-bash">./tdb fixes tests/fixtures/sessions/track-aruani-s1-20261107.tdblog --provider gps</code></pre>
 
+<h2 id="aruani-grid-2026-12-05--the-pixel-at-the-track">Aruani Grid, 2026-12-05 — the Pixel at the track, and a reference for every lap</h2>
+
+<p>Three sessions on the Pixel&nbsp;10, <strong>breast pocket</strong>, with RaceChrono recording
+on the <strong>same phone</strong> throughout, and a lap-by-lap reference extracted from its free
+session share for all three. <strong>The first track data from the primary device.</strong> The
+full account, with what it attributes and what it leaves open, is
+<a href="20-aruani-on-the-pixel.html">20</a>; this section is the numbers.</p>
+
+<table>
+<thead>
+<tr><th></th><th>S1 — 07:54:13</th><th>S2 — 09:27:27</th><th>S3 — 09:57:47</th></tr>
+</thead>
+<tbody>
+<tr><td>duration</td><td>675.8 s</td><td>588.4 s</td><td>1064.1 s</td></tr>
+<tr><td>integrity</td><td><code>clean</code></td><td><code>clean</code></td><td><code>clean</code></td></tr>
+<tr><td>GNSS fixes, <strong>one provider</strong></td><td>674</td><td>586</td><td>1,063</td></tr>
+<tr><td>GNSS fixes, merged — <em>do not compare across devices</em></td><td>2,089 at 2.07 Hz</td><td>1,815 at 2.05 Hz</td><td>3,244 at 2.01 Hz</td></tr>
+<tr><td>raw measurements</td><td>36,138 at 1.00 Hz</td><td>27,596 at 1.00 Hz</td><td>52,169 at 1.00 Hz</td></tr>
+<tr><td>max sats used</td><td>45</td><td>42</td><td>45</td></tr>
+<tr><td>median h-accuracy</td><td><strong>7.65 m</strong></td><td>13.11 m</td><td>12.24 m</td></tr>
+<tr><td>fixes rejected, &gt; 32 m</td><td><strong>0</strong></td><td>51 (8.7 %)</td><td>48 (4.5 %)</td></tr>
+<tr><td>gaps with no usable fix</td><td><strong>none</strong></td><td>31, worst 8.0 s</td><td>24, worst 7.0 s</td></tr>
+<tr><td>thermal</td><td colspan="3">100 % <code>none</code>; closest-to-throttling 0.31 / 0.51 / 0.49. <strong>A 17-minute track session on the Pixel does not throttle.</strong></td></tr>
+</tbody>
+</table>
+
+<p><strong>The raw channel ran at 1.00&nbsp;Hz with zero gaps in all three while the position
+channel opened 24–31 holes in two of them.</strong> That is the same split as both earlier
+trackdays, at 7–8&nbsp;s rather than 11–16&nbsp;s. <strong>Four candidate causes are
+unseparated</strong> — RaceChrono as a second consumer, track riding, the sky and time of day,
+and body position — because <em>no session that day was recorded without RaceChrono</em>, so
+there is no A condition. Thermal is excluded: nothing throttled, and the cleanest session ran
+warmest.</p>
+
+<h3 id="the-aruani-distance-shortfall-does-not-reproduce-on-the-pixel">The Aruani distance shortfall does not reproduce on the Pixel</h3>
+
+<table>
+<thead>
+<tr><th></th><th>ours — chord</th><th>ours — Doppler</th><th>RaceChrono</th><th>chord vs RC</th><th>Doppler vs RC</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>6.288 km ±0.396</td><td>6.017 km ±0.022</td><td>6.327 km</td><td><strong>−0.6 %</strong></td><td>−4.9 %</td></tr>
+<tr><td>S2</td><td>6.199 km ±0.518</td><td>5.557 km ±0.045</td><td>6.380 km</td><td><strong>−2.8 %</strong></td><td>−12.9 %</td></tr>
+<tr><td>S3</td><td>12.646 km ±0.690</td><td>11.419 km ±0.050</td><td>12.842 km</td><td><strong>−1.5 %</strong></td><td>−11.1 %</td></tr>
+</tbody>
+</table>
+
+<p>The Note&nbsp;10 at the same circuit on 2026-11-01 gave <strong>−28.4&nbsp;%, −38.4&nbsp;%,
+−37.7&nbsp;%</strong> (<a href="17-first-trackday-rca.html#4-the-distance-shortfall-resolved--we-are-wrong-not-the-odometer">17 §4</a>).
+No line of our distance code changed between the two days, so <strong>the shortfall is
+attributable to the Note&nbsp;10's receiver and our arithmetic was not the fault.</strong></p>
+
+<div class="status-card">
+<p><strong>Two caveats, and the second is a new open problem.</strong></p>
+<p><strong>1. RaceChrono's three distances are not in the repo.</strong> They come from
+<code>lengthDistance</code> in the shared sessions, read by hand; the committed reference CSVs
+carry lap boundaries only. <strong>So this comparison cannot be re-derived or made a gate</strong>
+until the <code>.rcz</code> files are committed beside the CSVs
+(<a href="reviews/racechrono-reference-export.html#5-also-commit-the-rcz">the procedure says so,
+in its own section</a>).</p>
+<p><strong>2. Our Doppler row is 5–13&nbsp;% short, which reverses the odometer ride.</strong> On
+2026-11-14 against a trip meter it was Doppler −1.2&nbsp;% and chord +3.0&nbsp;%, and
+<a href="reviews/odometer-ride.html#3-the-odometer">the pre-registered reading</a> made Doppler
+the better method. At the track chord is the closer one. The chord-over-Doppler ratio on the
+Pixel now reads <strong>0.981</strong> (walk), <strong>1.042</strong> (road),
+<strong>1.045 / 1.107 / 1.116</strong> (these three). Three readings fit — chord inflated by
+noise, Doppler losing arc under cornering, or RaceChrono long — and nothing here chooses.
+<strong>A trip meter photographed at the track would separate them</strong> and was not taken.</p>
+<p><strong>What it does settle: the Doppler uncertainty is wrong.</strong> The intervals are
+±0.022 / ±0.045 / ±0.050&nbsp;km, about ±0.4&nbsp;%, and the only reference available sits
+5–13&nbsp;% away — outside the stated interval by two orders of magnitude. The chord intervals
+(±6&nbsp;%) contain it in all three. The odometer ride called Doppler's interval "too tight to
+believe"; this is the measurement that shows it.</p>
+</div>
+
+<h3 id="lap-times-agree-with-racechrono-to-tens-of-milliseconds">Lap times agree with RaceChrono to tens of milliseconds</h3>
+
+<p>Over the eight laps where our detector found both crossings and both systems report a complete
+lap — S2's laps 1–4 and S3's laps 6–9:</p>
+
+<table>
+<thead>
+<tr><th></th><th>ours</th><th>RaceChrono</th><th>delta</th></tr>
+</thead>
+<tbody>
+<tr><td>S2 1–4</td><td>57.907 / 59.607 / 59.390 / 58.893 s</td><td>57.962 / 59.524 / 59.223 / 58.839 s</td><td>−55 / +83 / <strong>+167</strong> / +54 ms</td></tr>
+<tr><td>S3 6–9</td><td>61.673 / <strong>178.892</strong> / 59.351 / 59.836 s</td><td>61.764 / <strong>178.813</strong> / 59.317 / 59.898 s</td><td>−91 / <strong>+79</strong> / +34 / −62 ms</td></tr>
+</tbody>
+</table>
+
+<p><strong>Mean +26.1&nbsp;ms, σ 88.5&nbsp;ms, worst +167&nbsp;ms</strong> — σ as the sample
+standard deviation, which is what <code>tdb compare</code> prints; 82.8&nbsp;ms over the
+population. <strong>The 178.9&nbsp;s lap matched to 79&nbsp;ms is the strongest single check
+here</strong>: both systems tracked the same rider through three minutes including whatever made
+the lap long.</p>
+
+<p><strong>The competitive-baseline gate ran for the first time and fails, by much more than
+that.</strong> <code>tdb compare</code> reports offset 54.4&nbsp;ms / σ <strong>460.5&nbsp;ms</strong>
+on S2, offset 79.4&nbsp;ms / σ <strong>62,288&nbsp;ms</strong> on S3, and <strong>could not align
+S1 at all</strong> (2 laps overlap, 3 needed). The misdetected laps are in the same statistic,
+which is correct: a lap list missing four crossings is not a timing result. <strong>No command in
+this repo prints the 88&nbsp;ms</strong> — it is a subset taken after seeing the answer, and it is
+quoted as such. The consistent offset across two sessions is the encouraging half.</p>
+
+<h3 id="where-a-crossing-is-missed-the-lap-is-simply-absent">Where a crossing is missed the lap is simply absent</h3>
+
+<table>
+<thead>
+<tr><th></th><th>our laps</th><th>RaceChrono's</th><th><code>tdb laps</code></th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td><strong>2</strong></td><td>6</td><td>4 crossings missed across 2 spans — 2,763 m and 2,609 m, about 3.4 and 3.2 laps</td></tr>
+<tr><td>S2</td><td>5</td><td>6</td><td>no missed-crossing note</td></tr>
+<tr><td>S3</td><td><strong>9</strong></td><td>13</td><td>5 crossings missed across 2 spans — 3,644 m and 1,721 m</td></tr>
+</tbody>
+</table>
+
+<p>The failure is binary: a found crossing times to ~100&nbsp;ms, a missed one deletes the lap
+and folds the riding into its neighbour. There is no middle case where a lap time is plausible
+but wrong. <strong>This is a different defect from the one
+<a href="17-first-trackday-rca.html#f2--lap-timing-by-gate-crossing-cannot-work-at-this-noise-confirmed">17 §F2</a>
+describes</strong> — that was gate crossing failing <em>at 24&nbsp;m noise</em> — and it is the
+one now limiting every lap-derived metric.</p>
+
+<div class="status-card">
+<p><strong>Two honesty failures measured on this data, and both would have reached a
+rider.</strong></p>
+<p><strong>S1 was reported as <code>2 clean of 2</code>, and neither lap exists.</strong> Best
+lap 3:03.723, spread σ 12.972&nbsp;s, a per-slice "where the time went" breakdown and a
+theoretical best of 2:45.577 — all computed over two multi-lap spans of 2,763&nbsp;m and
+2,610&nbsp;m on an 812&nbsp;m circuit.
+<a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a> does not
+fire because the spans are clean by every test it applies: good fixes, no dropouts, no gaps.
+<strong>A lap three times the track's length is not tested for.</strong> S3's equivalent spans
+<em>are</em> flagged, only because that session also holds normal laps to compare against; the
+track's own length would catch both and nothing uses it.</p>
+<p><strong>And the cleanliness flag rejected every lap it timed correctly</strong> —
+<code>0 clean of 5</code> on S2 and <code>0 clean of 9</code> on S3, every row reading "GPS
+dropped out during this lap", on laps matching RaceChrono to under 200&nbsp;ms. The flag is not
+firing on nothing: those sessions hold 31 and 24 real holes of 2–8&nbsp;s. What is wrong is the
+inference — a hole in the lap's interior does not stop the two <em>crossings</em> being timed,
+and the crossings are all a lap time is. <strong>Nine correctly-timed laps would have been
+discarded on our own say-so.</strong></p>
+</div>
+
+<h3 id="carrier-phase-at-a-track-on-the-pixel">Carrier phase at a track, on the Pixel — and the continuity caveat</h3>
+
+<p>All three report <code>READY — this session can support TDCP</code>:</p>
+
+<table>
+<thead>
+<tr><th></th><th>valid ADR</th><th>valid per epoch</th><th>ADR resets</th><th>cycle slips</th></tr>
+</thead>
+<tbody>
+<tr><td>S1</td><td>24,142 / 36,138 (<strong>66.8 %</strong>)</td><td><strong>35.8</strong> of 53.5</td><td>3,187</td><td>6,399</td></tr>
+<tr><td>S2</td><td>16,670 / 27,596 (60.4 %)</td><td>28.4 of 46.9</td><td>2,819</td><td>4,860</td></tr>
+<tr><td>S3</td><td>32,263 / 52,169 (61.8 %)</td><td>30.4 of 49.1</td><td>5,659</td><td>9,493</td></tr>
+</tbody>
+</table>
+
+<p>Against 47.3&nbsp;% and 20.2 per epoch on the road ride of 2026-11-14, and
+<strong>6.2–15.4&nbsp;%</strong> at Aruani on the Note&nbsp;10. The three valid-per-epoch a
+velocity solution needs are exceeded nine- to twelvefold, <em>at a circuit</em>.</p>
+
+<p><strong>The caveat that belongs beside it: continuity is poor.</strong> Five to nine cycle
+slips per epoch across all three sessions. TDCP integrates <em>differences</em> of carrier phase,
+so a slip is a broken arc rather than a noisy sample, and a high valid-ADR count with a slip on
+most epochs is not the same thing as a usable phase record. <strong>Nothing has been computed
+from these phases</strong>; <code>READY</code> is a channel inventory.</p>
+
+<h3 id="the-reference-fixtures-carry-a-phantom-lap">The reference fixtures carry a phantom lap</h3>
+
+<p>All three committed CSVs duplicate their final row, and
+<code>RaceChronoCsv.parse</code> turns the duplicate into a <strong>0.000-second lap</strong>.
+With it removed the parser returns exactly the counts RaceChrono reported — 6, 6 and 13 — so the
+duplicate is not needed to close the last real lap. It cost nothing here by luck (the phantom went
+unmatched in both aligned sessions) and would dominate σ if an alignment ever matched it.
+<strong>Not corrected</strong>: changing a committed reference changes what the gate reads.
+Details and two related defects in <a href="20-aruani-on-the-pixel.html#7-a-defect-in-the-reference-fixtures">20 §7</a>.</p>
+
+<p><strong>Reproduce any of the above:</strong></p>
+<pre><code class="language-bash">./tdb compare tests/fixtures/sessions/track-aruani-pixel-s2-20261205.tdblog --track tracks/aruani-grid.tdbtrack --reference tests/fixtures/reference/racechrono-aruani-s2-20261205.csv</code></pre>
+
 </main>
+
 </body>
 </html>
