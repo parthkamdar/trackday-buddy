@@ -50,6 +50,9 @@ class FixOrderingFixtureTest {
         "walk-twoapp-pixel-probe-20261108.tdblog" to 10L,
         "road-bangalore-pixel-s1-20261114.tdblog" to 7L,
         "road-bangalore-pixel-s2-20261114.tdblog" to 2L,
+        "track-aruani-pixel-s1-20261205.tdblog" to 4L,
+        "track-aruani-pixel-s2-20261205.tdblog" to 10L,
+        "track-aruani-pixel-s3-20261205.tdblog" to 4L,
     )
 
     /**

@@ -247,3 +247,72 @@ was written on Note 10 data, where Aruani gave 6.2–15.4 % valid ADR. On the Pi
 figure is three to seven times better. The sentence is now out of date and the row is
 worth re-opening — carrier phase improves the *shape* between fixes, which is the gap
 that matters for a corner line.
+
+## 2026-12-05 — Aruani on the Pixel, with a RaceChrono reference for every lap
+
+Three sessions at Aruani Grid, Pixel 10 in a trouser pocket, rider label
+`parth duke 390`, **with RaceChrono recording on the same phone at the same time**.
+All three `INTEGRITY clean`.
+
+| File | Duration | Fixes | Raw measurements | Median h-acc | Max sats |
+|---|---|---|---|---|---|
+| `track-aruani-pixel-s1-20261205.tdblog` | 11 min 16 s | 2,089 | 36,138 at 1.00 Hz | 7.65 m | 45 |
+| `track-aruani-pixel-s2-20261205.tdblog` | 9 min 48 s | 1,815 | 27,596 at 1.00 Hz | 13.11 m | 42 |
+| `track-aruani-pixel-s3-20261205.tdblog` | 17 min 44 s | 3,244 | 52,169 at 1.00 Hz | 12.24 m | 45 |
+
+### The Aruani distance shortfall does not reproduce on the Pixel
+
+| | ours | RaceChrono | |
+|---|---|---|---|
+| S1 | 6.29 km | 6.327 km | **−0.6 %** |
+| S2 | 6.20 km | 6.380 km | **−2.8 %** |
+| S3 | 12.65 km | 12.842 km | **−1.5 %** |
+
+Against the same comparison on the Note 10 at the same circuit on 2026-11-01:
+**−28.4 %, −38.4 %, −37.7 %** (`docs/17-first-trackday-rca.html` §4). That shortfall was
+the project's largest open defect at a track. It is a Note 10 result, not ours.
+
+### Lap times agree with RaceChrono to tens of milliseconds
+
+Eight laps aligned on both sides: **mean +26 ms, sd 83 ms, worst +167 ms.** The
+competitive-baseline gate wants sigma < 50 ms, so it still reads FAIL — but the gate had
+never run at all before today, because no RaceChrono session reference existed.
+
+S3's laps 6–9 are the cleanest run: −91, +79, +34, −62 ms. One of them is a 178.9 s lap
+matched to **79 ms**, which is a stronger check than a fast lap: the two systems agreed
+across three minutes of riding that included whatever made it long.
+
+### What is wrong is gate crossings, not timing
+
+S1 detected 2 laps where RaceChrono found 6, with "4 gate crossing(s) MISSED across 2
+spans"; S3 found 9 where RaceChrono found 13, merging two pairs. **Where a crossing is
+found the time is right to ~100 ms; where one is missed the lap is simply absent.** That
+is a different defect from the one `17` describes and it is now the binding one.
+
+Also recorded here: **our own cleanliness gate rejected every lap it timed correctly.**
+`tdb laps` marked 0 clean of 5 in S2 and 0 clean of 9 in S3 with "GPS dropped out during
+this lap", on laps whose times match RaceChrono to under 200 ms. The flag is too strict,
+or it is flagging dropouts that do not affect lap timing.
+
+### RaceChrono on the same phone did not harm our raw channel
+
+The open question from `docs/reviews/second-gnss-consumer-ab.html`. RaceChrono ran on the
+Pixel throughout all three sessions, and the raw GNSS channel delivered **36,138 / 27,596
+/ 52,169 measurements at a flat 1.00 Hz**, dual-frequency across six constellations, with
+42–45 satellites used. No sign of a second full-tracking consumer costing us anything.
+One phone, three sessions — not the A/B/A toggle that page asks for, but far more direct
+evidence than existed before.
+
+### The references, and where they came from
+
+`tests/fixtures/reference/racechrono-aruani-s*-20261205.csv`.
+
+**No paid export was involved.** RaceChrono's free *share session* produces a `.rcz`,
+which is a zip holding `session.json` — and that file carries every lap's start and
+finish timestamp in epoch milliseconds, plus `bestLaptime`, `lapCount` and
+`lengthDistance`. The CSVs here are those boundaries converted to the lap-number and
+session-elapsed-seconds pair `ReferenceLaps.RaceChronoCsv` reads. The conversion is
+arithmetic on timestamps and nothing else.
+
+This closes the gap `10 §10` recorded as "no RaceChrono session export exists", and it
+does so for free, repeatably, for any future session.
