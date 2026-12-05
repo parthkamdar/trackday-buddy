@@ -49,6 +49,11 @@ import kotlin.math.sqrt
  * still 3, 4 and 1. What lost those laps is the gate test, which produced only 5, 7 and 3
  * candidate crossings for 28 ridden laps (docs/17-first-trackday-rca.html F2, and ADR 0015
  * for the correction to F3). `AruaniLapDebounceTest` pins all of it.
+ *
+ * Corrected 2026-12-05: those 5, 7 and 3 were counted *after* the moving test, which was
+ * itself refusing real crossings — see [isMoving]. The geometry alone gives 6, 11 and 3
+ * on those sessions, and on the Pixel 10 at the same track it misses nothing: all 28
+ * crossings RaceChrono counted from the identical fixes (`AruaniPixelLapDetectionTest`).
  */
 public object LapDetector {
 
@@ -100,25 +105,6 @@ public object LapDetector {
      */
     private val MAX_GATE_LAP_DENOMINATOR: Int =
         Math.round(1.0 / RadiusGate.MAX_GATE_LAP_FRACTION).toInt()
-
-    /**
-     * A crossing only counts if the bike was demonstrably moving: speed must exceed this
-     * many standard deviations of the receiver's own speed accuracy.
-     *
-     * This is the rule that kills the failure we found in RaceChrono's Aruani session —
-     * a bike parked beside the gate, position noise walking it back and forth across the
-     * line, producing a 32-second "best lap" over five metres. Three sigma says the
-     * movement is real and not the receiver guessing.
-     */
-    public const val MOVING_SIGMAS: Double = 3.0
-
-    /**
-     * Fallback when the receiver reports no speed accuracy: walking pace.
-     *
-     * Not a track-scale parameter, so it needs no deriving. It is the claim that nobody
-     * completes a lap slower than a stroll.
-     */
-    public const val MIN_CROSSING_SPEED_MPS: Double = 0.5
 
     /**
      * How far the distance implied by the speeds may differ from the distance actually
@@ -377,7 +363,7 @@ public object LapDetector {
             val a = fixes[i]
             val b = fixes[i + 1]
             val hit = intersect(a.enu, b.enu, gate, uniDirectional) ?: continue
-            if (!isMoving(a, b, hit)) continue
+            if (!isMoving(a, b)) continue
             candidates += Crossing(
                 tNanos = interpolateTime(a, b, hit),
                 distanceM = cumulative[i] + (cumulative[i + 1] - cumulative[i]) * hit,
@@ -390,19 +376,26 @@ public object LapDetector {
     /**
      * Was the motorcycle actually moving through the gate?
      *
-     * Speed is interpolated to the crossing and compared against the receiver's own
-     * reported accuracy, so the test is "this is not noise" rather than a guess at what
-     * counts as slow. A stationary bike has a speed indistinguishable from zero, and
-     * every crossing it appears to make is the position wandering.
+     * The guard is against one failure: a bike parked beside the line, position noise
+     * walking it back and forth across it — RaceChrono's 32-second "best lap" over five
+     * metres at Aruani. A parked receiver reports a speed under walking pace, so a pair of
+     * fixes [PathLength.isStandstill] calls stationary is not a crossing. It is the same
+     * rule, with the same number, that decides whether the pair counts as distance, so a
+     * refused crossing is exactly one that would have added no ground to the debounce.
+     *
+     * **What this replaced, and why.** Until 2026-12-05 the test was "the speed at the
+     * crossing exceeds three times the worse of the two fixes' reported speed accuracy".
+     * That tests "is the speed above zero" with the uncertainty of a *moving* fix, and a
+     * moving fix's accuracy is wide: the Pixel 10 reported 1.5–3.3 m/s at Aruani's line,
+     * which sits at a hairpin exit where riders pass at 6–14 m/s. Three sigma of that is
+     * an implicit 4.6–10 m/s speed threshold at the gate — one nobody chose, and one that
+     * bites hardest where a line sits at a slow corner exit. On the three 2026-12-05 Pixel sessions it refused
+     * 9 of the 28 crossings RaceChrono counted from the identical fixes, and those 9 were
+     * every lap we missed. A parked receiver reports 0.03–0.16 m/s accuracy and under
+     * 0.8 m/s of speed on the same sessions, so the parked failure never needed a
+     * moving fix's sigma to catch it. `AruaniPixelLapDetectionTest` pins all of it.
      */
-    private fun isMoving(a: FixSample, b: FixSample, fraction: Double): Boolean {
-        val speed = a.speedMps + (b.speedMps - a.speedMps) * fraction
-        val accuracy = listOf(a.speedAccuracyMps, b.speedAccuracyMps)
-            .filter { it.isFinite() && it > 0.0 }
-            .maxOrNull()
-        val floor = if (accuracy != null) accuracy * MOVING_SIGMAS else MIN_CROSSING_SPEED_MPS
-        return speed > floor
-    }
+    private fun isMoving(a: FixSample, b: FixSample): Boolean = !PathLength.isStandstill(a, b)
 
     /**
      * Metres between two fixes.
@@ -465,7 +458,6 @@ public object LapDetector {
         val dtSeconds = (b.tNanos - a.tNanos) / 1e9
         if (dtSeconds <= 0.0) return a.tNanos
         val segment = (b.enu - a.enu).horizontalNorm
-        val distance = segment * fraction
         val v0 = a.speedMps
         val v1 = b.speedMps
 
@@ -480,6 +472,15 @@ public object LapDetector {
             segment / predicted in SPEED_GEOMETRY_AGREEMENT
         if (!consistent) return a.tNanos + (dtSeconds * fraction * 1e9).toLong()
 
+        // The speeds give the *shape* of the interval — when in it the ground was covered —
+        // and the chord gives where the line is along it. So the target is the same
+        // fraction of the distance the speeds integrate to, not that fraction of the chord.
+        // Until 2026-12-05 it was the chord's metres solved against the speeds' ramp, which
+        // only lands on the far fix at fraction 1 when the two agree exactly. Out of
+        // Aruani's hairpin they disagreed by up to 1.6x, inside the agreement window above,
+        // and the crossing moved by up to 0.3 s on a 1 s interval
+        // (AruaniPixelLapDetectionTest). An interpolation must reach its own endpoints.
+        val distance = predicted * fraction
         val acceleration = (v1 - v0) / dtSeconds
 
         // Solve v0*t + a*t^2/2 = distance for t in [0, dt]; fall back to the geometric
@@ -550,7 +551,8 @@ public enum class LapValidity(public val riderFacing: String) {
  * Which geometry the start/finish gate is tested with.
  *
  * Both are kept, and that is the point: the line gate found 5, 7 and 3 candidate
- * crossings for 28 ridden laps at Aruani, so a different geometry is worth a
+ * crossings for 28 ridden laps at Aruani (6, 11 and 3 once its moving test stopped
+ * refusing slow crossings, 2026-12-05), so a different geometry is worth a
  * measurement on the committed fixtures before anything is swapped
  * (docs/18-what-the-competitors-do.html §8.2). A swap defended by an argument is how
  * this project gets the defect it is organised against.

@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.geo.EnuFrame
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.gnss.FixQuality
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.SuppressionReason
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -161,6 +162,51 @@ class SessionDigestTest {
 
         assertTrue(lateral is Metric.Suppressed, "lateral acceleration reached a rider: $lateral")
         assertEquals(SuppressionReason.NOT_VALIDATED, (lateral as Metric.Suppressed).reason)
+    }
+
+    @Test
+    fun `with the exposure open the cornering figure is shown, at the arithmetic's value`() {
+        val digest = SessionDigest.of(
+            circle(radiusM = 100.0, speedMps = 20.0, seconds = 40),
+            null,
+            MetricExposure.SHOW_UNVALIDATED,
+        )
+        val lateral = digest.peakLateralMps2 as Metric.Known
+
+        // v^2/r = 400/100 = 4 m/s^2. Under strict this is suppressed, so this pins the
+        // arithmetic directly for the first time.
+        assertEquals(4.0, lateral.value, 0.4)
+    }
+
+    @Test
+    fun `no exposure setting can show a value over the physical ceiling`() {
+        // 900/58 = 15.5 m/s^2 is 1.59 g. Opening the gate waives NOT_VALIDATED only;
+        // the ceiling is a claim about the ride, and it still wins.
+        val over = SessionDigest.of(
+            circle(radiusM = 58.0, speedMps = 30.0, seconds = 40),
+            null,
+            MetricExposure.SHOW_UNVALIDATED,
+        ).peakLateralMps2
+
+        assertEquals(
+            SuppressionReason.ABOVE_PHYSICAL_LIMIT,
+            (over as Metric.Suppressed).reason,
+            "the open gate let an impossible 1.59 g through",
+        )
+    }
+
+    @Test
+    fun `the six observations do not depend on the exposure`() {
+        val fixes = circle(radiusM = 100.0, speedMps = 20.0, seconds = 40)
+        val strict = SessionDigest.of(fixes)
+        val open = SessionDigest.of(fixes, null, MetricExposure.SHOW_UNVALIDATED)
+
+        assertEquals(strict.distanceM, open.distanceM)
+        assertEquals(strict.movingSeconds, open.movingSeconds)
+        assertEquals(strict.topSpeedMps, open.topSpeedMps)
+        assertEquals(strict.meanMovingSpeedMps, open.meanMovingSpeedMps)
+        assertEquals(strict.hardestBrakingMps2, open.hardestBrakingMps2)
+        assertEquals(strict.hardestAccelerationMps2, open.hardestAccelerationMps2)
     }
 
     @Test

@@ -148,6 +148,98 @@ class MetricValidationTest {
         assertSame(original, gated)
     }
 
+
+    // ---- MetricExposure --------------------------------------------------------
+    //
+    // The strict rule above is tested with no exposure argument at all, which is the
+    // point: it is the default, so nothing that forgets to mention it can show more.
+    // What follows pins what the open setting may and may not do.
+
+    @Test
+    fun `strict is what you get without asking, and asking for it changes nothing`() {
+        for (id in MetricId.entries) {
+            val known = Metric.known(1.0, 0.1)
+            assertEquals(
+                MetricValidation.gate(id, known),
+                MetricValidation.gate(id, known, MetricExposure.VALIDATED_ONLY),
+                "${id.name}: the default is not the strict rule",
+            )
+        }
+    }
+
+    @Test
+    fun `opening the exposure shows the computed value untouched`() {
+        // Not rounded, not widened, not relabelled. The figure and its uncertainty are
+        // what the maths produced; the only thing exposure decides is whether to
+        // return them.
+        for (id in MetricId.entries) {
+            val known = Metric.known(1.0, 0.1)
+            assertSame(
+                known,
+                MetricValidation.gate(id, known, MetricExposure.SHOW_UNVALIDATED),
+                "${id.name} was altered on its way through the open gate",
+            )
+        }
+    }
+
+    @Test
+    fun `a real suppression survives either setting, with its own reason, for every metric`() {
+        // The one thing a switch like this could quietly break. NOT_VALIDATED is a
+        // statement about the method, so waiving it is the whole feature. Every other
+        // reason is a statement about this ride — too few laps, a GPS gap, a value over
+        // the physical limit — and showing more must never hide, replace or soften it.
+        for (exposure in MetricExposure.entries) {
+            for (id in MetricId.entries) {
+                for (reason in SuppressionReason.entries) {
+                    val original = Metric.suppressed(reason, "specific to this ride")
+                    assertSame(
+                        original,
+                        MetricValidation.gate(id, original, exposure),
+                        "${id.name} / $reason was changed under $exposure",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the only thing the open exposure adds is what strict called not validated`() {
+        // Strict and open agree everywhere except on metrics strict suppressed as
+        // NOT_VALIDATED, and those are exactly the ids that are neither validated nor
+        // observations. If this set moves, something other than NOT_VALIDATED is being
+        // waived.
+        val opened = MetricId.entries.filter {
+            val known = Metric.known(1.0, 0.1)
+            MetricValidation.gate(it, known, MetricExposure.VALIDATED_ONLY) !=
+                MetricValidation.gate(it, known, MetricExposure.SHOW_UNVALIDATED)
+        }.toSet()
+
+        assertEquals(MetricId.entries.toSet() - MetricValidation.OBSERVATIONS, opened)
+        assertEquals(15, opened.size, "the fifteen hidden metrics are not the ones opened: $opened")
+    }
+
+    @Test
+    fun `a metric shown only because of the exposure still says it is unvalidated`() {
+        // isUnvalidated is about what the metric is, not about how it got through, so
+        // a surface cannot show one without having been able to ask.
+        assertEquals(
+            MetricId.entries.toSet() - MetricValidation.OBSERVATIONS - MetricValidation.VALIDATED,
+            MetricId.entries.filter { MetricValidation.isUnvalidated(it) }.toSet(),
+        )
+        assertTrue(MetricValidation.isUnvalidated(MetricId.LAP_TIME))
+        assertTrue(!MetricValidation.isUnvalidated(MetricId.DISTANCE_RIDDEN))
+    }
+
+    @Test
+    fun `opening the exposure does not validate anything`() {
+        // Whatever IN_USE is set to, VALIDATED is empty and isValidated is false for
+        // every id. Shown is not checked.
+        for (id in MetricId.entries) {
+            assertTrue(!MetricValidation.isValidated(id), "${id.name} claims to be validated")
+        }
+        assertTrue(MetricValidation.VALIDATED.isEmpty())
+    }
+
     @Test
     fun `every metric id has a name a rider could read`() {
         for (id in MetricId.entries) {

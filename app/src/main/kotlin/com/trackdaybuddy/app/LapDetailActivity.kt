@@ -15,6 +15,7 @@ import com.trackdaybuddy.app.ui.Backdrops
 import com.trackdaybuddy.app.ui.LapDetailScreen
 import com.trackdaybuddy.app.ui.MapView
 import com.trackdaybuddy.core.debrief.DebriefPipeline
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.geo.GeoPoint
 import com.trackdaybuddy.core.map.MapFix
 import com.trackdaybuddy.core.map.MapScene
@@ -142,7 +143,7 @@ public class LapDetailActivity : Activity() {
         val match = cached?.match
             ?: session.usableFixes.firstOrNull()
                 ?.let { TrackMatch.nearest(TrackStore(this).all(), it.geo) }
-        val result = cached?.result ?: DebriefPipeline.run(session, match?.track)
+        val result = cached?.result ?: DebriefPipeline.run(session, match?.track, MetricExposure.IN_USE)
         if (cached == null) {
             SessionCache.put(SessionCache.Entry(file.path, session, match, result))
         }

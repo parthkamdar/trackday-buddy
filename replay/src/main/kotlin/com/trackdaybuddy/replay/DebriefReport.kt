@@ -3,6 +3,7 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.core.debrief.Debrief
 import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.session.SessionTrust
@@ -44,7 +45,7 @@ internal object DebriefReport {
         // One wiring of the stages, shared with `tdb corners` and with the phone's
         // DebriefActivity. The three used to assemble it separately, which is how they
         // come to disagree about the same session.
-        val result = DebriefPipeline.run(session, track)
+        val result = DebriefPipeline.run(session, track, MetricExposure.IN_USE)
         if (result.frame == null) {
             println("${track.name} has no centreline, so there are no corners to report on.")
             println("  Lap times still work. Add a centreline with: tdb import-osm")
@@ -52,7 +53,7 @@ internal object DebriefReport {
         val debrief = result.debrief
 
         print(render(debrief, track.name, file.name, result.trust))
-        print(renderRide(session))
+        print(renderRide(session, MetricExposure.IN_USE))
         return 0
     }
 
@@ -89,7 +90,7 @@ internal object DebriefReport {
             if (debrief.note.isNotBlank()) appendLine("  ${debrief.note}.")
         }
         for ((i, finding) in debrief.findings.withIndex()) {
-            appendLine("  ${i + 1}. ${finding.headline}")
+            appendLine("  ${i + 1}. ${finding.headline}${tag(finding.isUnvalidated)}")
             appendLine("     ${finding.detail}")
         }
         appendLine()
@@ -104,7 +105,10 @@ internal object DebriefReport {
         card.gapSeconds?.let {
             appendLine("  on the table  %8.2f s  (your own best pieces, joined up)".format(Locale.ROOT, it))
         }
-        appendLine("  consistency   ${describe(card.lapTimeSigma, "s")}")
+        appendLine(
+            "  consistency   ${describe(card.lapTimeSigma, "s")}" +
+                tag(card.lapTimeSigma is Metric.Known),
+        )
         appendLine()
         // Numbered by position, not by Lap.index: the detector numbers laps from the
         // crossing that opened them, so the first complete lap of a session is lap 1
@@ -142,8 +146,18 @@ internal object DebriefReport {
      * whole [Session], not a pre-computed digest, so the two cannot disagree about one
      * ride and the distance block names its method in both places.
      */
-    fun renderRide(session: Session): String =
-        "\n" + RideReport.render(session, FixProvider.GNSS, "").trimStart('\n')
+    fun renderRide(
+        session: Session,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): String =
+        "\n" + RideReport.render(session, FixProvider.GNSS, "", exposure).trimStart('\n')
+
+    /**
+     * Said on the same line as every figure that is shown without having been checked.
+     * Not a flag a caller passes: callers pass what the metric *is*, so a new surface
+     * cannot print one without having to decide what to put here.
+     */
+    private fun tag(unvalidated: Boolean): String = if (unvalidated) "   [not validated]" else ""
 
     /** A metric as a rider would see it: the number, or the sentence saying why not. */
     private fun describe(metric: Metric, unit: String): String = when (metric) {

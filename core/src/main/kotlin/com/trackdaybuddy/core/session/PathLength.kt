@@ -52,8 +52,8 @@ public object PathLength {
      *
      * Not a track-scale parameter, so it needs no deriving — it is the claim that a
      * motorcycle under walking pace is not travelling, which is true of every circuit.
-     * The same claim [com.trackdaybuddy.core.lap.LapDetector.MIN_CROSSING_SPEED_MPS]
-     * makes about a gate crossing.
+     * The start/finish gate makes the same claim with the same number: since 2026-12-05
+     * a crossing is only refused on a pair [isStandstill] calls stationary.
      */
     public const val STANDSTILL_SPEED_MPS: Double = 1.0
 
@@ -216,8 +216,14 @@ public object PathLength {
      * ingest, so a non-finite speed here means the pair cannot be judged — in which
      * case it is not treated as a standstill, and the chord stands. Guessing
      * "stationary" from a missing value is the failure P4 exists to prevent.
+     *
+     * Public because it is also the start/finish gate's test of whether the bike was
+     * moving through the line ([com.trackdaybuddy.core.lap.LapDetector]). A crossing on a
+     * pair this calls a standstill would sit at exactly the same path distance as the
+     * pair before it — so the lap debounce and the distance would disagree about whether
+     * the bike went anywhere. One definition of "moving" keeps them agreeing.
      */
-    private fun isStandstill(
+    public fun isStandstill(
         a: FixSample,
         b: FixSample,
         thresholdMps: Double = STANDSTILL_SPEED_MPS,

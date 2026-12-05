@@ -226,6 +226,29 @@ class DebriefScreenTest {
     }
 
     @Test
+    fun `a thing shown without validation carries that on the screen`() {
+        // Showing a figure is not checking it. The finding says what it rests on, the
+        // screen carries that per thing, and the activity prints a line under each one
+        // that has it.
+        val things = screen().things
+
+        assertTrue(things.isNotEmpty())
+        assertTrue(things.all { it.isUnvalidated }, "an unchecked finding reads as a checked one")
+    }
+
+    @Test
+    fun `a lap-time consistency that is shown is labelled unvalidated, and a suppressed one is not`() {
+        val shown = screen(card = card().copy(lapTimeSigma = Metric.known(0.3, 0.1)))
+        assertTrue(
+            shown.card.any { it.label == "consistency (unvalidated)" },
+            shown.card.toString(),
+        )
+
+        val hidden = screen()
+        assertTrue(hidden.card.any { it.label == "consistency" }, hidden.card.toString())
+    }
+
+    @Test
     fun `a corner still says what the track knows about it`() {
         // Geometry comes from the track and is never suppressed. A Layer 3 of nothing
         // but dashes would be worthless; this is what makes it worth opening.
