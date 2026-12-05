@@ -120,6 +120,13 @@ public sealed interface DebriefScreen {
         public val corners: List<CornerLine>,
         /** Footnotes: what this session could not be told, and why. */
         public val limitations: List<String>,
+        /**
+         * True when [corners] holds figures nobody has checked against a reference.
+         *
+         * They are on screen because [com.trackdaybuddy.core.metric.MetricExposure] was
+         * opened, not because anything was validated, and the heading says so.
+         */
+        public val cornersUnvalidated: Boolean = false,
     ) : DebriefScreen
 
     /**
@@ -155,6 +162,12 @@ public sealed interface DebriefScreen {
     public data class Thing(
         public val headline: String,
         public val detail: String,
+        /**
+         * True when what this rests on was never checked against a reference at a track
+         * ([com.trackdaybuddy.core.debrief.Finding.isUnvalidated]). Carried per thing so
+         * the screen can say so beside the sentence, and not once in a footer.
+         */
+        public val isUnvalidated: Boolean = false,
     )
 
     public data class Line(public val label: String, public val value: String)
@@ -263,7 +276,7 @@ public sealed interface DebriefScreen {
                 } else {
                     ""
                 },
-                things = debrief.findings.map { Thing(it.headline, it.detail) },
+                things = debrief.findings.map { Thing(it.headline, it.detail, it.isUnvalidated) },
                 nothingToShow = if (debrief.findings.isEmpty()) nothingToShow(debrief) else "",
                 ride = ride(result.digest),
                 rideNotes = result.digest.notes,
@@ -286,6 +299,10 @@ public sealed interface DebriefScreen {
                 lapTable = lapTable(debrief, result),
                 corners = corners(result.table),
                 limitations = result.limitations,
+                cornersUnvalidated = result.table.rows.any {
+                    it.minSpeed is Metric.Known || it.exitSpeed is Metric.Known ||
+                        it.brakePoint is Metric.Known
+                },
             )
         }
 
@@ -359,7 +376,14 @@ public sealed interface DebriefScreen {
             // Named for what it is. It is not lean angle and must never read as lean
             // angle: a phone in a breast pocket cannot know the bike's attitude
             // (docs/13-metrics-feasibility.html).
-            add(Line("hardest turn", gForce(digest.peakLateralMps2)))
+            // Labelled when it is a figure at all, because it is the one line here that
+            // is not an observation: it passes only while MetricExposure is open.
+            add(
+                Line(
+                    if (digest.peakLateralMps2 is Metric.Known) "hardest turn (unvalidated)" else "hardest turn",
+                    gForce(digest.peakLateralMps2),
+                ),
+            )
             digest.medianHorizontalAccuracyM?.let {
                 add(Line("GPS accuracy", "%.1f m typical".format(Locale.ROOT, it)))
             }
@@ -451,7 +475,12 @@ public sealed interface DebriefScreen {
                 c.bestLapSeconds?.let { add(Line("best", seconds(it))) }
                 c.theoreticalBestSeconds?.let { add(Line("theoretical", seconds(it))) }
                 c.gapSeconds?.let { add(Line("on the table", seconds(it))) }
-                add(Line("consistency", metric(c.lapTimeSigma, "s")))
+                add(
+                    Line(
+                        if (c.lapTimeSigma is Metric.Known) "consistency (unvalidated)" else "consistency",
+                        metric(c.lapTimeSigma, "s"),
+                    ),
+                )
             }
         }
 

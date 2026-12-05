@@ -60,6 +60,18 @@ public data class Finding(
     /** A finding may only be shown when the metric under it may be shown. */
     public val isShowable: Boolean get() = backing is Metric.Known
 
+    /**
+     * True when what this rests on was never checked against a reference.
+     *
+     * Derived from [backedBy] and not from how the debrief was built, so a surface that
+     * shows a finding cannot forget to say so by forgetting a flag. While
+     * [com.trackdaybuddy.core.metric.MetricValidation.VALIDATED] is empty this is true
+     * of every finding that can be shown, and the only reason one is shown is
+     * [com.trackdaybuddy.core.metric.MetricExposure.SHOW_UNVALIDATED].
+     */
+    public val isUnvalidated: Boolean
+        get() = com.trackdaybuddy.core.metric.MetricValidation.isUnvalidated(backedBy)
+
     /** Seconds a lap when we can price it, zero when we cannot. The ranking key. */
     public val rankingSeconds: Double get() = timeCostSeconds.valueOrNull() ?: 0.0
 }

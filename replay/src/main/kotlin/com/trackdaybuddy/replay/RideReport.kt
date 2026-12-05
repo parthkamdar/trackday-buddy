@@ -1,6 +1,7 @@
 package com.trackdaybuddy.replay
 
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.session.DistanceMethod
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionDigest
@@ -57,14 +58,19 @@ internal object RideReport {
         // which one it read is a report of an unknown quantity (ADR 0014).
         val provider = FixProvider.GNSS
         val session = LogReader.open(file).use { SessionIngest.ingest(it.records(), provider) }
-        print(render(session, provider, file.name))
+        print(render(session, provider, file.name, MetricExposure.IN_USE))
         return 0
     }
 
-    fun render(session: Session, provider: FixProvider, sessionName: String): String {
+    fun render(
+        session: Session,
+        provider: FixProvider,
+        sessionName: String,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): String {
         val fixes = session.usableFixes
         return render(
-            digest = SessionDigest.of(session),
+            digest = SessionDigest.of(session, exposure),
             distances = Distances.of(fixes),
             provider = provider,
             usableFixes = session.ingest.usableFixes,
@@ -90,7 +96,13 @@ internal object RideReport {
         appendLine("  average         ${kmh(digest.meanMovingSpeedMps)}")
         appendLine("  hardest brake   ${gForce(digest.hardestBrakingMps2)}")
         appendLine("  hardest drive   ${gForce(digest.hardestAccelerationMps2)}")
-        appendLine("  hardest turn    ${gForce(digest.peakLateralMps2)}")
+        // The one line in this block that is not an observation (ADR 0013). It is here
+        // only while MetricExposure is open, and says so rather than looking like the
+        // five above it.
+        appendLine(
+            "  hardest turn    ${gForce(digest.peakLateralMps2)}" +
+                if (digest.peakLateralMps2 is Metric.Known) "   [not validated]" else "",
+        )
         appendLine()
         appendLine("HOW FAR, BOTH WAYS")
         appendLine(

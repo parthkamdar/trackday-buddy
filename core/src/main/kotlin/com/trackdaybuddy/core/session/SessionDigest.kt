@@ -1,6 +1,7 @@
 package com.trackdaybuddy.core.session
 
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.MetricId
 import com.trackdaybuddy.core.metric.MetricValidation
 import com.trackdaybuddy.core.metric.SuppressionReason
@@ -163,7 +164,10 @@ public data class SessionDigest(
         public const val MAX_RIDER_FACING_ACCELERATION_MPS2: Double =
             MAX_RIDER_FACING_ACCELERATION_G * GRAVITY_MPS2
 
-        public fun of(session: Session): SessionDigest = of(session.usableFixes, session)
+        public fun of(
+            session: Session,
+            exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+        ): SessionDigest = of(session.usableFixes, session, exposure)
 
         /**
          * A digest of the fixes between two timestamps — one lap out of a session.
@@ -177,7 +181,8 @@ public data class SessionDigest(
             fixes: List<FixSample>,
             startTNanos: Long,
             endTNanos: Long,
-        ): SessionDigest = of(fixes.filter { it.tNanos in startTNanos..endTNanos })
+            exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+        ): SessionDigest = of(fixes.filter { it.tNanos in startTNanos..endTNanos }, null, exposure)
 
         /**
          * A digest of any run of fixes — a whole session, or one lap out of it.
@@ -185,8 +190,17 @@ public data class SessionDigest(
          * @param context the session the fixes came from, for the dropout count and
          *   the rejected-fix note. Null when digesting a slice, where those counts
          *   belong to the session and not to the slice.
+         * @param exposure whether a figure that is computed but unvalidated may be
+         *   returned. Of this digest's seven figures only the lateral one is affected —
+         *   the other six are observations and pass either way — and it still goes
+         *   through [withinPhysics] first, so no exposure setting can show an
+         *   above-physical-limit value.
          */
-        public fun of(fixes: List<FixSample>, context: Session? = null): SessionDigest {
+        public fun of(
+            fixes: List<FixSample>,
+            context: Session? = null,
+            exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+        ): SessionDigest {
             val notes = mutableListOf<String>()
             if (fixes.size < 2) {
                 return empty(fixes.size, notes + "Fewer than two usable fixes, so there is nothing to measure.")
@@ -282,16 +296,19 @@ public data class SessionDigest(
                     } else {
                         notEnough("the bike was never clearly moving")
                     },
+                    exposure,
                 ),
                 distanceM = gate(
                     MetricId.DISTANCE_RIDDEN,
                     Metric.meaningful(distance, sqrt(distanceVariance), "how far you rode"),
+                    exposure,
                 ),
                 topSpeedMps = gate(
                     MetricId.SESSION_TOP_SPEED,
                     topFix
                         ?.let { Metric.meaningful(it.first, it.second, "your top speed") }
                         ?: notEnough("no fix carried a usable speed"),
+                    exposure,
                 ),
                 meanMovingSpeedMps = gate(
                     MetricId.MEAN_MOVING_SPEED,
@@ -304,6 +321,7 @@ public data class SessionDigest(
                     } else {
                         notEnough("the bike was never clearly moving")
                     },
+                    exposure,
                 ),
                 hardestBrakingMps2 = gate(
                     MetricId.PEAK_DECELERATION,
@@ -315,6 +333,7 @@ public data class SessionDigest(
                         },
                         "braking",
                     ),
+                    exposure,
                 ),
                 hardestAccelerationMps2 = gate(
                     MetricId.PEAK_ACCELERATION,
@@ -328,6 +347,7 @@ public data class SessionDigest(
                         },
                         "acceleration",
                     ),
+                    exposure,
                 ),
                 peakLateralMps2 = gate(
                     MetricId.PEAK_LATERAL_ACCELERATION,
@@ -341,6 +361,7 @@ public data class SessionDigest(
                         },
                         "cornering",
                     ),
+                    exposure,
                 ),
                 medianHorizontalAccuracyM = median(fixes.map { it.horizontalAccuracyM }),
                 medianSpeedAccuracyMps = median(
@@ -380,8 +401,8 @@ public data class SessionDigest(
          * through unchanged. The seventh is not, and must not
          * (docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.html).
          */
-        private fun gate(id: MetricId, computed: Metric): Metric =
-            MetricValidation.gate(id, computed)
+        private fun gate(id: MetricId, computed: Metric, exposure: MetricExposure): Metric =
+            MetricValidation.gate(id, computed, exposure)
 
         /**
          * Refuses any acceleration above [MAX_RIDER_FACING_ACCELERATION_G] g.

@@ -199,4 +199,104 @@ class CornerMetricsTest {
             brakePointConsistency = Metric.suppressed(SuppressionReason.NOT_VALIDATED),
             meanMinSpeedMps = speed,
         )
+
+    // ---- MetricExposure --------------------------------------------------------
+
+    private fun tableShown(laps: Int = 6, flatOut: Boolean = false): MetricTable =
+        CornerMetrics.build(
+            RiddenLap.trace(
+                (0 until laps).map {
+                    RiddenLap.lap(lapIndex = it, startSeconds = it * 100.0, flatOut = flatOut)
+                },
+            ),
+            RiddenLap.segmentation,
+            MetricExposure.SHOW_UNVALIDATED,
+        )
+
+    @Test
+    fun `with the exposure open the table carries the computed values, and only those`() {
+        val t = tableShown()
+        for (row in t.rows) {
+            val min = row.minSpeed as Metric.Known
+            assertEquals(row.raw.minSpeedMps, min.value, 0.0)
+            assertEquals(row.raw.speedAccuracyMps, min.uncertainty, 0.0)
+            assertTrue(row.exitSpeed is Metric.Known)
+        }
+        for (corner in t.corners) {
+            assertTrue(corner.minSpeedConsistency is Metric.Known)
+            assertTrue(corner.brakePointConsistency is Metric.Known)
+        }
+        // The synthetic circuit turns only left, so there is nothing to compare, and
+        // that is a statement about the ride that the open gate has to leave alone.
+        assertEquals(
+            SuppressionReason.CORNER_NOT_SEGMENTED,
+            (t.leftRightAsymmetry as Metric.Suppressed).reason,
+        )
+    }
+
+    @Test
+    fun `with the exposure open a corner that was not braked for still says so`() {
+        for (row in tableShown(flatOut = true).rows) {
+            assertEquals(
+                SuppressionReason.CORNER_NOT_SEGMENTED,
+                (row.brakePoint as Metric.Suppressed).reason,
+                "corner ${row.cornerIndex}: opening the gate replaced a real reason",
+            )
+        }
+    }
+
+    @Test
+    fun `with the exposure open too few laps is still too few laps`() {
+        // Two laps: sigma needs five passes and the asymmetry needs three laps.
+        val t = tableShown(laps = 2)
+        for (corner in t.corners) {
+            assertEquals(
+                SuppressionReason.INSUFFICIENT_LAPS,
+                (corner.minSpeedConsistency as Metric.Suppressed).reason,
+            )
+        }
+        assertEquals(
+            SuppressionReason.INSUFFICIENT_LAPS,
+            (t.leftRightAsymmetry as Metric.Suppressed).reason,
+        )
+    }
+
+    @Test
+    fun `the open table never hides what the strict table showed or explained`() {
+        // The seam test. For each scenario build both tables from the same ride and
+        // compare every metric slot: whatever strict suppressed for a reason other than
+        // NOT_VALIDATED must be identical in the open one, and whatever strict showed
+        // must still be shown, equal.
+        for ((laps, flatOut) in listOf(6 to false, 6 to true, 2 to false, 1 to true)) {
+            val ridden = RiddenLap.trace(
+                (0 until laps).map {
+                    RiddenLap.lap(lapIndex = it, startSeconds = it * 100.0, flatOut = flatOut)
+                },
+            )
+            val strict = CornerMetrics.build(ridden, RiddenLap.segmentation)
+            val open = CornerMetrics.build(ridden, RiddenLap.segmentation, MetricExposure.SHOW_UNVALIDATED)
+
+            fun check(what: String, s: Metric, o: Metric) {
+                if (s is Metric.Suppressed && s.reason == SuppressionReason.NOT_VALIDATED) {
+                    assertTrue(o is Metric.Known, "$what: strict said NOT_VALIDATED, open gave $o")
+                } else {
+                    assertEquals(s, o, "$what (laps=$laps flatOut=$flatOut) differs between settings")
+                }
+            }
+            assertEquals(strict.rows.size, open.rows.size)
+            for ((a, b) in strict.rows.zip(open.rows)) {
+                check("minSpeed", a.minSpeed, b.minSpeed)
+                check("exitSpeed", a.exitSpeed, b.exitSpeed)
+                check("brakePoint", a.brakePoint, b.brakePoint)
+                check("brakeDistance", a.brakeDistance, b.brakeDistance)
+                check("meanDeceleration", a.meanDeceleration, b.meanDeceleration)
+                assertEquals(a.raw, b.raw, "the raw measurement must not depend on exposure")
+            }
+            for ((a, b) in strict.corners.zip(open.corners)) {
+                check("minSpeedConsistency", a.minSpeedConsistency, b.minSpeedConsistency)
+                check("brakePointConsistency", a.brakePointConsistency, b.brakePointConsistency)
+            }
+            check("asymmetry", strict.leftRightAsymmetry, open.leftRightAsymmetry)
+        }
+    }
 }

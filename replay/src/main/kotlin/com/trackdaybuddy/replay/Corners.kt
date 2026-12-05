@@ -3,6 +3,8 @@ package com.trackdaybuddy.replay
 import com.trackdaybuddy.core.debrief.DebriefPipeline
 import com.trackdaybuddy.core.metric.CornerMetrics
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
+import com.trackdaybuddy.core.metric.MetricId
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.MetricValidation
 import com.trackdaybuddy.core.session.SessionIngest
@@ -15,9 +17,12 @@ import kotlin.math.roundToInt
 /**
  * The corner × lap table for a session — phases 3 and 4 end to end.
  *
- * Every metric in it is suppressed, because none has been checked against a reference
- * at a track (docs/decisions/0008-build-and-validation-are-separate-tracks.html). What
- * this prints is therefore the *raw measurements*, under a banner saying so. That is
+ * Under [MetricExposure.VALIDATED_ONLY] every metric in it is suppressed, because none
+ * has been checked against a reference at a track
+ * (docs/decisions/0008-build-and-validation-are-separate-tracks.html). What this prints
+ * is therefore the *raw measurements*, under a banner saying so. Under
+ * [MetricExposure.SHOW_UNVALIDATED] the metrics are shown too, and the banner says that
+ * instead — it never goes away, because neither setting validates anything. That is
  * the whole shape of the build-ahead-of-validation trade: the maths can be developed
  * against real sessions today, and nothing it produces can reach a rider until a
  * fixture has measured what it is worth.
@@ -62,7 +67,7 @@ internal object Corners {
         // One wiring of the stages, shared with `tdb debrief` and with the phone. The
         // three used to assemble it separately, which is how they come to disagree
         // about the same session.
-        val result = DebriefPipeline.run(session, track)
+        val result = DebriefPipeline.run(session, track, MetricExposure.IN_USE)
         if (result.frame == null) {
             System.err.println(
                 "${track.name} has no centreline, so the corners are unknown. " +
@@ -71,7 +76,7 @@ internal object Corners {
             return 1
         }
 
-        print(render(result.table, track.name, file.name, result.trace?.laps?.size ?: 0))
+        print(render(result.table, track.name, file.name, result.trace?.laps?.size ?: 0, MetricExposure.IN_USE))
         return if (result.table.rows.isEmpty()) 1 else 0
     }
 
@@ -80,6 +85,7 @@ internal object Corners {
         trackName: String,
         sessionName: String,
         lapCount: Int,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
     ): String = buildString {
         appendLine("$trackName — $sessionName")
         appendLine("  $lapCount clean laps, ${table.corners.size} corners")
@@ -87,12 +93,19 @@ internal object Corners {
         appendLine()
 
         appendLine("NOTHING BELOW IS VALIDATED.")
-        appendLine(
-            "  ${MetricValidation.VALIDATED.size} of ${
-                com.trackdaybuddy.core.metric.MetricId.entries.size
-            } metrics have been checked against a reference at a track, so every one of",
-        )
-        appendLine("  them is suppressed. These are raw measurements, for development only.")
+        if (exposure == MetricExposure.SHOW_UNVALIDATED) {
+            appendLine(
+                "  ${MetricValidation.VALIDATED.size} of ${MetricId.entries.size} metrics have been " +
+                    "checked against a reference at a track. They are shown anyway,",
+            )
+            appendLine("  because MetricExposure.IN_USE is open. Showing a figure is not checking it.")
+        } else {
+            appendLine(
+                "  ${MetricValidation.VALIDATED.size} of ${MetricId.entries.size} metrics have been " +
+                    "checked against a reference at a track, so every one of",
+            )
+            appendLine("  them is suppressed. These are raw measurements, for development only.")
+        }
         appendLine("  See docs/decisions/0008-build-and-validation-are-separate-tracks.html")
         appendLine()
 
@@ -142,7 +155,7 @@ internal object Corners {
                     if (asymmetry.detail.isNotBlank()) " (${asymmetry.detail})" else "",
             )
             is Metric.Known -> appendLine(
-                "%+.1f km/h through the lefts (±%.1f)".format(
+                "%+.1f km/h through the lefts (±%.1f)  [not validated]".format(
                     Locale.ROOT, asymmetry.value * MPS_TO_KPH, asymmetry.uncertainty * MPS_TO_KPH,
                 ),
             )
@@ -150,7 +163,7 @@ internal object Corners {
 
         // The raw figure, so development is not blind while the metric is suppressed.
         val raw = CornerMetrics.asymmetryOf(table.corners, lapCount)
-        if (raw is Metric.Known) {
+        if (raw is Metric.Known && asymmetry is Metric.Suppressed) {
             appendLine(
                 "  raw: %+.1f km/h (±%.1f) — unvalidated".format(
                     Locale.ROOT, raw.value * MPS_TO_KPH, raw.uncertainty * MPS_TO_KPH,
@@ -188,7 +201,11 @@ internal object Corners {
                     "±%.1f m%s".format(
                         Locale.ROOT,
                         raw.value,
-                        if (consistency is Metric.Suppressed) " (unvalidated)" else "",
+                        if (MetricValidation.isUnvalidated(MetricId.BRAKE_POINT_CONSISTENCY)) {
+                            " (unvalidated)"
+                        } else {
+                            ""
+                        },
                     )
                 } else {
                     "—"

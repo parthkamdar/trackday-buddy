@@ -1,6 +1,9 @@
 package com.trackdaybuddy.core.debrief
 
 import com.trackdaybuddy.format.FixProvider
+import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
+import com.trackdaybuddy.core.metric.SuppressionReason
 import com.trackdaybuddy.core.session.Session
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.format.LogReader
@@ -119,6 +122,38 @@ class DebriefPipelineTest {
             result.limitations.any { it.contains("No laps") },
             "a lapless session explained nothing: ${result.limitations}",
         )
+    }
+
+    @Test
+    fun `the exposure reaches every gate in the pipeline, and changes no lap`() {
+        val strict = DebriefPipeline.run(circle(laps = 5.0), trackWithCentreline())
+        val open = DebriefPipeline.run(
+            circle(laps = 5.0), trackWithCentreline(), MetricExposure.SHOW_UNVALIDATED,
+        )
+
+        // Strict is what you get when you say nothing.
+        assertTrue(strict.table.rows.all { it.minSpeed is Metric.Suppressed })
+        assertTrue(strict.debrief.findings.isEmpty())
+
+        // Open reaches the corner table, the findings and the card.
+        assertTrue(open.table.rows.all { it.minSpeed is Metric.Known })
+        assertTrue(open.debrief.findings.isNotEmpty(), "no finding reached the page")
+        assertTrue(open.debrief.findings.all { it.isUnvalidated })
+        // Four clean laps is one short of the five a sigma needs. That is true of this
+        // ride, so opening the gate must leave it saying so.
+        assertEquals(
+            SuppressionReason.INSUFFICIENT_LAPS,
+            (open.debrief.card.lapTimeSigma as Metric.Suppressed).reason,
+        )
+
+        // And touches nothing about what was timed. Lap detection and the trust verdict
+        // are not behind this gate and must not move with it.
+        assertEquals(
+            strict.laps.laps.map { it.durationSeconds },
+            open.laps.laps.map { it.durationSeconds },
+        )
+        assertEquals(strict.trust, open.trust)
+        assertEquals(strict.debrief.card.laps, open.debrief.card.laps)
     }
 
     @Test

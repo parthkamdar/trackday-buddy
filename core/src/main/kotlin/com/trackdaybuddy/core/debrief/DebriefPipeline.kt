@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.lap.LapDetector
 import com.trackdaybuddy.core.lap.LapSet
 import com.trackdaybuddy.core.metric.CornerMetrics
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.SuppressionReason
 import com.trackdaybuddy.core.session.Session
@@ -84,8 +85,17 @@ public object DebriefPipeline {
      * @param track the matched track, or null when none is near. Both are ordinary
      *   cases: the primary track-creation path is a rider arriving somewhere we have
      *   never heard of (P6).
+     * @param exposure how much of what was computed may be returned. Strict by default
+     *   so that a caller which does not think about it gets the rule; the phone and
+     *   `tdb` pass [MetricExposure.IN_USE], which is where it is actually decided.
+     *   Applied at every gate in the pipeline — corner table, findings, session card
+     *   and digests — so that one session cannot be half-shown.
      */
-    public fun run(session: Session, track: TrackDefinition?): Result {
+    public fun run(
+        session: Session,
+        track: TrackDefinition?,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): Result {
         val startFinish = track?.startFinish
         val limitations = mutableListOf<String>()
 
@@ -129,7 +139,7 @@ public object DebriefPipeline {
         val segmentation = frame?.let { AutoSectors.segment(it) }
         val trace = frame?.let { TrackTraceBuilder.build(session, laps, it) }
         val table = if (trace != null && segmentation != null) {
-            CornerMetrics.build(trace, segmentation)
+            CornerMetrics.build(trace, segmentation, exposure)
         } else {
             emptyTable()
         }
@@ -162,13 +172,13 @@ public object DebriefPipeline {
                 "each and their times are the sum of several."
         }
 
-        val debrief = DebriefBuilder.build(laps, table, sectors)
+        val debrief = DebriefBuilder.build(laps, table, sectors, exposure)
         if (debrief.note.isNotBlank()) limitations += "${debrief.note}."
 
         val fixes = session.usableFixes
-        val digest = SessionDigest.of(fixes, session)
+        val digest = SessionDigest.of(fixes, session, exposure)
         val lapDigests = laps.laps.associate { lap ->
-            lap.index to SessionDigest.forSpan(fixes, lap.startTNanos, lap.endTNanos)
+            lap.index to SessionDigest.forSpan(fixes, lap.startTNanos, lap.endTNanos, exposure)
         }
 
         return Result(
