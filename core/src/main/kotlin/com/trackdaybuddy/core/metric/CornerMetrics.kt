@@ -13,10 +13,11 @@ import kotlin.math.sqrt
  *
  * [raw] is the measurement; the [Metric] fields are what may be shown. They differ
  * because nothing here has been validated at a track yet
- * (docs/decisions/0008-build-and-validation-are-separate-tracks.html), so every one of
- * them currently comes back suppressed while the raw numbers stay available to the
- * replay harness. Keeping both is what lets the maths be developed now and turned on
- * later by adding a fixture.
+ * (docs/decisions/0008-build-and-validation-are-separate-tracks.html), so under
+ * [MetricExposure.VALIDATED_ONLY] every one of them comes back suppressed while the raw
+ * numbers stay available to the replay harness. Under [MetricExposure.SHOW_UNVALIDATED]
+ * they are the computed values, unchanged and still unvalidated. Keeping both is what
+ * lets the maths be developed now and turned on later by adding a fixture.
  */
 public data class CornerRow(
     val cornerIndex: Int,
@@ -64,7 +65,8 @@ public data class MetricTable(
  * Builds the corner × lap table and the summaries over it.
  *
  * Every scalar leaves here through [MetricValidation.gate], so none of them can be
- * shown before a fixture has measured what they are worth.
+ * shown before a fixture has measured what they are worth — unless the caller passes
+ * [MetricExposure.SHOW_UNVALIDATED], which waives that one reason and no other.
  */
 public object CornerMetrics {
 
@@ -74,7 +76,11 @@ public object CornerMetrics {
     /** Below this many laps, a left/right difference is one bad corner, not a habit. */
     public const val MIN_LAPS_FOR_ASYMMETRY: Int = 3
 
-    public fun build(trace: TrackTrace, segmentation: TrackSegmentation): MetricTable {
+    public fun build(
+        trace: TrackTrace,
+        segmentation: TrackSegmentation,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): MetricTable {
         val corners = segmentation.segments.filter { it.kind == SegmentKind.CORNER }
         if (corners.isEmpty() || trace.laps.isEmpty()) {
             return MetricTable(
@@ -103,10 +109,12 @@ public object CornerMetrics {
                     minSpeed = MetricValidation.gate(
                         MetricId.MIN_CORNER_SPEED,
                         Metric.known(pass.minSpeedMps, pass.speedAccuracyMps),
+                        exposure,
                     ),
                     exitSpeed = MetricValidation.gate(
                         MetricId.EXIT_SPEED,
                         Metric.known(pass.exitSpeedMps, pass.speedAccuracyMps),
+                        exposure,
                     ),
                     brakePoint = MetricValidation.gate(
                         MetricId.BRAKE_POINT,
@@ -115,15 +123,18 @@ public object CornerMetrics {
                                 SuppressionReason.CORNER_NOT_SEGMENTED,
                                 "no braking found before corner ${pass.cornerIndex}",
                             ),
+                        exposure,
                     ),
                     brakeDistance = MetricValidation.gate(
                         MetricId.BRAKE_DISTANCE,
                         pass.brakeDistanceM?.let { Metric.known(it, distanceSigma * sqrt(2.0)) }
                             ?: Metric.suppressed(SuppressionReason.CORNER_NOT_SEGMENTED),
+                        exposure,
                     ),
                     meanDeceleration = MetricValidation.gate(
                         MetricId.MEAN_DECELERATION,
                         decelerationOf(pass),
+                        exposure,
                     ),
                     raw = pass,
                 )
@@ -140,10 +151,12 @@ public object CornerMetrics {
                 minSpeedConsistency = MetricValidation.gate(
                     MetricId.CORNER_SPEED_CONSISTENCY,
                     sigmaOf(passes.map { it.minSpeedMps }),
+                    exposure,
                 ),
                 brakePointConsistency = MetricValidation.gate(
                     MetricId.BRAKE_POINT_CONSISTENCY,
                     sigmaOf(passes.mapNotNull { it.brakeBeforeTurnInM }),
+                    exposure,
                 ),
                 meanMinSpeedMps = passes.map { it.minSpeedMps }.average().takeIf { passes.isNotEmpty() },
             )
@@ -155,6 +168,7 @@ public object CornerMetrics {
             leftRightAsymmetry = MetricValidation.gate(
                 MetricId.LEFT_RIGHT_ASYMMETRY,
                 asymmetryOf(summaries, trace.laps.size),
+                exposure,
             ),
             note = trace.note,
         )

@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.lap.LapSet
 import com.trackdaybuddy.core.metric.CornerMetrics
 import com.trackdaybuddy.core.metric.CornerSummary
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.MetricId
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.MetricValidation
@@ -50,13 +51,14 @@ public object DebriefBuilder {
         laps: LapSet,
         table: MetricTable,
         sectors: SectorTimes?,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
     ): Debrief {
-        val card = card(laps, sectors)
+        val card = card(laps, sectors, exposure)
         val candidates = buildList {
-            addAll(timeLostAtCorners(table))
-            asymmetry(table)?.let { add(it) }
+            addAll(timeLostAtCorners(table, exposure))
+            asymmetry(table, exposure)?.let { add(it) }
             addAll(brakePointScatter(table))
-            lapTimeScatter(laps)?.let { add(it) }
+            lapTimeScatter(laps, exposure)?.let { add(it) }
         }
 
         // Priced findings first, by what they are worth. Unpriced after, in the order
@@ -84,7 +86,7 @@ public object DebriefBuilder {
 
     // ---- Layer 2 ----------------------------------------------------------------
 
-    private fun card(laps: LapSet, sectors: SectorTimes?): SessionCard {
+    private fun card(laps: LapSet, sectors: SectorTimes?, exposure: MetricExposure): SessionCard {
         val clean = laps.cleanLaps
         val best = clean.minByOrNull { it.durationSeconds }?.durationSeconds
         val theoretical = sectors?.theoreticalBestSeconds
@@ -97,6 +99,7 @@ public object DebriefBuilder {
             lapTimeSigma = MetricValidation.gate(
                 MetricId.LAP_TIME_CONSISTENCY,
                 CornerMetrics.sigmaOf(clean.map { it.durationSeconds }),
+                exposure,
             ),
             laps = laps.laps.map {
                 LapLine(
@@ -124,7 +127,7 @@ public object DebriefBuilder {
      * Against their own best pass at that corner, never a prescribed ideal (P5). A
      * target the rider has already hit once is both reachable and theirs.
      */
-    private fun timeLostAtCorners(table: MetricTable): List<Finding> =
+    private fun timeLostAtCorners(table: MetricTable, exposure: MetricExposure): List<Finding> =
         table.corners.mapIndexedNotNull { ordinal, corner ->
             val passes = table.rows.filter { it.cornerIndex == corner.cornerIndex }
             val times = passes.mapNotNull { it.raw.throughSeconds }
@@ -154,6 +157,7 @@ public object DebriefBuilder {
                 backing = MetricValidation.gate(
                     MetricId.SECTOR_TIME,
                     Metric.known(lost, uncertaintyOfMean(times)),
+                    exposure,
                 ),
             )
         }
@@ -173,7 +177,7 @@ public object DebriefBuilder {
      * turning each way and on what the rider would do instead, neither of which is
      * measured here.
      */
-    private fun asymmetry(table: MetricTable): Finding? {
+    private fun asymmetry(table: MetricTable, exposure: MetricExposure): Finding? {
         val raw = CornerMetrics.asymmetryOf(table.corners, table.rows.size)
         val known = raw as? Metric.Known ?: return null
         if (!CornerMetrics.isMeaningful(known)) return null
@@ -204,7 +208,7 @@ public object DebriefBuilder {
                     "±%.1f km/h."
                 ).format(known.uncertainty * 3.6),
             backedBy = MetricId.LEFT_RIGHT_ASYMMETRY,
-            backing = MetricValidation.gate(MetricId.LEFT_RIGHT_ASYMMETRY, known),
+            backing = MetricValidation.gate(MetricId.LEFT_RIGHT_ASYMMETRY, known, exposure),
         )
     }
 
@@ -256,7 +260,7 @@ public object DebriefBuilder {
      * exactly the time a rider gets back by doing every lap the way they already did
      * their best one.
      */
-    private fun lapTimeScatter(laps: LapSet): Finding? {
+    private fun lapTimeScatter(laps: LapSet, exposure: MetricExposure): Finding? {
         val clean = laps.cleanLaps.map { it.durationSeconds }
         val sigma = CornerMetrics.sigmaOf(clean) as? Metric.Known ?: return null
         val best = clean.min()
@@ -278,7 +282,7 @@ public object DebriefBuilder {
                 best, clean.average(), clean.size,
             ),
             backedBy = MetricId.LAP_TIME_CONSISTENCY,
-            backing = MetricValidation.gate(MetricId.LAP_TIME_CONSISTENCY, sigma),
+            backing = MetricValidation.gate(MetricId.LAP_TIME_CONSISTENCY, sigma, exposure),
         )
     }
 

@@ -43,6 +43,15 @@ class DebriefReportTest {
     }
 
     @Test
+    fun `a finding shown without validation says so on its own line`() {
+        // Printed from the finding's id, not from a flag the caller remembered to set.
+        val out = DebriefReport.render(withFindings(), "Aruani", "session.tdblog")
+
+        val line = out.lines().first { it.contains("1. Turn 5 costs you") }
+        assertTrue(line.contains("[not validated]"), "an unchecked finding reads as a checked one:\n$out")
+    }
+
+    @Test
     fun `an empty debrief says why it is empty`() {
         // Otherwise a session where nothing may be shown looks exactly like a session
         // with nothing wrong in it, which is the most misleading page this tool could

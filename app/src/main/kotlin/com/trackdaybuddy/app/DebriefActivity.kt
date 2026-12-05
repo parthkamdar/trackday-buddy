@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.trackdaybuddy.app.ui.DebriefScreen
 import com.trackdaybuddy.core.debrief.DebriefPipeline
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.session.SessionIngest
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.LogReader
@@ -143,7 +144,7 @@ public class DebriefActivity : Activity() {
         // 700,000 good records each read as if the capture had failed. Both are now
         // ordinary: the pipeline describes the ride and says what it could not time.
         val match = TrackMatch.nearest(TrackStore(this).all(), first.geo)
-        val result = DebriefPipeline.run(session, match?.track)
+        val result = DebriefPipeline.run(session, match?.track, MetricExposure.IN_USE)
 
         // Kept so tapping a lap opens its page immediately. A rider between sessions
         // should not wait out an ingest per lap.
@@ -403,6 +404,9 @@ public class DebriefActivity : Activity() {
             for ((i, thing) in screen.things.withIndex()) {
                 content.addView(body("${i + 1}.  ${thing.headline}", Color.WHITE, LARGE))
                 content.addView(body("      ${thing.detail}", Color.GRAY, SMALL))
+                if (thing.isUnvalidated) {
+                    content.addView(body("      " + UNVALIDATED_NOTE, Color.rgb(255, 190, 90), SMALL))
+                }
             }
         }
 
@@ -436,7 +440,10 @@ public class DebriefActivity : Activity() {
         }
 
         if (screen.corners.isNotEmpty()) {
-            content.addView(heading("CORNERS"))
+            content.addView(heading(if (screen.cornersUnvalidated) "CORNERS (NOT VALIDATED)" else "CORNERS"))
+            if (screen.cornersUnvalidated) {
+                content.addView(body(UNVALIDATED_NOTE, Color.rgb(255, 190, 90), SMALL))
+            }
             for (corner in screen.corners) {
                 content.addView(row("T%d".format(corner.number), corner.geometry))
                 content.addView(
@@ -506,5 +513,13 @@ public class DebriefActivity : Activity() {
         private const val LARGE = 17f
         private const val BODY = 14f
         private const val SMALL = 12f
+
+        /**
+         * Said beside every figure that is on screen only because
+         * [MetricExposure.IN_USE] is open. It is the screen's half of the promise that
+         * showing a number never reads as validating it.
+         */
+        private const val UNVALIDATED_NOTE =
+            "Not validated: never checked against a reference at a track."
     }
 }

@@ -6,6 +6,7 @@ import com.trackdaybuddy.core.lap.LapSet
 import com.trackdaybuddy.core.lap.LapValidity
 import com.trackdaybuddy.core.metric.CornerMetrics
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.MetricTable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -274,7 +275,64 @@ class DebriefBuilderTest {
         assertEquals(debrief(), debrief())
     }
 
-    private fun debrief(laps: LapSet = lapSet(listOf(62.0, 63.0, 64.0, 62.5, 63.5, 65.0))): Debrief {
+    // ---- MetricExposure --------------------------------------------------------
+
+    @Test
+    fun `with the exposure open the top three are shown, and each says it is unvalidated`() {
+        val open = debrief(exposure = MetricExposure.SHOW_UNVALIDATED)
+
+        assertEquals(DebriefBuilder.MAX_FINDINGS, open.findings.size)
+        assertTrue(open.withheld.none { it.backing is Metric.Known })
+        for (finding in open.findings) {
+            assertTrue(finding.isShowable)
+            assertTrue(
+                finding.isUnvalidated,
+                "${finding.kind} is on screen with nothing to say it was never checked",
+            )
+        }
+    }
+
+    @Test
+    fun `the cap holds when the gate is open`() {
+        // The transition this test file anticipated: with nothing withheld, the cap is
+        // all that stands between a rider and every finding the pipeline made.
+        val open = debrief(exposure = MetricExposure.SHOW_UNVALIDATED)
+        val strict = debrief()
+
+        assertTrue(strict.withheld.size > DebriefBuilder.MAX_FINDINGS, "the scenario no longer exceeds the cap")
+        assertEquals(DebriefBuilder.MAX_FINDINGS, open.findings.size)
+        assertTrue(open.findings.size < strict.withheld.size, "the cap did not cut anything")
+    }
+
+    @Test
+    fun `opening the exposure shows the strict ranking's top and hides nothing for a real reason`() {
+        // Same ride, both settings. What strict held back only for want of a fixture
+        // must be what open shows, in the same order; anything strict held back for
+        // another reason must be held back in open with that same reason.
+        val strict = debrief()
+        val open = debrief(exposure = MetricExposure.SHOW_UNVALIDATED)
+
+        fun waiting(f: Finding) = (f.backing as? Metric.Suppressed)?.reason ==
+            com.trackdaybuddy.core.metric.SuppressionReason.NOT_VALIDATED
+
+        val expected = strict.withheld.filter(::waiting).take(DebriefBuilder.MAX_FINDINGS)
+        assertEquals(expected.map { it.headline }, open.findings.map { it.headline })
+
+        val stillWithheld = strict.withheld.filterNot(::waiting)
+        assertEquals(stillWithheld.map { it.headline to it.backing }, open.withheld.map { it.headline to it.backing })
+    }
+
+    @Test
+    fun `an observation-backed or validated finding would not be marked unvalidated`() {
+        // isUnvalidated reads the id, not the exposure. Strict findings are withheld
+        // but are no less unvalidated for it.
+        for (finding in debrief().withheld) assertTrue(finding.isUnvalidated)
+    }
+
+    private fun debrief(
+        laps: LapSet = lapSet(listOf(62.0, 63.0, 64.0, 62.5, 63.5, 65.0)),
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): Debrief {
         val ridden = (0 until 6).map {
             RiddenLap.lap(
                 lapIndex = it,
@@ -283,8 +341,8 @@ class DebriefBuilderTest {
                 rightHandPenalty = 2.0,
             )
         }
-        val table = CornerMetrics.build(RiddenLap.trace(ridden), RiddenLap.segmentation)
-        return DebriefBuilder.build(laps, table, null)
+        val table = CornerMetrics.build(RiddenLap.trace(ridden), RiddenLap.segmentation, exposure)
+        return DebriefBuilder.build(laps, table, null, exposure)
     }
 
     private fun emptyTable() = MetricTable(

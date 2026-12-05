@@ -39,6 +39,66 @@ public enum class MetricId(public val riderFacing: String) {
 }
 
 /**
+ * How much of what was computed may reach a rider.
+ *
+ * A parameter, not a global, and that is the whole design. The strict rule has to stay
+ * testable — every test of "this is suppressed because nobody has checked it" needs to
+ * be able to ask for the strict behaviour — and a switch read from deep inside
+ * [MetricValidation.gate] cannot be turned off for one test without turning it off for
+ * the process. So the setting is passed down from the caller, defaults to
+ * [VALIDATED_ONLY] everywhere, and is decided in exactly one place: [IN_USE].
+ *
+ * **Neither value says anything is validated.** [MetricValidation.VALIDATED] is what
+ * records that, and this does not touch it.
+ */
+public enum class MetricExposure {
+    /** The rule: only validated metrics and the observations in [MetricValidation.OBSERVATIONS]. */
+    VALIDATED_ONLY,
+
+    /**
+     * Also show what is computed but has never been checked against a reference.
+     *
+     * Exists because the one person using this app asked for it ("show all figures, for
+     * now I am the only one using it"), and not because anything was validated. A figure
+     * shown this way is still [MetricValidation.isUnvalidated], and every surface that
+     * prints one is expected to say so.
+     *
+     * It opens exactly one door: [SuppressionReason.NOT_VALIDATED]. A metric suppressed
+     * for any other reason — too few laps, a poor signal, a GPS gap, an
+     * above-physical-limit figure, a corner that could not be segmented — stays
+     * suppressed with that reason, because those are statements about *this ride*, not
+     * about whether anyone has checked the method.
+     */
+    SHOW_UNVALIDATED,
+    ;
+
+    public companion object {
+        /**
+         * **The one place this is decided.** What `:app` and `:replay` pass to the pipeline.
+         *
+         * Set to [SHOW_UNVALIDATED] on 2026-12-05 at Parth's request while he is the only
+         * rider using the build. **Reverting is this line, and only this line**: set it to
+         * [VALIDATED_ONLY] and the strict rule is back everywhere, with every test still
+         * passing, because no test reads this constant — they pass the setting they mean.
+         * Do it before anyone else gets a build.
+         *
+         * Read these first, because what is shown while this is open is less trustworthy
+         * than it looks:
+         * - **Laps are missing.** On 2026-12-05 at Aruani this found 2, 5 and 9 laps where
+         *   RaceChrono found 6, 6 and 13. Anything per lap or compared across laps —
+         *   sector times, time lost at a corner, every consistency figure, the asymmetry —
+         *   is computed over an incomplete set, and nothing on screen says so.
+         * - **Only lap time has evidence.** Against RaceChrono on the same phone, lap
+         *   times agreed to a mean of 26 ms over eight laps. The corner, braking and
+         *   consistency figures have never been compared with anything.
+         * - **The IMU is the rider, not the motorcycle** (P5). `PEAK_LATERAL_ACCELERATION`
+         *   comes from a phone in a breast pocket, which measures a torso.
+         */
+        public val IN_USE: MetricExposure = SHOW_UNVALIDATED
+    }
+}
+
+/**
  * The gate between "we computed a number" and "we show a rider a number".
  *
  * Every metric is built before it is validated, and validated whenever track data
@@ -50,6 +110,10 @@ public enum class MetricId(public val riderFacing: String) {
  * Validating a metric is adding its id to [VALIDATED] together with a fixture and a
  * gate that proves the uncertainty it claims. That is a deliberately small change, so
  * that a trackday turns metrics on rather than starting work on them.
+ *
+ * Showing the unvalidated ones anyway is a separate, visible switch
+ * ([MetricExposure.IN_USE]) and is not validation: [VALIDATED] stays empty, [gate]
+ * defaults to the strict rule, and [isUnvalidated] keeps saying what a shown figure is.
  */
 public object MetricValidation {
 
@@ -118,17 +182,38 @@ public object MetricValidation {
     public fun isValidated(id: MetricId): Boolean = id in VALIDATED
 
     /**
+     * True when showing [id] is a courtesy and not a finding: it is neither validated
+     * nor one of the [OBSERVATIONS] that pass without a fixture.
+     *
+     * Independent of [MetricExposure] on purpose. It says what the metric *is*, so a
+     * surface can label a figure that reached it without asking how it got there, and
+     * so nobody can forget to label one by forgetting to pass a flag. When this is true
+     * for something on screen, the only reason it is on screen is [MetricExposure].
+     */
+    public fun isUnvalidated(id: MetricId): Boolean = id !in VALIDATED && id !in OBSERVATIONS
+
+    /**
      * Returns [computed] when [id] has been validated, and a suppression naming the
      * reason when it has not.
      *
-     * An already-suppressed metric passes through unchanged: "not enough clean laps"
-     * is more specific and more useful to a rider than "not validated", and the more
-     * specific reason should win.
+     * An already-suppressed metric passes through unchanged, whatever [exposure] says:
+     * "not enough clean laps" is more specific and more useful to a rider than "not
+     * validated", and it is also *true of the ride* where "not validated" is only true
+     * of the method. [MetricExposure.SHOW_UNVALIDATED] waives the second and never the
+     * first.
+     *
+     * @param exposure defaults to the strict rule, so a caller that does not mention it
+     *   cannot show more than a validated metric by accident.
      */
-    public fun gate(id: MetricId, computed: Metric): Metric = when {
+    public fun gate(
+        id: MetricId,
+        computed: Metric,
+        exposure: MetricExposure = MetricExposure.VALIDATED_ONLY,
+    ): Metric = when {
         computed is Metric.Suppressed -> computed
         isValidated(id) -> computed
         id in OBSERVATIONS -> computed
+        exposure == MetricExposure.SHOW_UNVALIDATED -> computed
         else -> Metric.Suppressed(
             SuppressionReason.NOT_VALIDATED,
             "${id.riderFacing} is computed but has never been checked against a " +

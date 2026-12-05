@@ -4,6 +4,7 @@ import com.trackdaybuddy.core.corner.CornerPass
 import com.trackdaybuddy.core.metric.CornerRow
 import com.trackdaybuddy.core.metric.CornerSummary
 import com.trackdaybuddy.core.metric.Metric
+import com.trackdaybuddy.core.metric.MetricExposure
 import com.trackdaybuddy.core.metric.MetricTable
 import com.trackdaybuddy.core.metric.SuppressionReason
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -26,6 +27,18 @@ class CornersReportTest {
 
         assertTrue(out.contains("NOTHING BELOW IS VALIDATED"), out)
         assertTrue(out.contains("0008"), "the reason is not linked:\n$out")
+    }
+
+    @Test
+    fun `with the exposure open the banner changes its wording and not its claim`() {
+        val strict = Corners.render(table(), "Aruani", "session.tdblog", 7)
+        val open = Corners.render(table(), "Aruani", "session.tdblog", 7, MetricExposure.SHOW_UNVALIDATED)
+
+        assertTrue(strict.contains("every one of"), strict)
+        assertFalse(open.contains("every one of"), "the open banner still says they are suppressed:\n$open")
+        assertTrue(open.contains("NOTHING BELOW IS VALIDATED"), open)
+        assertTrue(open.contains("Showing a figure is not checking it"), open)
+        assertTrue(open.contains("0 of"), "the validated count went missing:\n$open")
     }
 
     @Test
