@@ -120,9 +120,6 @@ android {
             // Capture genuinely requires real GNSS and a gyro. A device without them
             // cannot record a usable session, so excluding it from install is correct.
             "UnnecessaryRequiredFeature",
-            // Phase 0's capture screen is a developer tool and is never localised.
-            // Revisit when the real UI lands (phase 9).
-            "SetTextI18n",
             // allowBackup=false is deliberate: session data stays on the device
             // (docs/00-principles.html derived rule 4). The replacement attribute only
             // narrows what is backed up, which is not what we want.

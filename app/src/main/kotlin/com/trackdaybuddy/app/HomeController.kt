@@ -101,6 +101,9 @@ internal class HomeController(private val activity: ComponentActivity) : PhoneCh
 
     /** A start the user asked for, not yet confirmed by the service. 0 when none. */
     private var startRequestedAtMs = 0L
+
+    /** A stop the user asked for, while the service winds down. 0 when none. */
+    private var stopRequestedAtMs = 0L
     private var preflightRunning = false
     private var preflightAgain = false
     private var loggedResult: com.trackdaybuddy.format.DeviceProfile? = null
@@ -151,19 +154,23 @@ internal class HomeController(private val activity: ComponentActivity) : PhoneCh
     /** Re-read everything that lives outside Compose state. Cheap; called on a tick. */
     fun poll() {
         val startNanos = CaptureService.captureStartElapsedNanos
-        if (startNanos != 0L) {
+        val stopping = stopRequestedAtMs != 0L
+        if (stopping && (startNanos == 0L || SystemClock.elapsedRealtime() - stopRequestedAtMs > STOP_GRACE_MS)) {
+            stopRequestedAtMs = 0L
+        }
+        if (startNanos != 0L && stopRequestedAtMs == 0L) {
             startRequestedAtMs = 0L
             recording = true
             elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L
         } else {
-            val waiting = startRequestedAtMs != 0L &&
-                SystemClock.elapsedRealtime() - startRequestedAtMs < START_WATCHDOG_MS
-            if (recording && !waiting) {
-                // The service ended (stopped from the notification, or died).
+            // A start still inside its watchdog window is not an ended recording; the
+            // watchdog itself decides whether it ever began. Without this a failed start
+            // would be reported as a saved ride.
+            if (recording && startRequestedAtMs == 0L && stopRequestedAtMs == 0L) {
                 recording = false
                 reconcileWithService()
             }
-            elapsedMs = 0L
+            if (!recording) elapsedMs = 0L
         }
         captureFailure = CaptureService.lastCaptureFailure
         refresh()
@@ -289,6 +296,7 @@ internal class HomeController(private val activity: ComponentActivity) : PhoneCh
 
     fun stopCapture() {
         startRequestedAtMs = 0L
+        stopRequestedAtMs = SystemClock.elapsedRealtime()
         activity.startService(
             Intent(activity, CaptureService::class.java).apply { action = CaptureService.ACTION_STOP },
         )
@@ -542,5 +550,6 @@ internal class HomeController(private val activity: ComponentActivity) : PhoneCh
     private companion object {
         const val PREFLIGHT_SHOW_WAIT_MS = 200L
         const val START_WATCHDOG_MS = 3_000L
+        const val STOP_GRACE_MS = 5_000L
     }
 }

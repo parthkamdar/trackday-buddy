@@ -13,7 +13,7 @@
 
     <!-- For the one-tap "let it run in a pocket" suggestion in setup, which the rider
          can decline. Play-policy sensitive; this APK is side-loaded and never on Play.
-         MainActivity.askBatteryExemption says why it is worth asking. -->
+         HomeController.askBatteryExemption says why it is worth asking. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!--
@@ -47,7 +47,7 @@
     -->
     <application
         android:label="${appLabel}"
-        android:icon="@android:drawable/ic_menu_compass"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true">
 
@@ -68,44 +68,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!--
-            The phase-0 developer screen, kept reachable (adb shell am start) until the
-            Compose screens have replaced everything it did. Deleted in the last commit
-            of the phase-9 branch.
-        -->
-        <activity
-            android:name=".LegacyMainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:exported="true" />
-
-        <!--
-            The first screen a rider reads rather than operates. Not exported: it is
-            opened from the session list, and a session path from outside the app is
-            a file we have no reason to trust.
-        -->
-        <activity
-            android:name=".DebriefActivity"
-            android:exported="false"
-            android:label="Debrief" />
-
-        <!-- Same reasoning as DebriefActivity: opened from the session list only. -->
-        <activity
-            android:name=".MapActivity"
-            android:exported="false"
-            android:label="Map" />
-
-        <!-- Opened by tapping a lap on the debrief's lap table. -->
-        <activity
-            android:name=".LapDetailActivity"
-            android:exported="false"
-            android:label="Lap" />
-
-        <!-- Opened from the Actions tab. -->
-        <activity
-            android:name=".ChecklistActivity"
-            android:exported="false"
-            android:label="Trackday checklist" />
 
         <!--
             How a session log leaves the phone: the share sheet gets a content URI with

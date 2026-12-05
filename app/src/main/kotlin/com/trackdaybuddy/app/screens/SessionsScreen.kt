@@ -88,7 +88,14 @@ internal fun SessionsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(sessions.rows, key = { it.entry.fileName }) { row ->
-                    SessionRowView(row, sessions, onOpen = { onOpen(row) }, onDelete = { deleting = row })
+                    SessionRowView(
+                        item = row.item,
+                        busy = sessions.busy,
+                        onOpen = { onOpen(row) },
+                        onSend = { sessions.send(listOf(row.entry)) },
+                        onSave = { sessions.save(row.entry) },
+                        onDelete = { deleting = row },
+                    )
                 }
                 items(sessions.unreadable) { name ->
                     Text(
@@ -151,13 +158,14 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun SessionRowView(
-    row: SessionsController.Row,
-    sessions: SessionsController,
+internal fun SessionRowView(
+    item: SessionListItem,
+    busy: Boolean,
     onOpen: () -> Unit,
+    onSend: () -> Unit,
+    onSave: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val item = row.item
     val ride = item.kind == SessionListItem.Kind.RIDE
     var menu by remember { mutableStateOf(false) }
     Surface(
@@ -203,7 +211,7 @@ private fun SessionRowView(
                 }
             }
             if (ride) {
-                IconButton(onClick = { sessions.send(listOf(row.entry)) }, enabled = !sessions.busy) {
+                IconButton(onClick = onSend, enabled = !busy) {
                     Icon(Icons.Filled.Share, stringResource(R.string.cd_send))
                 }
             }
@@ -213,7 +221,7 @@ private fun SessionRowView(
                     if (ride) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.session_menu_save)) },
-                            onClick = { menu = false; sessions.save(row.entry) },
+                            onClick = { menu = false; onSave() },
                         )
                     }
                     DropdownMenuItem(

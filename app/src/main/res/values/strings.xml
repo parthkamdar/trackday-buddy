@@ -1,36 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Every word a rider or a rider's friend reads on the main screen lives here.
+    Every word a rider or a rider's friend reads in the app lives here.
 
     Written for someone who has been handed a phone and told "press start": short, plain,
     and saying what to do next rather than what went wrong inside. The technical log
-    (Rider tools) is engineering output and stays in Kotlin.
+    (Settings, Developer tools) is engineering output and stays in Kotlin.
+
+    Not here, and said so rather than hidden: the sentences the pure-JVM classes in ui/
+    build (DebriefScreen, LapDetailScreen, MountChoice, PlacementSummary, ...). They
+    cannot see R, and moving them would pull the Android resource system into the part
+    of :app that is tested without it. Localise them by giving those classes a text
+    provider, which is its own piece of work.
 -->
 <resources>
     <string name="app_name">trackday-buddy</string>
 
     <!-- Header -->
-    <string name="header_phone_id">Phone ID %1$s</string>
 
     <!-- The banner: what state am I in -->
-    <string name="banner_setup_title">SET UP THIS PHONE</string>
-    <string name="banner_setup_body">A few one-time steps below. About three minutes, partly outdoors.</string>
-    <string name="banner_checking_title">CHECKING THIS PHONE</string>
-    <string name="banner_checking_body">Stay outdoors with the screen on. %1$s</string>
-    <string name="banner_ready_title">READY</string>
-    <string name="banner_ready_body">Say where the phone is, then press START.</string>
-    <string name="banner_recording_title">● RECORDING</string>
-    <string name="banner_recording_body">Lock the phone and put it away. Open this app and press STOP when you are back.</string>
-    <string name="banner_check_again_title">CHECK THIS PHONE AGAIN</string>
-    <string name="banner_check_again_body">The last phone check did not measure properly. Run it again outside. You can still record, but the data may be poorer.</string>
-    <string name="banner_saved_title">✓ SAVED</string>
-    <string name="banner_saved_body">Press SEND on the recording below to send it back.</string>
-    <string name="banner_failed_title">✗ RECORDING FAILED</string>
-    <string name="banner_failed_body">Nothing usable was recorded. %1$s</string>
 
     <!-- Setup -->
-    <string name="setup_heading">One-time setup</string>
-    <string name="setup_heading_done">Setup</string>
     <string name="step_waiting">After the step above.</string>
     <string name="open_settings">Open settings</string>
 
@@ -63,7 +52,6 @@
     <string name="step_check_no_fix">Run the check again outside, with open sky above you. Last time the phone never found its position, so the check measured nothing.</string>
     <string name="step_check_no_measurements">Run the check again outside, with open sky above you. Last time the phone found its position but gave no satellite measurements. If it says this again outdoors, this phone cannot give them, and its recordings will hold positions only.</string>
     <string name="step_check_again">Check again</string>
-    <string name="step_check_needs_location">Allow location first: the check needs it to see satellites.</string>
 
     <string name="step_rider_title">Who is riding? (optional)</string>
     <string name="step_rider_why">A name, and the bike if you like. It goes into every recording so the files can be told apart. Nothing else; it stays on this phone unless you send a recording.</string>
@@ -94,14 +82,12 @@
     <string name="sessions_empty_body">Press Record, ride, then press Stop when you are back. The ride lands here, with your laps.</string>
     <string name="sessions_best">best</string>
     <string name="sessions_reading">Reading the ride…</string>
-    <string name="session_menu_send">Send</string>
     <string name="session_menu_save">Save to a folder</string>
     <string name="session_menu_delete">Delete</string>
     <string name="cd_more">More</string>
     <string name="cd_send">Send this ride</string>
     <string name="sessions_send_all_action">Send all %1$d</string>
     <string name="sessions_not_a_recording">Not a recording: %1$s</string>
-    <string name="session_attempt_reason">%1$s</string>
 
     <!-- Debrief -->
     <string name="debrief_read_first">Read this first</string>
@@ -130,19 +116,14 @@
     <string name="withheld_footnote">Withheld on purpose: %1$s.</string>
     <string name="withheld_footnote_many">%1$d figures are withheld on purpose. Each says why below.</string>
     <string name="unvalidated_chip">Not yet checked against a reference at a track</string>
-    <string name="lap_detail_title">Lap %1$d of %2$d</string>
-    <string name="lap_figures">The lap in figures</string>
     <string name="lap_read_with">Read these with the figures</string>
     <string name="lap_map_notes">About the map</string>
-    <string name="lap_no_fixes_title">Nothing recorded inside this lap</string>
 
     <!-- Map -->
     <string name="map_title">Map</string>
-    <string name="map_loading">Reading the ride…</string>
     <string name="map_caption">%1$s  ·  %2$d fixes  ·  top %3$d km/h</string>
     <string name="map_no_track">No track here</string>
     <string name="map_zoom_in">Zoom in</string>
-    <string name="map_zoom_out">Zoom out</string>
     <string name="map_whole_ride">Whole ride</string>
     <string name="map_style_roads">Roads</string>
     <string name="map_style_satellite">Satellite</string>
@@ -210,39 +191,24 @@
     <string name="setup_title">Set up this phone</string>
     <string name="setup_lead">A few one-time steps, about three minutes, partly outdoors.</string>
     <string name="setup_progress">%1$d of %2$d done</string>
-    <string name="setup_done_heading">Done</string>
-    <string name="setup_later_heading">Then</string>
     <string name="check_progress_waiting">Starting…</string>
 
     <!-- Record -->
-    <string name="record_heading">Record</string>
     <string name="record_mount_hint">e.g. jacket inside pocket, backpack</string>
-    <string name="record_where">Where is the phone this time?</string>
-    <string name="record_start">START</string>
-    <string name="record_start_anyway">START ANYWAY</string>
-    <string name="record_checking">Checking the phone…</string>
     <string name="record_problem">Before you start: %1$s</string>
     <string name="record_problem_anyway">It will still record if you press START ANYWAY.</string>
     <string name="record_suspect">You can record now, but run the phone check again outside first if you can.</string>
-    <string name="record_stop">■ STOP</string>
-    <string name="record_blocked_setup">Finish the setup first: %1$s</string>
         <string name="record_no_profile">This phone has not been checked yet. Do step 4 of the setup first.</string>
 
     <!-- Sessions -->
-    <string name="sessions_heading">Recordings</string>
     <string name="sessions_empty">No recordings yet. Press START, ride, then press STOP. The recording appears here.</string>
     <string name="sessions_send_all">Send all %1$d as one file</string>
-    <string name="sessions_stop_to_send">Stop recording before sending.</string>
-    <string name="session_details">%1$s · %2$s</string>
-    <string name="session_duration_unknown">length unknown</string>
-    <string name="session_empty">Empty: nothing was recorded.</string>
 
     <!--
       A recording the rider started that left no data. The row exists because the
       attempt exists: on 2026-11-13 two rides were started and nothing at all was left
       behind, which was found out a day later.
     -->
-    <string name="session_no_data">No data recorded. %1$s</string>
     <string name="attempt_unknown">The recording never started, and nothing said why.</string>
     <string name="attempt_interrupted">The recording stopped before anything was saved.</string>
     <string name="attempt_no_profile">The phone check had not been run, so there was nothing to record against.</string>
@@ -257,12 +223,6 @@
     <!-- The notification a rider with the phone in a pocket is the only way to find out. -->
     <string name="notify_start_failed_title">Not recording — nothing is being saved</string>
     <string name="start_failed_status">That recording saved nothing. It is in the list below with the reason.</string>
-    <string name="session_unreadable">Not a recording: %1$s</string>
-    <string name="session_send">SEND</string>
-    <string name="session_preparing">Preparing…</string>
-    <string name="session_save">SAVE</string>
-    <string name="session_map">MAP</string>
-    <string name="session_delete">Delete</string>
     <string name="delete_title">Delete this recording?</string>
     <string name="delete_body">%1$s, %2$s.
 
@@ -274,7 +234,6 @@ This only removes the note that you started a recording. There is nothing else t
     <string name="delete_confirm">Delete</string>
     <string name="delete_keep">Keep it</string>
     <string name="delete_failed">Could not delete %1$s.</string>
-    <string name="sessions_map_note">MAP shows the recording on a satellite picture. The first time, the picture is downloaded over the internet.</string>
     <string name="share_chooser_title">Send the recording with…</string>
     <string name="share_subject">trackday-buddy recording · %1$s · %2$s</string>
     <string name="share_failed">Could not prepare the file: %1$s</string>
@@ -284,15 +243,10 @@ This only removes the note that you started a recording. There is nothing else t
     <string name="save_failed">Could not save the file: %1$s</string>
 
     <!-- Rider tools -->
-    <string name="tools_show">Rider tools ▸</string>
-    <string name="tools_hide">Rider tools ▾</string>
     <string name="tools_preflight">Run the pre-flight check again</string>
     <string name="tools_maps">Download track maps</string>
     <string name="tools_maps_why">Satellite picture behind each track map. Do it on wi-fi before a trackday.</string>
-    <string name="tools_checklist">Trackday checklist</string>
-    <string name="tools_debrief">Debrief</string>
     <string name="tools_map">Map</string>
-    <string name="tools_log_heading">Technical log</string>
     <string name="tools_maps_no_token">This build has no Mapbox token, so no satellite pictures.</string>
     <string name="tools_maps_no_tracks">No track on this phone has a shape to draw yet.</string>
     <string name="tools_maps_running">Downloading</string>
@@ -300,7 +254,6 @@ This only removes the note that you started a recording. There is nothing else t
     <string name="tools_preflight_go">All clear</string>
     <string name="tools_preflight_warn">Will record, with warnings:\n%1$s</string>
     <string name="tools_preflight_stop">Would not record:\n%1$s</string>
-    <string name="opening">Opening…</string>
 
     <!-- Pre-flight: shown on the main screen when something stops a recording -->
     <string name="pf_label_location">Location</string>
@@ -328,7 +281,4 @@ This only removes the note that you started a recording. There is nothing else t
     <string name="pf_profile_unreadable">The saved phone check cannot be read. Run it again (setup step 4).</string>
     <string name="pf_profile_no_fix">The phone check never found a position. Run it again outside.</string>
     <string name="pf_profile_no_measurements">The phone check saw no satellite measurements. Run it again outside.</string>
-    <string name="pf_level_ok">OK</string>
-    <string name="pf_level_warn">Warning</string>
-    <string name="pf_level_stop">Problem</string>
 </resources>

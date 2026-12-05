@@ -123,7 +123,7 @@ internal fun DebriefPage(
 }
 
 @Composable
-private fun DebriefContent(
+internal fun DebriefContent(
     screen: DebriefScreen.Ready,
     scene: MapScene?,
     onOpenLap: (DebriefScreen.LapRow, Int) -> Unit,

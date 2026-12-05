@@ -73,16 +73,33 @@ internal fun SetupGuide(home: HomeController, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        for (card in cards) StepCardView(card, home)
+        for (card in cards) {
+            StepCardView(
+                card = card,
+                riderInitial = home.setup.riderLabel.orEmpty(),
+                progress = home.phoneCheckProgress,
+                checkRunning = home.phoneCheckRunning,
+                onPrimary = { text -> home.onStepPrimary(card.step, text) },
+                onSecondary = { home.onStepSecondary(card.step) },
+            )
+        }
     }
 }
 
 @Composable
-private fun StepCardView(card: SetupSteps.StepCard, home: HomeController) {
+internal fun StepCardView(
+    card: SetupSteps.StepCard,
+    riderInitial: String,
+    progress: PhoneCheck.Progress?,
+    checkRunning: Boolean,
+    onPrimary: (String) -> Unit,
+    onSecondary: () -> Unit,
+) {
     when (card.tone) {
         SetupSteps.Tone.DONE -> DoneRow(card)
         SetupSteps.Tone.MUTED -> MutedRow(card)
-        SetupSteps.Tone.ACTIVE, SetupSteps.Tone.ATTENTION -> ActiveCard(card, home)
+        SetupSteps.Tone.ACTIVE, SetupSteps.Tone.ATTENTION ->
+            ActiveCard(card, riderInitial, progress, checkRunning, onPrimary, onSecondary)
     }
 }
 
@@ -122,7 +139,14 @@ private fun MutedRow(card: SetupSteps.StepCard) {
 }
 
 @Composable
-private fun ActiveCard(card: SetupSteps.StepCard, home: HomeController) {
+private fun ActiveCard(
+    card: SetupSteps.StepCard,
+    riderInitial: String,
+    progress: PhoneCheck.Progress?,
+    checkRunning: Boolean,
+    onPrimary: (String) -> Unit,
+    onSecondary: () -> Unit,
+) {
     val attention = card.tone == SetupSteps.Tone.ATTENTION
     val s = semantic
     Surface(
@@ -136,17 +160,17 @@ private fun ActiveCard(card: SetupSteps.StepCard, home: HomeController) {
             card.bodyRes?.let { res ->
                 Text(
                     text = if (card.bodyTakesProgress) {
-                        stringResource(res, progressText(home.phoneCheckProgress))
+                        stringResource(res, progressText(progress))
                     } else {
                         stringResource(res)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (card.step == Readiness.Step.PHONE_CHECK && home.phoneCheckRunning) {
+            if (card.step == Readiness.Step.PHONE_CHECK && checkRunning) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            var riderText by remember(card.showsInput) { mutableStateOf(home.setup.riderLabel.orEmpty()) }
+            var riderText by remember(card.showsInput) { mutableStateOf(riderInitial) }
             if (card.showsInput) {
                 OutlinedTextField(
                     value = riderText,
@@ -159,12 +183,12 @@ private fun ActiveCard(card: SetupSteps.StepCard, home: HomeController) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 card.primaryRes?.let {
                     Button(
-                        onClick = { home.onStepPrimary(card.step, riderText) },
+                        onClick = { onPrimary(riderText) },
                         enabled = card.primaryEnabled,
                     ) { Text(stringResource(it)) }
                 }
                 card.secondaryRes?.let {
-                    TextButton(onClick = { home.onStepSecondary(card.step) }) { Text(stringResource(it)) }
+                    TextButton(onClick = onSecondary) { Text(stringResource(it)) }
                 }
             }
         }
