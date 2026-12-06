@@ -29,10 +29,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.trackdaybuddy.app.R
 import com.trackdaybuddy.app.RideLoader
 import com.trackdaybuddy.app.components.CautionCard
+import com.trackdaybuddy.app.components.EmbeddedView
 import com.trackdaybuddy.app.components.FigureList
 import com.trackdaybuddy.app.components.SectionLabel
 import com.trackdaybuddy.app.theme.Figures
@@ -106,7 +106,7 @@ private fun LapContent(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (scene != null) {
             val activity = LocalContext.current.findActivity()
-            AndroidView(
+            EmbeddedView(
                 factory = { ctx ->
                     MapView(ctx).also { view ->
                         view.scene = scene

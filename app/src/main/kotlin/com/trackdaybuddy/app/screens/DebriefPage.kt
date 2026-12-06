@@ -55,6 +55,8 @@ import com.trackdaybuddy.app.components.CautionCard
 import com.trackdaybuddy.app.components.DashedRing
 import com.trackdaybuddy.app.components.FigureList
 import com.trackdaybuddy.app.components.SectionLabel
+import com.trackdaybuddy.app.components.WithheldFootnote
+import com.trackdaybuddy.app.components.WithheldValue
 import com.trackdaybuddy.app.components.UnvalidatedMark
 import com.trackdaybuddy.app.theme.Figures
 import com.trackdaybuddy.app.theme.semantic
@@ -231,11 +233,17 @@ private fun Laps(screen: DebriefScreen.Ready, onOpenLap: (DebriefScreen.LapRow, 
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 for (tile in screen.tiles.drop(1)) {
                     Column {
-                        Text(tile.value, style = Figures.Large)
+                        if (tile.isWithheld) {
+                            WithheldValue(Modifier.padding(vertical = 6.dp))
+                        } else {
+                            Text(tile.value, style = Figures.Large)
+                        }
                         Text(tile.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+            // The reason, once, under the row: "Not shown" without a why is a dash by another name.
+            WithheldFootnote(screen.tiles.filter { it.isWithheld }.map { it.why })
         }
         val fractions = LapLadder.fractions(screen.lapTable)
         Column(Modifier.padding(top = 8.dp)) {

@@ -204,7 +204,14 @@ public sealed interface DebriefScreen {
      * are the largest thing on the page rather than four rows of a table that happen to
      * be near the top.
      */
-    public data class Tile(public val value: String, public val label: String)
+    public data class Tile(
+        public val value: String,
+        public val label: String,
+        /** Why [value] is [UNKNOWN], when the figure was withheld; "" otherwise. */
+        public val why: String = "",
+    ) {
+        public val isWithheld: Boolean get() = why.isNotEmpty()
+    }
 
     /**
      * One lap, as the lap table lists it.
@@ -340,10 +347,15 @@ public sealed interface DebriefScreen {
                     ),
                 )
                 add(Tile("${debrief.card.cleanLaps}/${debrief.card.totalLaps}", "clean laps"))
-                add(Tile(RiderUnits.kmhShort(digest.topSpeedMps), "top km/h"))
-                add(Tile(RiderUnits.metresShort(digest.distanceM), "ridden"))
+                addAll(absoluteTiles(digest))
             }
         }
+
+        /** The two tiles that need no laps. A withheld one carries its reason, never a bare dash. */
+        internal fun absoluteTiles(digest: SessionDigest): List<Tile> = listOf(
+            Tile(RiderUnits.kmhShort(digest.topSpeedMps), "top km/h", RiderUnits.why(digest.topSpeedMps)),
+            Tile(RiderUnits.metresShort(digest.distanceM), "ridden", RiderUnits.why(digest.distanceM)),
+        )
 
         /**
          * Every lap, with the gap that makes a list of times readable.
@@ -384,13 +396,13 @@ public sealed interface DebriefScreen {
          * is why these show while the corner table stays suppressed
          * ([com.trackdaybuddy.core.metric.MetricValidation.OBSERVATIONS], ADR 0010).
          */
-        private fun ride(digest: SessionDigest): List<Line> = buildList {
-            add(Line("distance", metres(digest.distanceM)))
-            add(Line("top speed", kmh(digest.topSpeedMps)))
-            add(Line("moving", duration(digest.movingSeconds)))
-            add(Line("average", kmh(digest.meanMovingSpeedMps)))
-            add(Line("hardest brake", gForce(digest.hardestBrakingMps2)))
-            add(Line("hardest drive", gForce(digest.hardestAccelerationMps2)))
+        internal fun ride(digest: SessionDigest): List<Line> = buildList {
+            add(Line("distance", metres(digest.distanceM), RiderUnits.why(digest.distanceM)))
+            add(Line("top speed", kmh(digest.topSpeedMps), RiderUnits.why(digest.topSpeedMps)))
+            add(Line("moving", duration(digest.movingSeconds), RiderUnits.why(digest.movingSeconds)))
+            add(Line("average", kmh(digest.meanMovingSpeedMps), RiderUnits.why(digest.meanMovingSpeedMps)))
+            add(Line("hardest brake", gForce(digest.hardestBrakingMps2), RiderUnits.why(digest.hardestBrakingMps2)))
+            add(Line("hardest drive", gForce(digest.hardestAccelerationMps2), RiderUnits.why(digest.hardestAccelerationMps2)))
             // Named for what it is. It is not lean angle and must never read as lean
             // angle: a phone in a breast pocket cannot know the bike's attitude
             // (docs/13-metrics-feasibility.html).
@@ -400,6 +412,7 @@ public sealed interface DebriefScreen {
                 Line(
                     if (digest.peakLateralMps2 is Metric.Known) "hardest turn (unvalidated)" else "hardest turn",
                     gForce(digest.peakLateralMps2),
+                    RiderUnits.why(digest.peakLateralMps2),
                 ),
             )
             digest.medianHorizontalAccuracyM?.let {

@@ -5,9 +5,16 @@
     launch, which in a paddock at dusk is a small act of aggression. Colours match the
     fallback scheme's background (theme/Color.kt); with dynamic colour the first frame is
     a near-match and the content settles into the wallpaper scheme.
+
+    The action bar is switched off because every screen draws its own top bar in Compose.
+    DeviceDefault.DayNight has one, and left on it stacks a second title above the app's
+    own (seen on the Pixel: "tdb probe" over "trackday-buddy"). Both theme files say so;
+    EmbeddedViewGuardTest fails if either stops.
 -->
 <resources>
     <style name="Theme.TrackdayBuddy" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:colorBackground">@color/window_background</item>
         <item name="android:windowLightStatusBar">true</item>

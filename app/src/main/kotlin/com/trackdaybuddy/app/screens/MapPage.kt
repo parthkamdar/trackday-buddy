@@ -32,10 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.trackdaybuddy.app.MapController
 import com.trackdaybuddy.app.R
 import com.trackdaybuddy.app.components.CautionCard
+import com.trackdaybuddy.app.components.EmbeddedView
 import com.trackdaybuddy.app.theme.semantic
 import com.trackdaybuddy.app.ui.MapView
 import java.io.File
@@ -73,7 +73,7 @@ internal fun MapPage(path: String, onBack: () -> Unit) {
                 // The drawing surface is the one the map has always had, so it keeps its
                 // own dark ground in either theme: a satellite picture and a speed colour
                 // scale read the same whichever way the system is set.
-                AndroidView(
+                EmbeddedView(
                     factory = { ctx -> MapView(ctx).also { controller.view = it } },
                     modifier = Modifier.fillMaxSize(),
                 )

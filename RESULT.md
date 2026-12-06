@@ -172,3 +172,37 @@ Pushed as `claude/m3-ui-compose`. The earlier ref `claude/m3-ui-0f2759` holds th
 `origin/main` (31c8bf2) and can be deleted. One commit subject is stale: `ddad284` is titled "WIP … (not yet
 compiled)", but a squash folded the next commit into it, so it contains the Debrief, lap, map, checklist and
 settings screens and **does build**. Each commit was built when it was made; I did not re-build every one after the rebase onto `origin/main`.
+
+## Round 2 — what the Pixel showed (2026-12-06)
+
+Master built `assembleProbe` at 5d8c811, installed it on the Pixel 10 and walked every screen. Three defects the
+838 passing tests could not see. All fixed in `:app` only; `MapView.kt`, `TileBackdrop.kt`, `Backdrop.kt` untouched.
+
+| # | Defect | Cause | Fix |
+|---|---|---|---|
+| 1 | Lap detail page: near-black text on near-black, in light mode | `MapView.onDraw` does `canvas.drawColor(BACKGROUND)`. `drawColor` fills the canvas's **current clip**, not the view's rectangle. A Compose `AndroidView` has no parent View to clip it, so inside a `verticalScroll` column the clip was the whole scrolling body: `#111318` covered the page behind every figure, and kept covering it after the map scrolled away. The top bar and the area below stayed light because they are later siblings and paint over the spill. The map page looked right only for the same reason: its caption panel is a later sibling. | New `components/EmbeddedView.kt`: a `Box` sized by the caller that `clipToBounds()`, with the view filling it. `LapDetailPage` and `MapPage` use it. Nothing else in `:app` may call `AndroidView`. |
+| 2 | Two title bars stack ("tdb probe", then "trackday-buddy") | `Theme.DeviceDefault.DayNight` has a system action bar, and every screen also draws its own Compose bar. | `windowActionBar=false` and `windowNoTitle=true` in both `values/themes.xml` and `values-night/themes.xml`. |
+| 3 | "Hardest turn —" with no reason | `DebriefScreen.ride()` built its `Line`s without the `why` the core had supplied (`RiderUnits.why` existed, was tested, and was not called here). The same hole was in the two stat-row tiles ("top km/h", "ridden"). The lap page and the corner table already passed it. | `ride()` now passes `RiderUnits.why(...)` for all seven figures; `Tile` gained `why`/`isWithheld` and the stat row draws the withheld mark and one footnote. Audited every other `UNKNOWN` site: the lap-table `topSpeed`/`distance` strings are not drawn by the Compose UI. |
+
+**Theme dependence.** Fix 1 does not depend on light or dark: the spill is the same either way and was only visible
+against a light page. Dark mode is **still unchecked on a device** (changing Parth's display setting is his call).
+In dark mode the same bug would have been invisible, which is a reason to look at it anyway.
+
+**What the JVM layer can and cannot see.** All 838 tests run with no display. They decide what is *said*: figures,
+reasons, order. They cannot see what is *drawn*: a canvas spilling out of its box, two bars stacked, dark on dark.
+Defect 3 was in the layer tests cover and still got through, because `WithheldTest` checked that `RiderUnits.why`
+works and nothing checked that the screen *called* it. That is fixed with a real test (`SuppressedSurfacesTest`,
+which builds the lines the way the screen does and fails on a bare dash). Defects 1 and 2 are not testable here:
+a pixel test needs a device, an emulator or Robolectric, and `:app` has none. `EmbeddedViewGuardTest` is a **source
+guard, not a render test**: it fails if someone calls `AndroidView` directly or drops `clipToBounds`, or if either
+theme file turns the action bar back on. It would not catch a new way to spill. It stops this exact one from coming
+back by accident, which is a weaker claim than "the page is readable". The only check for that is a person looking at
+the phone, which is how this was found.
+
+**Gate after round 2:** BUILD SUCCESSFUL with `--rerun-tasks`: :core 494, :format 88, :replay 111, :app 151 tests (+6), 0 failures; `checkNoAndroidAll`, `:app:lintDebug`, `:app:assembleProbe` green. Probe APK `app/build/outputs/apk/probe/app-probe.apk`.
+
+**Not verified by me.** I could not reach the Pixel: `adb devices` listed nothing and `lsusb` showed no device from
+this session, so none of the three fixes has been seen on a screen by me. The clip fix rests on how Compose draws an
+`AndroidView` (into the layout node's canvas, inside the node's layer) as I understand it from the code and the
+screenshots; Master's pixel sample (`#111318` filling the scroll body, not just the 320 dp box) is consistent with it.
+Please re-run it on the device.
