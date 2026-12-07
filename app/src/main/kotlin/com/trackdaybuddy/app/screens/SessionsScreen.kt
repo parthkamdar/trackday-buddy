@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -22,12 +25,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +43,7 @@ import com.trackdaybuddy.app.R
 import com.trackdaybuddy.app.SessionsController
 import com.trackdaybuddy.app.components.CautionCard
 import com.trackdaybuddy.app.theme.Figures
+import com.trackdaybuddy.app.ui.SessionGroups
 import com.trackdaybuddy.app.ui.SessionListItem
 import java.time.ZoneId
 
@@ -53,6 +62,25 @@ internal fun SessionsScreen(
 ) {
     var deleting by remember { mutableStateOf<SessionsController.Row?>(null) }
     val sendable = sessions.rows.filter { it.item.kind == SessionListItem.Kind.RIDE }
+    val zone = ZoneId.systemDefault()
+    val groups = remember(sessions.rows, zone) {
+        SessionGroups.of(sessions.rows, zone) { it.entry.startedAtMs }
+    }
+    var seeded by rememberSaveable { mutableStateOf(groups.isNotEmpty()) }
+    var collapsed by rememberSaveable(
+        stateSaver = Saver<Set<String>, ArrayList<String>>(
+            save = { ArrayList(it) },
+            restore = { it.toSet() },
+        ),
+    ) {
+        mutableStateOf(if (groups.isNotEmpty()) SessionGroups.initialCollapsed(groups) else emptySet())
+    }
+    LaunchedEffect(groups.isNotEmpty()) {
+        if (!seeded && groups.isNotEmpty()) {
+            collapsed = SessionGroups.initialCollapsed(groups)
+            seeded = true
+        }
+    }
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -87,15 +115,36 @@ internal fun SessionsScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(sessions.rows, key = { it.entry.fileName }) { row ->
-                    SessionRowView(
-                        item = row.item,
-                        busy = sessions.busy,
-                        onOpen = { onOpen(row) },
-                        onSend = { sessions.send(listOf(row.entry)) },
-                        onSave = { sessions.save(row.entry) },
-                        onDelete = { deleting = row },
-                    )
+                for (group in groups) {
+                    val groupKey = SessionGroups.key(group)
+                    val expanded = groupKey !in collapsed
+                    item(key = "header:$groupKey") {
+                        val dateLabel = group.date?.let {
+                            SessionListItem.dateText(group.items.first().entry.startedAtMs, zone)
+                        } ?: stringResource(R.string.sessions_group_undated)
+                        val countLabel = pluralStringResource(
+                            R.plurals.sessions_in_group,
+                            group.items.size,
+                            group.items.size,
+                        )
+                        SessionGroupHeader(
+                            title = "$dateLabel · $countLabel",
+                            expanded = expanded,
+                            onToggle = { collapsed = SessionGroups.toggle(collapsed, groupKey) },
+                        )
+                    }
+                    if (expanded) {
+                        items(group.items, key = { it.entry.fileName }) { row ->
+                            SessionRowView(
+                                item = row.item,
+                                busy = sessions.busy,
+                                onOpen = { onOpen(row) },
+                                onSend = { sessions.send(listOf(row.entry)) },
+                                onSave = { sessions.save(row.entry) },
+                                onDelete = { deleting = row },
+                            )
+                        }
+                    }
                 }
                 items(sessions.unreadable) { name ->
                     Text(
@@ -158,6 +207,38 @@ private fun EmptyState() {
 }
 
 @Composable
+private fun SessionGroupHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = stringResource(
+                if (expanded) R.string.cd_group_expanded else R.string.cd_group_collapsed,
+            ),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 internal fun SessionRowView(
     item: SessionListItem,
     busy: Boolean,
@@ -185,7 +266,7 @@ internal fun SessionRowView(
                     style = MaterialTheme.typography.titleMedium,
                     color = if (ride) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(item.whenText, style = Figures.Small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(item.timeText, style = Figures.Small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val facts = listOfNotNull(item.lapsText, item.durationText).joinToString(" · ")
                 if (facts.isNotEmpty()) {
                     Text(facts, style = Figures.Small, color = MaterialTheme.colorScheme.onSurfaceVariant)

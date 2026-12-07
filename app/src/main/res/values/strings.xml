@@ -90,6 +90,13 @@
     <string name="cd_send">Send this ride</string>
     <string name="sessions_send_all_action">Send all %1$d</string>
     <string name="sessions_not_a_recording">Not a recording: %1$s</string>
+    <plurals name="sessions_in_group">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="sessions_group_undated">Date unknown</string>
+    <string name="cd_group_expanded">Expanded</string>
+    <string name="cd_group_collapsed">Collapsed</string>
 
     <!-- Debrief -->
     <string name="debrief_read_first">Read this first</string>

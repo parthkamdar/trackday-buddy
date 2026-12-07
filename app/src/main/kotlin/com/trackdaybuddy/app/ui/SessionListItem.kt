@@ -29,6 +29,8 @@ internal data class SessionListItem(
     val bestLap: String?,
     /** Why a ride that was started left nothing, when [kind] says it did. */
     val problemText: String?,
+    /** Time of day: "10:42", shown inside a day group whose header already carries the date. */
+    val timeText: String = whenText.substringAfter(" · ", whenText),
 ) {
     enum class Kind {
         /** A recording with data. */
@@ -53,6 +55,7 @@ internal data class SessionListItem(
             attemptReason: String?,
         ): SessionListItem {
             val whenText = whenText(entry.startedAtMs, zone)
+            val timeText = timeText(entry.startedAtMs, zone)
             if (entry.attempt != null || entry.isAttemptOnly) {
                 return SessionListItem(
                     fileName = entry.fileName,
@@ -63,6 +66,7 @@ internal data class SessionListItem(
                     lapsText = null,
                     bestLap = null,
                     problemText = attemptReason,
+                    timeText = timeText,
                 )
             }
             if (entry.isEmpty) {
@@ -75,6 +79,7 @@ internal data class SessionListItem(
                     lapsText = null,
                     bestLap = null,
                     problemText = null,
+                    timeText = timeText,
                 )
             }
             val seconds = summary?.rideSeconds?.takeIf { it > 0.0 } ?: entry.durationSeconds.toDouble()
@@ -93,15 +98,24 @@ internal data class SessionListItem(
                 },
                 bestLap = summary?.bestLapSeconds?.let { RiderUnits.lapClock(it) },
                 problemText = null,
+                timeText = timeText,
             )
         }
 
-        internal fun whenText(startedAtMs: Long, zone: ZoneId): String {
+        internal fun dateText(startedAtMs: Long, zone: ZoneId): String {
             val start = Instant.ofEpochMilli(startedAtMs).atZone(zone)
             val day = start.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
             val month = start.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-            return "%s %d %s · %02d:%02d".format(Locale.ROOT, day, start.dayOfMonth, month, start.hour, start.minute)
+            return "%s %d %s".format(Locale.ROOT, day, start.dayOfMonth, month)
         }
+
+        internal fun timeText(startedAtMs: Long, zone: ZoneId): String {
+            val start = Instant.ofEpochMilli(startedAtMs).atZone(zone)
+            return "%02d:%02d".format(Locale.ROOT, start.hour, start.minute)
+        }
+
+        internal fun whenText(startedAtMs: Long, zone: ZoneId): String =
+            "${dateText(startedAtMs, zone)} · ${timeText(startedAtMs, zone)}"
 
         internal fun minutes(seconds: Double): String? {
             if (!seconds.isFinite() || seconds < 1.0) return null
