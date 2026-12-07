@@ -15,6 +15,19 @@ of Gantry), **worked around** (true, but this project has a local answer), or **
 
 ---
 
+## 2026-12-07 — WP-002, the sessions list by date
+
+| # | What | Kind | D# | Status |
+|---|---|---|---|---|
+| 29 | The `test-reviewer` again caught real gaps before the tests froze. Three findings on WP-002, all test-only: the undated group was tested with a single `0L`, so a per-item group, a sorted group, or an `== 0` test would all have passed; `initialCollapsed` was satisfiable by `date.toString()` yielding `"null"`; and one case asserted a composition against itself. All three closed on one revision, and the confirmation pass returned approve. | worked | | — |
+| 28 | The executor added a default parameter value to avoid an out-of-scope file. WP-002's scope list omitted `Previews.kt`, which constructs `SessionListItem` positionally four times. Rather than fail, the executor gave the new `timeText` property a default that re-parsed another field. That is correct behaviour, but it silently made the test written to catch a forgotten assignment unable to fail. A package that omits a construction site invites exactly this. Fixed on `main` in `319aa5f`, which removed the default and made a missing `timeText` a compile error. | defect | the package's | worked around — default removed on the trunk afterwards |
+| 27 | The tests-mode gate ran no checks. On the WP-002 tests gate the bundle reported `typecheck=skipped lint=skipped test=skipped build=skipped` and passed on integrity alone (scope, protected paths, diff size). A "pass" in tests mode therefore says nothing about lint, which the project log already records as absent from the gate. | defect | | open |
+| 26 | A dispatch reported `gate pass` with the branch carrying nothing. `wp.sh dispatch WP-002 impl` printed `gate pass (exit 0) · antigravity exit 0, 200s · executor reported: complete`, but all four implementation files were uncommitted in the working tree and the branch held only the tests. `verify.sh` grades the working tree, so it graded the dirty tree. `accept` would then have fast-forwarded a branch with no implementation while writing WP-002 into the changelog as accepted. This is the working-tree defect (D3) with a concrete consequence attached. The orchestrating thread committed the executor's work by hand and re-ran the whole gate from the clean tree. | defect | D3 | open |
+| 25 | `accept`'s `--ff-only` merge cannot survive the trunk advancing. An unrelated commit landed on `main` after the package's base, so the package branch was behind and `merge --ff-only` would have failed even without the commit defect in #24. Nothing in `wp.sh` rebases or warns. Worked around by rebasing the package branch onto `main` first; the `app/` tree was verified byte-identical to what the gate graded. | defect | | open |
+| 24 | `accept` fails for the same reason `accept-tests` does. `wp.sh accept` (:187-188) runs `git add -A` then `git commit` before merging. On a clean tree the commit is a no-op that exits non-zero, so the script aborts before `git switch`, `git merge --ff-only`, the changelog write and the tag cleanup. The only output is git's `nothing to commit, working tree clean`. Completed by hand. Second occurrence of this defect family, after #23. | defect | | open |
+
+---
+
 ## 2026-12-07 — WP-001, the first package through the loop
 
 | # | What | Kind | D# | Status |
@@ -69,10 +82,10 @@ first time it runs.
 - ~~A complete package through the full loop: `start` → `dispatch tests` → `accept-tests` →
   `dispatch impl` → `accept`.~~ Exercised by WP-001.
 - ~~`dispatch` against the Antigravity CLI unattended~~, including the
-  `GANTRY_DISPATCH_TIMEOUT=2400` ceiling (unattended dispatch exercised by WP-001; the ceiling is not).
+  `GANTRY_DISPATCH_TIMEOUT=2400` ceiling (unattended dispatch exercised by WP-001 and again by WP-002; the ceiling is not).
 - A deliberate `fail`, and whether `diagnoser` reading only the bundle is enough.
 - A deliberate `void`, and whether the message identifies the package's missing file.
 - `reset` returning a branch to its baseline.
-- ~~`test-reviewer` on a real test set (`review=subagent`).~~ Exercised by WP-001.
+- ~~`test-reviewer` on a real test set (`review=subagent`).~~ Exercised by WP-001 (and again by WP-002, which needed two rounds).
 - ~~`accept --by-human` refusing without the flag.~~ Exercised by WP-001.
 - Whether a 600-line diff cap is the right size for this codebase.

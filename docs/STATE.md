@@ -9,17 +9,22 @@
 - Gantry 2.0.0 is installed and switched on. `CLAUDE.md` imports `.gantry/ORCHESTRATOR.md`, so the orchestrator contract is binding.
 - `gantry-install` is merged into `main` and the branch is deleted.
 - The previous delegation harness (`.handoff/` packets, with `scripts/guard-packet.sh` as the gate) was retired on 2026-12-07. It is deleted, not deferred; its history is in git.
-- WP-001 is accepted and merged. It is the first work package to run end to end through Gantry. Commits on `main`: `1c5b1d6` (Thread A tests), `1a223af` (Thread B implementation), `7c8edf0` (changelog).
-  - What it did: the map's start/finish button reads "Move start/finish" when the track already has a line, instead of always reading "Place start/finish". The save confirmation distinguishes a line created from a line moved. `MapController.save()` assigns the saved track back to `matchedTrack`, so a second save is not computed from stale state.
-  - Two pure objects, `StartFinishText` and `StartFinishSave`, hold the decisions so they are testable without a device.
-- Gate on `main` after the merge: 863 tests, 0 failures, 0 skipped, Android lint clean. Run with `--rerun-tasks`: all 51 Gradle tasks executed, none served from cache. Was 847 before WP-001.
+- WP-001 is accepted and merged (start/finish button reads "Move start/finish" when a line exists; save confirmation says *moved*; `MapController.save()` reassigns `matchedTrack`). Commits: `1c5b1d6` (Thread A tests), `1a223af` (Thread B), `7c8edf0` (changelog).
+- WP-002 is accepted and merged: "Sessions list groups sessions by date, with collapsible day headers". Commits: `bf277db` (Thread A tests, written by the orchestrating thread), `055377c` (Thread B, Antigravity executor), `ee64310` (changelog), `319aa5f` (follow-up fix, below).
+  - The list groups sessions by local date, newest day first, newest session first within a day. Each day has a tappable header with the date and session count. The newest day starts expanded, the rest collapsed; collapsed keys are a `Set<String>` in `rememberSaveable`. Rows inside a day show time only; the delete confirmation still shows the full date.
+  - A session with no usable start (`startedAtMs <= 0`) goes into one "Date unknown" group that sorts last, not filed under 1970.
+  - Pure object `SessionGroups` (`app/src/main/kotlin/com/trackdaybuddy/app/ui/SessionGroups.kt`), Android-free, generic over a `startedAtMs` selector. `SessionListItem.whenText` split into `dateText` + `timeText`, output unchanged. 24 new tests.
+  - Follow-up `319aa5f`: `timeText` no longer has a default value, so a missing assignment is a compile error. The default had re-parsed `whenText`, which made the guarding test unable to fail. Editing `app/src/main/kotlin/com/trackdaybuddy/app/screens/Previews.kt` was needed because WP-002 never listed it in scope: the executor had added the default to avoid it. The package omitting that file is the package's defect.
+- Gate on `main` after the WP-002 merge: 887 tests, 0 failures, 0 skipped, Android lint clean, `51 actionable tasks: 51 executed` with `--rerun-tasks`. Was 863 after WP-001.
+- Documentation catch-up `0904904` is merged: `handbook/STATUS.html` brought current, ADR `handbook/decisions/0026-the-orchestrating-thread-writes-the-tests.html`, and a `CLAUDE.md` correction (STATUS.html is ~7,000 words against its own 4,000-word budget).
 - Project gate: `./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll`.
-- Aruani 2026-12-05 sessions: the three sessions showed wrong times in the app. The logs had been pushed back onto the phone with invented filenames (`20261205-101500` and two others, round minutes 75 apart, owned by `shell` not the app uid). `SessionCatalog` was reading those names correctly. The files were renamed to their manifest session ids (`20261205-075413`, `-092727`, `-095747`) and their mtimes set to each session's real end time. No code changed.
-  - Known fragility, deliberately not fixed: the app derives a session's start time by parsing its filename, even though every log's manifest already carries the true wall-clock start as `startedAtEpochMs`. The filename is the weaker source — any copy or `adb push` that renames a file silently moves the session in time, which is exactly what happened here — but Parth's instruction was to correct the files and let it go rather than change the app.
+- Aruani 2026-12-05 sessions: the three sessions showed wrong times in the app. The logs had been pushed back onto the phone with invented filenames. The files were renamed to their manifest session ids (`20261205-075413`, `-092727`, `-095747`) and their mtimes set to each session's real end time. No code changed.
+  - Known fragility, deliberately not fixed: the app derives a session's start time from its filename, though each manifest carries the true start as `startedAtEpochMs`. Any copy or `adb push` that renames a file silently moves the session in time. Parth's instruction was to correct the files and leave the app alone.
 - Testing stages: cases=subagent, tests=human, review=subagent, diagnose=subagent, accept=human.
-  - Clarified 2026-12-07: the "human" in `tests=human` is the orchestrating Claude thread, not Parth. The orchestrating thread writes the tests. Parth's manual role is checking visual and flow changes on the device. This overrides `.gantry/ORCHESTRATOR.md` §1 under that clause's "unless the user says so" exception.
+  - "human" in `tests=human` is the orchestrating Claude thread, which writes the tests. Parth's manual role is checking visual and flow changes on the device. This overrides `.gantry/ORCHESTRATOR.md` §1 under its "unless the user says so" clause.
   - `tests=executor` was tried for one commit and reverted.
 - Executor CLI: Antigravity (`GANTRY_EXECUTOR="antigravity"`).
+- Gantry defects from WP-002 (accept commit no-op, `--ff-only` vs a moving trunk, dispatch passing on a dirty tree, tests-mode gate running no checks) are logged in `docs/gantry-log.md`. The WP-002 `accept` was completed by hand.
 
 ## Open work packages
 
@@ -27,13 +32,13 @@ None.
 
 ## Next steps
 
-1. Four rider-reported items remain open:
+1. WP-001 device check, still outstanding. The probe APK built from `main` at `0904904` is installed on the Pixel (`versionName=0.1.0-phase0+0904904-probe`), and the three Aruani sessions are intact, so it can run now. On the device: place a start/finish line, confirm the button reads "Move start/finish", save a second line, confirm the confirmation says *moved*, and confirm no second track file appears. Nothing in the JVM gate can see this.
+2. WP-002 device check, from the package's Human review section. Headers collapse and expand on tap. The newest day starts expanded and older days collapsed. Collapse state survives rotation. A cold start with several days opens with only the newest day expanded. Rows show time only while the delete confirmation shows the full date. The header is comfortable to hit with a glove. An undated group, if it appears, reads "Date unknown" and is not collapsed away when it is the only group. None of this has a JVM seam; requirements 11-19 of the package compile-check only.
+3. Rider-reported items still open:
    - lap times on the two sessions reported "No laps timed" (blocked by the open question below);
    - continuous zoom-in on the map;
-   - collapsible, date-grouped sessions;
    - the track layout cutting three corners.
-2. WP-001 device check is outstanding. On the device: place a start/finish line, confirm the button then reads "Move start/finish", save a second line, confirm the confirmation says *moved*, and confirm no second track file appears. Nothing in the JVM gate can see this. It is the only check on the `matchedTrack` assignment.
-3. Decide whether a server-side guard runs in CI on `wp/*` branches. Today `.gantry/verify.sh` runs only on the developer's machine, so nothing on GitHub checks a work-package branch. `scripts/guard-packet.sh` still sits in the CI workflow but exits immediately on any branch not named `packet/*`, so it is a no-op.
+4. Decide whether a server-side guard runs in CI on `wp/*` branches. Today `.gantry/verify.sh` runs only on the developer's machine, so nothing on GitHub checks a work-package branch. `scripts/guard-packet.sh` still sits in the CI workflow but exits immediately on any branch not named `packet/*`, so it is a no-op.
 
 ## Open questions for the user
 
@@ -42,7 +47,9 @@ None.
 
 ## Recent decisions
 
+- 2026-12-07: `timeText` carries no default value; the compiler enforces that every `SessionListItem.of` branch supplies it. A default that reconstructs a value from already-formatted text makes the test guarding it vacuous.
+- 2026-12-07: WP-002 was accepted before the default was dropped, because `Previews.kt` was outside the package's scope and editing it on the package branch would have voided a run whose gate had already passed. The alternative, revise and re-dispatch, would have meant deleting the branch and the green implementation.
 - 2026-12-07: "human" in `tests=human` means the orchestrating Claude thread writes the tests. Parth checks visual and flow changes on the device.
 - 2026-12-07: `gantry-install` merged into `main`. Delegation runs on Gantry; `.handoff/` retired.
-- 2026-12-07: `docs/` is Gantry's for its own files (`STATE.md`, `changelog.md`, the gitignored `repo-index.md`). This project's engineering documentation lives in `handbook/`, listed in `GANTRY_PROTECTED`. A folder name with a space was ruled out: `GANTRY_PROTECTED` is a space-separated glob list that `verify.sh` word-splits, so such a name could not be protected at all.
+- 2026-12-07: `docs/` is Gantry's for its own files (`STATE.md`, `changelog.md`, `gantry-log.md`, the gitignored `repo-index.md`). Engineering documentation lives in `handbook/`, listed in `GANTRY_PROTECTED`. A folder name with a space was ruled out: `GANTRY_PROTECTED` is word-split by `verify.sh`, so such a name could not be protected.
 - 2026-12-07: ADRs stay `handbook/decisions/NNNN-*.html`. Scribe is never briefed to write `docs/decisions/*.md`.
