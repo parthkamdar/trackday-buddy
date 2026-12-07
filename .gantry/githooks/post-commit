@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Gantry: keep docs/repo-index.md stamped at HEAD (it is gitignored).
+.gantry/repo-index.sh >/dev/null 2>&1 || true

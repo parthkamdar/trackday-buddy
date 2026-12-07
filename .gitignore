@@ -30,3 +30,6 @@ __pycache__/
 
 # Mapbox access token. Never committed; see docs/dev-setup.html.
 .mapbox-token
+.verify/
+docs/repo-index.md
+.claude/settings.local.json
