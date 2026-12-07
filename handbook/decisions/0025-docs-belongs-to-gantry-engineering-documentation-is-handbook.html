@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0025 — docs/ belongs to Gantry; engineering documentation is handbook/</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0025--docs-belongs-to-gantry-engineering-documentation-is-handbook">0025 — <code>docs/</code> belongs to Gantry; engineering documentation is <code>handbook/</code></h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth's call, 2026-12-07.</strong></li>
+<li><strong>Decided by:</strong> Parth. It is which folder a reader checks for engineering
+documentation, and that holds for every citation that names a path.</li>
+<li><strong>Changes:</strong> all 48 engineering pages move from <code>docs/</code> to
+<code>handbook/</code>; <code>handbook/index.html</code> is the table of contents;
+<code>GANTRY_PROTECTED</code> in <code>gantry.config</code> leads with <code>handbook/*</code>;
+~300 KDoc references and every citation in the Gradle build files, CI, README,
+<code>.gitignore</code>, <code>.gitattributes</code> and <code>tdb</code> are repointed.</li>
+<li><strong>Supersedes, in part:</strong> the <code>scribe</code>-deletion decision in
+<a href="0024-delegation-runs-on-gantry.html">ADR 0024</a> — <code>scribe</code> is restored,
+unmodified, now that <code>docs/</code> is actually Gantry's and writing to it is no longer a
+conflict.</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p>Gantry's templates and its <code>wp.sh accept</code> step both assume ownership of a folder
+named <code>docs/</code>: <code>wp.sh accept</code> writes and commits <code>docs/changelog.md</code>
+with no config key for the path (<code>.gantry/wp.sh:194</code>), the installer's templates
+assume <code>docs/STATE.md</code>, and the <code>scribe</code> subagent's entire job is keeping
+that file current. This project already owned <code>docs/</code>, under a standing rule that
+everything in it is hand-written HTML with <code>docs/index.html</code> as its table of contents.
+<a href="0024-delegation-runs-on-gantry.html">ADR 0024</a> resolved the immediate conflict by
+deleting <code>scribe</code> — but that only suppressed the collision, it did not settle who owns
+the folder, and <code>wp.sh accept</code> still had nowhere correct to write.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong><code>docs/</code> is Gantry's.</strong> The 48 engineering pages move to
+<code>handbook/</code>, which becomes the project's documentation root in every sense
+<code>docs/</code> used to be — index, stylesheet, ADRs, STATUS. All three conflicts dissolve at
+once: <code>wp.sh accept</code> can write <code>docs/changelog.md</code> without touching anything
+hand-written; Gantry's templates assuming <code>docs/STATE.md</code> are simply correct;
+<code>scribe</code> is restored, unmodified, because rewriting <code>docs/STATE.md</code> is no
+longer a conflict with this project's rules.</p>
+
+<p>Internal links inside the moved pages were already relative, so none of them changed. Two
+historical paths are deliberately <strong>not</strong> repointed, because they name files as they
+existed at an older commit and no file of that name exists under either folder today:
+<code>git show 83171b3:docs/10-product-spec.md</code> (cited in
+<a href="../10-product-spec.html">handbook/10-product-spec.html</a>) and
+<code>docs/04-architecture.md</code> (cited in
+<a href="0001-kotlin-core-over-python-analyser.html">ADR 0001</a>).</p>
+
+<p><code>handbook/*</code> now leads <code>GANTRY_PROTECTED</code>, because Gantry protects
+<code>docs/</code> by default and has never heard of <code>handbook/</code>.
+<code>AGENTS.md</code> rule 5, which said "never write under <code>docs/</code>", now names both
+folders and says the executor writes to neither.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li><strong>The folder is named <code>handbook/</code> and not something more descriptive like
+"Project docs" for a concrete, narrow reason, not a style preference:</strong>
+<code>GANTRY_PROTECTED</code> is a space-separated glob list that <code>verify.sh</code>
+word-splits, so a folder name containing a space cannot be protected from the executor at
+all.</li>
+<li><code>docs/</code> now holds Gantry's own working files: its work-package ledger
+(<code>docs/STATE.md</code>, imported by <code>CLAUDE.md</code>, written by <code>scribe</code>),
+plus two markdown files that are neither Gantry's templates nor handbook pages —
+<code>docs/gantry-feedback.md</code> (defects found while using the harness, written to be
+carried upstream into the Gantry repo) and <code>docs/gantry-log.md</code> (a running log, newest
+first, of issues hit using it). Both are referenced from
+<a href="0024-delegation-runs-on-gantry.html">ADR 0024</a> and from
+<a href="../STATUS.html">STATUS.html</a> rather than linked from <code>handbook/index.html</code>,
+since they are not handbook pages.</li>
+<li><code>.gantry/</code> itself needed no change for this move: its own references to
+<code>docs/</code> are its generic "<code>docs/</code> is protected" statements, which are now
+simply correct rather than incidentally correct.</li>
+<li><code>CLAUDE.md</code> carries a section saying which folder is whose, that
+<code>handbook/STATUS.html</code> and not <code>docs/STATE.md</code> is the project's own
+handoff, and that ADRs stay at <code>handbook/decisions/*.html</code> — so a future
+<code>scribe</code> run is never briefed to open a second decisions directory under
+<code>docs/</code>.</li>
+</ul>
+
+<h2 id="alternatives">Alternatives</h2>
+
+<ul>
+<li><strong>Patch Gantry's own <code>wp.sh</code> and agent files in place to point elsewhere.</strong>
+Rejected — <code>.gantry/</code> is overwritten wholesale by <code>install --update</code>, so a
+patch to it rots silently on the next reinstall with no warning that it was ever applied.</li>
+<li><strong>Keep deleting the Gantry pieces that write to <code>docs/</code>, as ADR 0024
+did.</strong> Rejected — that is exactly what left <code>.gantry/ORCHESTRATOR.md</code> telling
+sessions to dispatch a <code>scribe</code> agent that had been deleted, a dangling reference
+rather than a resolved one. Deleting pieces one at a time as they collide does not converge; it
+accumulates small lies about what the harness actually does.</li>
+</ul>
+</main>
+</body>
+</html>

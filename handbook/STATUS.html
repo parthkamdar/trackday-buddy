@@ -11,15 +11,17 @@
 <main>
 <h1 id="status">Status</h1>
 
-<p>Updated: <strong>2026-12-05</strong> · Machine: ubuntu · Branch: main ·
-<strong>767 tests green</strong> — <code>:core</code> 469, <code>:format</code> 88,
-<code>:replay</code> 105, <code>:app</code> 105, 0 failures, 0 skipped, plus
-<code>checkNoAndroidAll</code>. Run with <strong><code>--rerun-tasks</code></strong> and with the
-fixtures present, which is <a href="#a-fixture-is-a-change-to-the-tests">the only run that means
-anything</a>: <code>42 actionable tasks: 42 executed</code>. Counts read out of the JUnit XML, not
-off the console, and re-run here rather than taken on trust. <strong>Whether <code>main</code> is
-pushed: check, do not read it here</strong> — <code>git ls-remote origin main</code> against
-<code>git rev-parse HEAD</code>, because the local tracking ref lies in both directions.</p>
+<p>Updated: <strong>2026-12-07</strong> · Machine: ubuntu · Branch: main ·
+<strong>847 tests green, across 97 suites</strong> — <code>:core</code> 494, <code>:app</code> 154,
+<code>:replay</code> 111, <code>:format</code> 88, 0 failures, 0 skipped, plus
+<code>checkNoAndroidAll</code> and, as of 2026-12-07, <code>:app:lintDebug</code> (below). Run with
+<strong><code>--rerun-tasks</code></strong> and with the fixtures present, which is
+<a href="#a-fixture-is-a-change-to-the-tests">the only run that means anything</a>:
+<code>51 actionable tasks: 51 executed</code> — nothing served from cache. Counts read out of the
+JUnit XML, not off the console, and re-run here rather than taken on trust. <strong>Whether
+<code>main</code> is pushed: check, do not read it here</strong> — <code>git ls-remote origin
+main</code> against <code>git rev-parse HEAD</code>, because the local tracking ref lies in both
+directions.</p>
 
 <div class="status-card">
 <p><strong id="a-fixture-is-a-change-to-the-tests">A new fixture is a change to the tests, and
@@ -90,11 +92,18 @@ the build.</strong> The documented gate then fails loudly; an <em>unqualified</e
 everything builds and the map draws from geometry and says why.</li>
 </ol>
 
-<pre><code class="language-bash">./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code></pre>
-<p>All four modules must appear. And <strong>always with the cache bypassed after adding or
+<pre><code class="language-bash">./gradlew :core:test :format:test :replay:test :app:testDebugUnitTest :app:lintDebug checkNoAndroidAll</code></pre>
+<p>All four modules must appear. <strong><code>:app:lintDebug</code> joined the gate 2026-12-07</strong>
+— the task-graph delta between <code>./gradlew check</code> (what CI runs) and this gate was
+measured and found to be entirely <code>:app:lint*</code>, and lint is the only check in this repo
+that catches an API-level call that compiles cleanly and then throws
+<code>NoSuchMethodError</code> on the device. It caught <code>setIntervalMillis</code> (API&nbsp;33)
+against the Note&nbsp;10 (API&nbsp;31) — a work package could have merged carrying exactly that
+with a green gate before this. Verified green at 31&nbsp;s cold before being added, so it failed
+nothing that already passed. And <strong>always with the cache bypassed after adding or
 changing a fixture</strong>, which is the run that tells the truth
 (<a href="#a-fixture-is-a-change-to-the-tests">above</a>):</p>
-<pre><code class="language-bash">./gradlew --rerun-tasks :core:test :format:test :replay:test :app:testDebugUnitTest checkNoAndroidAll</code></pre>
+<pre><code class="language-bash">./gradlew --rerun-tasks :core:test :format:test :replay:test :app:testDebugUnitTest :app:lintDebug checkNoAndroidAll</code></pre>
 
 <p>Ritual: <code>git pull --rebase &amp;&amp; git lfs pull</code>, read this file; at the end
 update it, write an ADR if a real decision was made, commit everything including WIP, push
@@ -105,15 +114,18 @@ the ordered list of what to build with state is the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a>, which
 <em>Next</em> mirrors.</p>
 
-<p><strong>Budget: about 4,000 words, and this file is at ~6,600 — further over than it has ever
-been, and said here rather than left for a reader to discover.</strong> It was ~5,100 before
-2026-12-05. The third trackday is the largest single result this project has had and its section
-is ~900 words; the rest of the growth is the five new defects it exposed. Paying for it, the
-odometer-ride, tiled-map, lost-rides and smaller-things sections were cut to their load-bearing
-sentences, and their detail is in <a href="16-what-we-measured.html">16</a>, ADR 0022 and
+<p><strong>Budget: about 4,000 words, and this file is at ~7,350 — worse than the ~6,600 it was
+before this update, not better, and said here rather than left for a reader to discover.</strong>
+This update added the Gantry switch, the docs/→handbook/ move, two UI fixes, the Compose landing,
+three unverified items and two open questions — all load-bearing, none cut to make room. <strong>
+The pruning this file's own rule calls for every session did not happen this pass</strong>: moving
+the older half of the defect table onto the Notion board, and cutting <em>Next</em> and
+<em>Open questions</em> back to what the board does not already say, is real editorial work still
+owed. The odometer-ride, tiled-map, lost-rides and smaller-things sections are still cut to their
+load-bearing sentences, with detail in <a href="16-what-we-measured.html">16</a>, ADR 0022 and
 <a href="15-android-build-and-install.html">15</a>. <strong>What should go next, in order:</strong>
-<em>Open questions</em> and <em>Next</em>, which are the board's columns restated at length and
-duplicate it; then the older half of the defect table, once those rows are items on the board.
+the older half of the defect table, once those rows are items on the board; then
+<em>Open questions</em> and <em>Next</em>, trimmed to what the board does not already carry.
 <strong>What must not be cut:</strong>
 <a href="#a-fixture-is-a-change-to-the-tests">the fixture-and-cache card</a>,
 <a href="#cold-start">Cold start</a>, <a href="#the-product-in-one-read">the product summary</a>
@@ -147,6 +159,60 @@ reference <em>at a track</em> — and the app says so rather than showing a blan
 detection at a short Indian kart track is not a solved problem being re-done.</p>
 
 <h2 id="now">Now</h2>
+
+<h3 id="delegation-moved-to-gantry">Delegation moved to Gantry, and engineering docs moved to handbook/</h3>
+
+<p><strong>2026-12-07.</strong> <code>.handoff/</code> is deleted; delegation now runs on
+<a href="decisions/0024-delegation-runs-on-gantry.html">Gantry</a>, a harness Parth wrote himself
+(work packages in <code>packages/</code>, a <code>wp.sh</code> lifecycle, a <code>verify.sh</code>
+gate, six Claude subagents in <code>.claude/agents/</code>, an external CLI as executor).
+<strong>No work package has been dispatched to an executor yet</strong> —
+<a href="../docs/gantry-log.md">docs/gantry-log.md</a>'s every entry so far is from inspecting the
+harness, not using it. Gantry wanted the name <code>docs/</code> for its own handoff files, which
+this project already owned for hand-written HTML; <a
+href="decisions/0025-docs-belongs-to-gantry-engineering-documentation-is-handbook.html">Parth's
+call</a> was to give it up. <strong>Every engineering page you are reading moved from
+<code>docs/</code> to <code>handbook/</code></strong> — this file included — and <code>docs/</code>
+now holds only Gantry's own <code>STATE.md</code> plus two markdown files that are not handbook
+pages: <a href="../docs/gantry-feedback.md">gantry-feedback.md</a> (ten defects found running
+Gantry here, written to go upstream into the Gantry repo) and
+<a href="../docs/gantry-log.md">gantry-log.md</a> (a running log, newest first).</p>
+
+<div class="status-card">
+<p><strong>Every integrity guarantee Gantry provides is enforced on the developer's own machine,
+not server-side, and that is structural rather than a config gap</strong> — <code>wp.sh</code> has
+no <code>git push</code> call, and <code>accept</code> deletes the baseline tags
+<code>verify.sh</code> reads from. The first server-side check anything gets is on the trunk,
+after the merge. <a href="decisions/0024-delegation-runs-on-gantry.html">ADR 0024</a> and <a
+href="../docs/gantry-feedback.md">gantry-feedback.md</a> §D8 have the detail; the mitigation in
+force is <code>GANTRY_STAGE_ACCEPT="human"</code> — nothing merges without Parth's yes.</p>
+</div>
+
+<h3 id="two-ui-bugs-from-the-pixel">Two UI bugs reported from the Pixel, both fixed</h3>
+
+<p><strong>Reported 2026-12-06, fixed 2026-12-07.</strong> The on-screen keyboard covered the
+field being typed into on the setup guide. Cause was a pairing:
+<code>MainActivity</code> calls <code>enableEdgeToEdge()</code>, and an edge-to-edge window is
+never resized for the IME, so <code>android:windowSoftInputMode="adjustResize"</code> did nothing
+and the column's scroll had nothing further to scroll to. Fixed with
+<code>Modifier.imePadding()</code> in
+<code>app/src/main/kotlin/com/trackdaybuddy/app/screens/AppShell.kt</code>, applied once because
+every screen draws inside that Scaffold. Guarded by
+<code>app/src/test/kotlin/com/trackdaybuddy/app/screens/KeyboardInsetGuardTest.kt</code>, which
+reads source rather than pixels — it fails if the fix is removed, not if it stops working.</p>
+
+<p>Second: there was no way to re-run the GPS capability probe once setup was complete, because it
+was reachable only as setup step <code>PHONE_CHECK</code>. A low-emphasis "Check GPS now" control
+was added to the record screen. <strong>It has never been pressed on a phone</strong> — the wiring
+is verified only by the compiler and the same guard test, because the probe needs open sky. See
+<a href="#unverified">Unverified</a>.</p>
+
+<h3 id="the-ui-is-now-compose">The UI is now Compose and Material 3</h3>
+
+<p><a href="decisions/0023-the-ui-moves-to-compose-and-material-3.html">ADR 0023</a> is no longer
+only a decision — the record and debrief screens are built in it. <strong>Which Material&nbsp;3
+version is still open and Parth's</strong>: 1.4.0 stable without Expressive, 1.5.0-rc01 with it, or
+waiting for 1.5.0 stable.</p>
 
 <h3 id="aruani-on-the-pixel">Aruani on the Pixel — the distance shortfall does not reproduce, and the defect has moved</h3>
 
@@ -320,7 +386,7 @@ his phone was <strong>tethered and driven over adb while he was using it</strong
 <code>adb install -r</code> kills a running app with no sign to the rider; and <strong>two
 installs carried the same name and icon</strong>.</p>
 
-<h3 id="two-smaller-things">Two smaller things, and one decision</h3>
+<h3 id="two-smaller-things">Two smaller things</h3>
 
 <ul>
 <li><code>558e728</code> — <strong><code>tdb fixes</code> gained a provider column and a working
@@ -334,16 +400,20 @@ so a friend handed the phone indoors could not name their recordings (new
 <code>application/octet-stream</code> at all</strong>, where <code>ShareProvider</code>'s KDoc had
 asserted the opposite. Export is now verified end to end on hardware with bytes hashed at every
 step (<a href="15-android-build-and-install.html">15</a>).</li>
-<li><strong>The UI moves to Jetpack Compose with Material&nbsp;3</strong> — Parth's call,
-<a href="decisions/0023-the-ui-moves-to-compose-and-material-3.html">ADR 0023</a>. Not a reversal;
-what was wrong is that <code>CLAUDE.md</code> and <a href="11-engineering.html#2-modules">11 §2</a>
-stated plain views as <em>the architecture</em>. <strong>Which Material&nbsp;3 version is open and
-his.</strong></li>
 </ul>
 
 <h3 id="unverified">Unverified — must not be written up as done</h3>
 
 <ul>
+<li><strong>The landscape record screen is unusable — a genuine defect, not a gap in testing.</strong>
+In landscape the chips do not render and Start stays disabled. Found by the architect session
+while verifying the two Pixel fixes above, on the Pixel; never reported by a rider, never fixed, no
+issue filed.</li>
+<li><strong>Dark mode has never been tested on the device.</strong> It needs a display setting
+changed on the user's phone, which was declined without being explicitly asked for.</li>
+<li><strong>The "Check GPS now" control on the record screen has never been pressed on a
+phone.</strong> Added 2026-12-07 (<a href="#two-ui-bugs-from-the-pixel">above</a>); the probe needs
+open sky, so only the compiler and a source-reading guard test have exercised the wiring.</li>
 <li><strong>Pinch-to-zoom on the map.</strong> <code>adb shell input</code> cannot drive two
 fingers, so that path has been read and never run. Drag, double-tap, the buttons, the style switch
 and the ceiling behaviour have all been driven on the device.</li>
@@ -395,7 +465,7 @@ lap reference, which no road ride can give.</li>
 
 <h3 id="decisions-already-taken">Decisions already taken</h3>
 
-<p>ADRs 0013–0016, 0019, 0021, 0022 and 0023 are accepted, in
+<p>ADRs 0013–0016, 0019, 0021, 0022, 0023, 0024 and 0025 are accepted, in
 <a href="decisions/">decisions/</a>. The one that changes how you read the code:
 <strong>0016</strong> — and <strong>2026-12-05 found its limit</strong>, since a multi-lap span
 passes every test it applies (defect table). <strong>0017, 0018 and 0020 are proposed and all
@@ -539,6 +609,21 @@ listed all nine as blocked and that cost build time.</li>
 <p>Parth's to decide, and on the board. Nothing in <code>handbook/</code> decides any of them.</p>
 
 <ul>
+<li><strong>The lap-timing accuracy gate may no longer fit the primary device's sample rate.</strong>
+<code>MAX_TIMEABLE_MEDIAN_ACCURACY_M = 12.0</code> in
+<code>core/src/main/kotlin/com/trackdaybuddy/core/session/SessionTrust.kt</code> was derived at
+1&nbsp;Hz on the Note&nbsp;10. The Pixel&nbsp;10 records at roughly 2&nbsp;Hz. Two of the three
+Aruani track sessions of 2026-12-05 were refused lap times by this gate, one of them missing by
+0.24&nbsp;m. <strong>Parth's instruction: leave the threshold, treat this as a point to verify with
+further data.</strong> Not proposed here, and not a defect — recorded so it is visible.</li>
+<li><strong>The Aruani centreline has a kink that is not where the car went.</strong> In
+<code>tracks/aruani-grid.tdbtrack</code>, the centreline comes from OSM way 956134919
+(65 points, 809&nbsp;m total). The segment from s=686&nbsp;m to s=809&nbsp;m is a single 123&nbsp;m
+straight chord that strays up to 13.5&nbsp;m from the line actually ridden; every other segment
+stays within 8.7&nbsp;m. s=686 sits essentially on the start/finish line. <strong>The fix is to
+rebuild the centreline from the eight clean ridden laps rather than patch OSM — engineering work
+for a later package, not for this session.</strong> <code>tracks/</code> is protected and is not
+documentation's to edit.</li>
 <li><strong>May any metric be un-suppressed, and which?</strong> New 2026-12-05.
 <code>MetricValidation.VALIDATED</code> is empty by design (<a href="decisions/0008-build-and-validation-are-separate-tracks.html">ADR 0008</a>).
 Today is the strongest evidence this project has for <strong>distance at a track</strong> — chord

@@ -30,7 +30,7 @@
 </table>
 <p><code>STATUS.html</code> is the handoff. If only one thing is updated at the end of a session, it is this one.</p>
 <hr>
-<h2 id="2-docsstatusmd">2. <code>handbook/STATUS.html</code></h2>
+<h2 id="2-handbookstatushtml">2. <code>handbook/STATUS.html</code></h2>
 <p>Short, current, no history. Git holds the history.</p>
 <p><strong>Hard limit: about 4,000 words.</strong> Not a style note — an enforceable one. This file reached 967 lines by being appended to every session and never pruned, at which point the onboarding it exists to provide cost ~15k tokens and nobody read to the end. Pruning is part of updating it: a session that adds to the top takes something off the bottom.</p>
 <p><strong>Why words and not lines, corrected 2026-11-15.</strong> This section said <em>200 lines</em>, which was a markdown-era measure and stopped meaning anything when <code>handbook/</code> became HTML — one paragraph is one line, and the file has been three to four times over that count for weeks without anyone treating it as the breach it technically was. The quantity that matters is how much an agent has to read before it can start, so the budget is stated in words, and <code>STATUS.html</code> states its own current figure at the top so a reader can see the overrun rather than discover it.</p>
@@ -109,7 +109,7 @@ Date · Status: proposed | accepted | superseded by NNNN
 <p>Then read <code>handbook/STATUS.html</code>. That is the entire onboarding.</p>
 <p><strong>End of every session, without exception:</strong></p>
 <ol>
-<li>Update <code>handbook/STATUS.html</code> — Now / In flight / Next / Blocked / Open questions, and <strong>prune it back under the word budget in <a href="#2-docsstatusmd">§2</a></strong>. <em>Done</em> holds only what changes how you read the code today; the record of every finished item is the Notion board, and the history is <code>git log</code>.</li>
+<li>Update <code>handbook/STATUS.html</code> — Now / In flight / Next / Blocked / Open questions, and <strong>prune it back under the word budget in <a href="#2-handbookstatushtml">§2</a></strong>. <em>Done</em> holds only what changes how you read the code today; the record of every finished item is the Notion board, and the history is <code>git log</code>.</li>
 <li><strong>Move the Notion board as well.</strong> A session that finishes or changes what is being built updates the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">roadmap board</a> too. <code>STATUS.html</code> mirrors the board's running order so an agent can start without Notion; the board is where state lives, and nothing in a git repo reminds you to touch it.</li>
 <li>Write an ADR if a real decision was made.</li>
 <li>Commit everything, including work in progress. A <code>wip:</code> commit on a branch is infinitely better than uncommitted work stranded on the other machine.</li>

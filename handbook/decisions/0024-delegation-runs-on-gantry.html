@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0024 — Delegation runs on Gantry</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0024--delegation-runs-on-gantry">0024 — Delegation runs on Gantry</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth's call, 2026-12-07.</strong></li>
+<li><strong>Decided by:</strong> Parth. It is which harness governs every future work package,
+and whether an executor's diff can be trusted without a human reading it.</li>
+<li><strong>Changes:</strong> <code>CLAUDE.md</code> (imports <code>.gantry/ORCHESTRATOR.md</code>),
+<code>AGENTS.md</code> (rewritten around work packages, pointing at
+<code>.gantry/EXECUTOR.md</code> for process), <code>.github/workflows/ci.yml</code>.</li>
+<li><strong>Deletes:</strong> all of <code>.handoff/</code>. Its three completed packets stay in
+<code>git log</code>; their state belongs on the Notion board, not in the tree.</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p>The project had one delegation harness, <code>.handoff/</code>: a packet directory, an
+allowlist, a protected-paths file, a baseline tag, and <code>scripts/guard-packet.sh</code> run in
+CI. Gantry 2.0.0 — a harness Parth wrote himself, covering the same ground for any project — was
+installed alongside it on an evaluation branch (<code>gantry-install</code>, see
+<code>RESULT.md</code>'s install report) without being switched on, specifically so the two could
+be compared before either was touched.</p>
+
+<p>They turned out to be the same system, down to the reasoning: both put tests in first as the
+specification, both forbid the implementer from touching them, both judge the diff mechanically
+against a file allowlist and a protected list. Running both would not be redundant, it would be
+incoherent — two protected lists and two executor contracts judging one diff, and Gantry's gate
+voiding any change under <code>docs/</code> while this project's session ritual required updating
+<code>docs/STATUS.html</code> inside it. Only one could be authoritative.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>Gantry is in force and <code>.handoff/</code> is deleted, not kept as a comparison or an
+evaluation.</strong> <code>CLAUDE.md</code> imports <code>.gantry/ORCHESTRATOR.md</code>, which is
+the whole activation Gantry's own installer describes. <code>scripts/guard-packet.sh</code> stays
+in CI but is now a no-op: it exits 0 immediately on any branch not named <code>packet/*</code>,
+which is every branch Gantry produces.</p>
+
+<p>Three conflicts between Gantry's defaults and this project's rules were resolved rather than
+left standing:</p>
+
+<ul>
+<li>The <code>scribe</code> subagent was deleted — from <code>.claude/agents/</code>,
+<code>.gantry/agents/</code> and the MANIFEST. Its job was rewriting <code>docs/STATE.md</code> and
+writing <code>docs/decisions/*.md</code> as markdown, and <code>docs/</code> at that point was
+hand-written HTML owned by a separate session. (Superseded by
+<a href="0025-docs-belongs-to-gantry-engineering-documentation-is-handbook.html">ADR 0025</a>,
+below, which restores it once <code>docs/</code> is actually Gantry's.)</li>
+<li><code>.handoff/*</code> was removed from <code>GANTRY_PROTECTED</code>, which by the time
+<code>.handoff/</code> was deleted had nothing left to protect.</li>
+<li><code>AGENTS.md</code> rule 5 forbids the executor writing under the documentation folder at
+all — Gantry's own base protection already enforced this, but the project's own rule says so in
+its own words rather than relying on Gantry's config staying correct.</li>
+</ul>
+
+<h2 id="consequences">Consequences</h2>
+
+<div class="status-card">
+<p><strong>Every integrity guarantee Gantry provides is now enforced on the developer's own
+machine, by the same process that invoked the agent being graded — and that is a structural
+property of the harness, not a configuration gap this project could close.</strong>
+<code>.gantry/wp.sh</code> contains no <code>git push</code> calls: <code>start</code> cuts a
+package branch locally, and <code>accept</code> fast-forward-merges it into the trunk and
+<strong>deletes both baseline tags</strong> — the tags <code>verify.sh</code> reads from, the thing
+that makes the package config unforgeable, never leave the machine and are destroyed on accept.
+No CI system ever re-checks a package; the first server-side check anything gets is on the trunk,
+<em>after</em> the merge. This is recorded, not fixed, in
+<a href="../../docs/gantry-feedback.md">docs/gantry-feedback.md</a> §D8 — carried upstream rather
+than patched here, because <code>wp.sh</code> is Gantry's and is replaced on every
+reinstall.</p>
+</div>
+
+<ul>
+<li><code>GANTRY_STAGE_ACCEPT="human"</code> is the mitigation in force today: nothing merges a
+package without Parth's explicit yes, which is the one gate that still happens off the machine
+being graded — in Parth's head rather than in CI.</li>
+<li>CI enforces nothing of Gantry's gate. <code>guard-packet.sh</code> running as a no-op on every
+branch Gantry produces means the project's "enforce, don't trust" principle
+(<a href="../00-principles.html">00</a>) now rests entirely on a local script and the human accept
+step, where under <code>.handoff/</code> it also ran server-side.</li>
+<li>The six subagents (<code>scout</code>, <code>packager</code>, <code>test-reviewer</code>,
+<code>verifier</code>, <code>diagnoser</code>, <code>scribe</code>) and the executor CLI
+(<code>agy</code>) are on disk and configured, but <strong>no work package has been dispatched to
+an executor yet</strong> — see <a href="../../docs/gantry-log.md">docs/gantry-log.md</a>, whose
+every entry so far comes from inspecting the harness rather than using it for real work. That
+caveat is Gantry's own and is repeated here rather than left to go stale.</li>
+</ul>
+
+<h2 id="alternatives">Alternatives</h2>
+
+<ul>
+<li><strong>Keep <code>.handoff/</code>, treat Gantry as an evaluation only.</strong> Rejected —
+<code>.handoff/</code>'s CI-side guard was its one advantage and Gantry does not yet have an
+equivalent; but running an evaluation harness alongside a production one on the same repo is how a
+session ends up following the wrong one by accident, which is the failure mode this decision
+exists to close off.</li>
+<li><strong>Run both, with a written rule for which applies when.</strong> Rejected by the install
+report itself: two protected lists and two executor contracts over one diff is not resolvable by a
+rule, because both systems claim the same ground (test-first, implementer-can't-touch-tests,
+mechanical diff judging).</li>
+</ul>
+</main>
+</body>
+</html>
