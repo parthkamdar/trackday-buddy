@@ -38,6 +38,7 @@ import com.trackdaybuddy.app.components.CautionCard
 import com.trackdaybuddy.app.components.EmbeddedView
 import com.trackdaybuddy.app.theme.semantic
 import com.trackdaybuddy.app.ui.MapView
+import com.trackdaybuddy.app.ui.StartFinishText
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -140,7 +141,7 @@ private fun Controls(c: MapController) {
                 }
                 if (!c.failed) {
                     TextButton(onClick = c::togglePlacing) {
-                        Text(stringResource(if (c.placing) R.string.map_place_cancel else R.string.map_place))
+                        Text(stringResource(StartFinishText.button(c.existingStartFinish, c.placing)))
                     }
                 }
             }

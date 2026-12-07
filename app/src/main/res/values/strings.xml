@@ -136,6 +136,9 @@
     <string name="map_place_not_moving">You were not moving anywhere near there. Pick a spot on the loop.</string>
     <string name="map_place_saved">Saved to %1$s</string>
     <string name="map_place_saved_note">%1$s — this track now times your sessions here.</string>
+    <string name="map_move">Move start/finish</string>
+    <string name="map_move_saved">Start/finish moved on %1$s</string>
+    <string name="map_move_saved_note">%1$s — laps here are now timed from the new line.</string>
     <string name="map_no_imagery">No map imagery in this build, so the map draws the line alone.</string>
     <string name="map_metered">Map imagery is off on mobile data until you say so.</string>
     <string name="map_load_imagery">Load map imagery</string>

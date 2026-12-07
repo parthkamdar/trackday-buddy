@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.trackdaybuddy.app.ui.MapView
 import com.trackdaybuddy.app.ui.PlacementSummary
+import com.trackdaybuddy.app.ui.StartFinishText
 import com.trackdaybuddy.core.geo.Vec3
 import com.trackdaybuddy.core.map.GeoBounds
 import com.trackdaybuddy.core.map.MapLine
@@ -19,7 +20,7 @@ import com.trackdaybuddy.core.track.StartFinishPlacement
 import com.trackdaybuddy.core.track.TrackMatch
 import com.trackdaybuddy.format.LogReader
 import com.trackdaybuddy.format.track.TrackDefinition
-import com.trackdaybuddy.format.track.TrackSource
+import com.trackdaybuddy.format.track.TrackLine
 import java.io.File
 
 /**
@@ -59,6 +60,7 @@ internal class MapController(private val context: Context) {
         private set
     var savedMessage: Pair<String, String>? by mutableStateOf(null)
         private set
+    val existingStartFinish: TrackLine? get() = matchedTrack?.startFinish
 
     /** The view, once the screen has made it. Set by the AndroidView factory. */
     var view: MapView? = null
@@ -68,7 +70,7 @@ internal class MapController(private val context: Context) {
         }
 
     private var session: Session? = null
-    private var matchedTrack: TrackDefinition? = null
+    private var matchedTrack: TrackDefinition? by mutableStateOf(null)
     private var pending: StartFinishPlacement.Placement? = null
     private var rideBounds: GeoBounds? = null
     private var imageryStarted = false
@@ -192,22 +194,18 @@ internal class MapController(private val context: Context) {
 
     fun save() {
         val placement = pending ?: return
-        val base = matchedTrack ?: TrackDefinition(
-            id = "ride-%d".format(System.currentTimeMillis() / 1000),
-            name = "Loop from this ride",
-            source = TrackSource.MANUAL,
-            notes = "Placed by hand on the phone. Not a surveyed circuit.",
+        val result = StartFinishSave.apply(
+            matchedTrack,
+            placement.line,
+            "ride-%d".format(System.currentTimeMillis() / 1000),
         )
-        val track = base.copy(
-            startFinish = placement.line,
-            sourceDetail = "start/finish placed by hand on the phone",
-        )
-        val file = TrackStore(context).save(track)
+        val file = TrackStore(context).save(result.track)
+        matchedTrack = result.track
         placing = false
         pending = null
         panel = null
         view?.proposed = null
-        savedMessage = context.getString(R.string.map_place_saved, track.name) to
-            context.getString(R.string.map_place_saved_note, file.name)
+        savedMessage = context.getString(StartFinishText.savedTitle(result.existing), result.track.name) to
+            context.getString(StartFinishText.savedNote(result.existing), file.name)
     }
 }
