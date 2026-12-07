@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0026 — The orchestrating thread writes the tests under Gantry</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0026--the-orchestrating-thread-writes-the-tests-under-gantry">0026 — The orchestrating thread writes the tests under Gantry</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth's call, 2026-12-07.</strong></li>
+<li><strong>Decided by:</strong> Parth. It overrides a rule in
+<a href="../../.gantry/ORCHESTRATOR.md">.gantry/ORCHESTRATOR.md</a> §1, and that rule binds every
+session working on this project.</li>
+<li><strong>Changes:</strong> nothing on disk. <code>gantry.config</code> already reads
+<code>GANTRY_STAGE_TESTS="human"</code>; this ADR records what that word was settled to mean here,
+so a future session reads the override rather than rediscovering it.</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p><code>.gantry/ORCHESTRATOR.md</code> §1 states plainly: "The master never writes implementation or
+test code." That clause carries its own exception — "unless the user says so for a specific task" —
+and Gantry's <code>GANTRY_STAGE_TESTS</code> only offers three values: <code>executor</code>,
+<code>human</code>, <code>skip</code>. None of them names what this project actually does: the
+orchestrating Claude thread (the architect, in <code>.gantry/ORCHESTRATOR.md</code>'s own terms)
+writes the tests, not an executor, and not Parth typing at a keyboard.</p>
+
+<p><code>tests=executor</code> was tried for one commit and reverted. The reasoning, recorded in
+<a href="../../docs/gantry-log.md">docs/gantry-log.md</a> entry 15: the thing <code>wp/&lt;WP&gt;/tests</code>
+plus <code>GANTRY_TEST_FILE_RE</code> guard against is an executor <em>tampering</em> with a test it
+wrote. That is not the risk here. The risk is a <strong>misread package</strong> — tests and
+implementation drawn from one reading of the spec, agreeing with each other and not with the spec,
+so the gate goes green on the wrong behaviour. Gantry's <code>human</code> setting is the one that
+actually holds against that risk, because it means "the tests arrive from outside the executor
+dispatch" — it just reads, misleadingly, as "Parth types them."</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>"Human" in <code>GANTRY_STAGE_TESTS="human"</code> means the orchestrating Claude thread,
+not Parth.</strong> The orchestrating thread writes the tests, under the <code>.gantry/ORCHESTRATOR.md</code>
+§1 exception, granted once, for all of this work, rather than per task. Parth's manual role is
+checking visual and flow changes on the device — the thing no JVM gate can see
+(<a href="../../.gantry/ORCHESTRATOR.md">§6a</a>'s <code>accept=human</code> stage, separately).</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li>Gantry's config vocabulary still says "human" where the truth is "not the executor." A fourth
+value, or renaming <code>human</code> to <code>external</code>, would say what is true — recorded as
+open in <code>docs/gantry-log.md</code> entry 15, upstream material for the Gantry repo, not a change
+this project can make to its own copy of <code>wp.sh</code>.</li>
+<li>This does not touch <code>accept=human</code>, which is Parth's own gate and unrelated: one says
+who writes the tests, the other says who merges.</li>
+<li><code>test-reviewer</code>'s job is unchanged and, if anything, more load-bearing under this
+reading: WP-001 is the one data point so far, and it caught a real design defect
+(<a href="../STATUS.html#wp-001-the-first-package-through-gantry">STATUS</a>) in tests written by the
+same thread that wrote the design — which is the exact failure mode a misread package produces.</li>
+</ul>
+
+<h2 id="alternatives">Alternatives</h2>
+
+<ul>
+<li><strong>Keep <code>tests=executor</code>.</strong> Rejected after one commit — reverted because
+it protects against the wrong failure mode (tampering, not a shared misreading) for a package
+authored by the same thread that would also write the tests.</li>
+<li><strong>Have Parth write the tests, as <code>human</code> literally reads.</strong> Not attempted
+— Parth has no time budget for writing Kotlin test files per package, and nothing about the stated
+risk requires Parth specifically; it requires a second, independent reading of the spec, which the
+test-reviewer subagent already supplies.</li>
+</ul>
+</main>
+</body>
+</html>
