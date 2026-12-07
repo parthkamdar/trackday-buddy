@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0027 — An unusable start time is labelled, not invented</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0027--an-unusable-start-time-is-labelled-not-invented">0027 — An unusable start time is labelled, not invented</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted, 2026-12-07</strong> — made implicitly in WP-002's
+implementation, recorded here because the architect session flagged it as a rule rather than a
+one-off UI choice, and Parth agreed.</li>
+<li><strong>Decided by:</strong> Parth, on the architect session's recommendation.</li>
+<li><strong>Changes:</strong> nothing further on disk. The behaviour already shipped in
+<code>055377c</code> (<a href="../STATUS.html#wp-002-sessions-grouped-by-day">STATUS</a>); this ADR
+records why it is the rule, not an incidental property of one screen.</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p>WP-002 grouped the sessions list by the local date of each session. <code>SessionGroups</code>
+needs a date for every row, and <code>SessionCatalog.startOf</code> returns <code>0L</code> for a
+capture attempt that never recorded a usable start time. <code>0L</code> parses as 1 January 1970,
+which is a real, groupable date — nothing stops a naive implementation from filing the row there.</p>
+
+<p>That would be worse than it sounds for this specific case: a session with no start time is
+typically a recording that saved nothing, which is exactly the row a rider needs to see and act on.
+1970 sorts to the very end of a newest-first list, inside a day group that starts collapsed. Filing
+it there both states something false (the ride did not happen in 1970) and hides the row from the
+rider who most needs to find it.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>When the data needed to place a row cannot be established, the row is labelled as
+unplaceable rather than given an invented placement.</strong> <code>SessionGroups</code> puts every
+session with <code>startedAtMs &lt;= 0</code> into one group named <code>"Date unknown"</code>,
+sorted last by position rather than by a fabricated timestamp, and that group is never
+auto-collapsed by the "collapse everything except the newest" rule — a rider must be able to see it
+without first discovering it exists.</p>
+
+<p>This is the same shape as <a href="0016-a-session-states-how-far-it-may-be-believed.html">ADR
+0016</a>'s <code>Value</code> vs. <code>Suppressed</code> split for metrics, applied to a date
+instead of a measurement: the app says what it does not know, instead of rendering a number (or a
+date) that looks exactly like one it does.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li>Any future view that groups or sorts by a value that can be absent — a lap's end time, a
+metric's timestamp, a track's recorded date — should ask the same question before picking a
+sentinel: does the sentinel read as real data, and does the UI's own collapse/sort rules then bury
+it. <code>0L</code>/epoch is the recurring trap, because it is a valid-looking date rather than an
+obviously-wrong one.</li>
+<li>Adds one small testable surface: <code>SessionGroupsTest</code> covers the undated group's
+position and its non-collapsibility directly, with plain <code>Long</code>s and no Android
+dependency.</li>
+<li>Does not generalise to a rule about every missing value in the app — only to values that would
+otherwise be placed among real ones and read as one of them. A missing lap count already renders as
+"—" rather than <code>0</code>, by existing convention; this ADR gives the same instinct a name for
+groupable dates.</li>
+</ul>
+
+<h2 id="alternatives">Alternatives</h2>
+
+<ul>
+<li><strong>File at epoch (1 Jan 1970) and let it sort to the bottom.</strong> Rejected: true as far
+as it goes (it does sort last), but the group header would say "Thu, 1 Jan 1970" next to a real
+session count, which is a specific false claim, not just an absence of one. The existing
+"Date unknown" collapsed-by-default group would also have swallowed the one row a rider is most
+likely to be looking for.</li>
+<li><strong>Use the manifest's <code>startedAtEpochMs</code> as a fallback before giving up.</strong>
+Not available here — a session with no usable start time has nothing more reliable to fall back
+to; that is what "no usable start time" means for this field. (A related but separate fragility —
+the app preferring a log's filename over its manifest's <code>startedAtEpochMs</code> when both
+exist — is tracked on the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion
+board</a>, not here.)</li>
+</ul>
+</main>
+</body>
+</html>

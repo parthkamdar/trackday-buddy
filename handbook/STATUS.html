@@ -12,7 +12,7 @@
 <h1 id="status">Status</h1>
 
 <p>Updated: <strong>2026-12-07</strong> · Machine: ubuntu · Branch: main ·
-<strong>863 tests green, across 99 suites</strong> — <code>:core</code> 494, <code>:app</code> 170,
+<strong>887 tests green, across 100 suites</strong> — <code>:core</code> 494, <code>:app</code> 194,
 <code>:replay</code> 111, <code>:format</code> 88, 0 failures, 0 skipped, plus
 <code>checkNoAndroidAll</code> and <code>:app:lintDebug</code> (below). Run with
 <strong><code>--rerun-tasks</code></strong> and with the fixtures present, which is
@@ -114,20 +114,22 @@ the ordered list of what to build with state is the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a>, which
 <em>Next</em> mirrors.</p>
 
-<p><strong>Budget: about 4,000 words, and this file is at ~7,000 — better than the ~7,350 it was
-before this update, but still not close, and said here rather than left for a reader to
-discover.</strong> This pass added WP-001 and the Aruani-times fix (both load-bearing), and pruned
-the defect table and two <em>Next</em> items: ten of twelve rows were already duplicated, almost
-word-for-word, as items on the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion
-board</a> under <em>Next</em> or <em>Backlog</em>, so they are cut here and pointed at, not kept
-twice. <strong>Still owed, in order:</strong> <em>Open questions</em> has at least three entries
-(the Compose version, ADR 0017's adoption, ADR 0018's fate) that duplicate board items the same
-way the defect table did, and should go the same way; the odometer-ride, tiled-map, lost-rides and
-smaller-things sections under <em>Now</em> are old enough to be ADR-and-<a href="16-what-we-measured.html">16</a>
-material rather than current status. <strong>What must not be cut:</strong>
-<a href="#a-fixture-is-a-change-to-the-tests">the fixture-and-cache card</a>,
-<a href="#cold-start">Cold start</a>, <a href="#the-product-in-one-read">the product summary</a>
-and <a href="#aruani-on-the-pixel">the Pixel trackday</a>.</p>
+<p><strong>Budget: about 4,000 words, and this file is at ~7,500 — up from ~7,000, because this
+pass added WP-002 (load-bearing) on top of what was already over, and said here rather than left
+for a reader to discover.</strong> Checked for a safe cut this pass: <em>Open questions</em>'
+Compose-version, ADR 0017 and ADR 0018 entries looked like candidates, but the matching
+<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a> rows only point
+back to this file rather than carrying the reasoning themselves — unlike the defect-table rows cut
+in the previous pass, which <em>were</em> duplicated elsewhere almost word-for-word. Cutting these
+three now would delete the only copy of that reasoning, not de-duplicate it. <strong>Still
+owed:</strong> the same three entries, once their reasoning has somewhere else to live (the ADR
+pages themselves are the natural home, since all three are proposals Parth has not yet decided);
+the odometer-ride, tiled-map, lost-rides and smaller-things sections under <em>Now</em> are old
+enough to be ADR-and-<a href="16-what-we-measured.html">16</a> material rather than current status.
+<strong>What must not be cut:</strong> <a href="#a-fixture-is-a-change-to-the-tests">the
+fixture-and-cache card</a>, <a href="#cold-start">Cold start</a>,
+<a href="#the-product-in-one-read">the product summary</a> and
+<a href="#aruani-on-the-pixel">the Pixel trackday</a>.</p>
 
 <h2 id="the-product-in-one-read">The product, in one read</h2>
 
@@ -231,6 +233,50 @@ review stage exists: the design and its first draft of tests were written by the
 
 <p><strong>The device check is outstanding</strong> — nothing in the JVM gate can see whether the
 button's label actually recomposes after a save. See <a href="#in-flight">In flight</a>.</p>
+
+<h3 id="wp-002-sessions-grouped-by-day">WP-002 — the sessions list groups by day, with collapsible headers</h3>
+
+<p><strong>Accepted and merged 2026-12-07.</strong> Commits: <code>bf277db</code> (tests),
+<code>055377c</code> (implementation), <code>ee64310</code> (changelog), plus the follow-up fix
+<code>319aa5f</code>. The sessions list is grouped by the local date of each session — newest day
+first, newest session first within a day. Each day gets a tappable header with the date and a
+session count; the newest day starts expanded, the rest start collapsed, held as a
+<code>Set&lt;String&gt;</code> in <code>rememberSaveable</code> so it survives rotation and process
+death. Rows inside a day show the time only; the delete confirmation still shows the full date and
+time. New pure object <code>SessionGroups</code>
+(<code>app/src/main/kotlin/com/trackdaybuddy/app/ui/SessionGroups.kt</code>), Android-free and
+generic over a <code>startedAtMs</code> selector, so ordering, zone boundaries and the undated
+group are all testable with plain <code>Long</code>s.</p>
+
+<p><strong>A session whose <code>startedAtMs</code> is <code>&lt;= 0</code> goes into one group
+labelled "Date unknown" that sorts last, rather than being filed under 1 Jan 1970.</strong>
+<code>SessionCatalog.startOf</code> returns <code>0L</code> for a capture attempt that never got a
+start time — these are recordings that saved nothing, exactly the rows a rider needs to see, and an
+invented date would both misstate what happened and bury the row in the oldest, collapsed-by-default
+group. See <a href="decisions/0027-an-unusable-start-time-is-labelled-not-invented.html">ADR
+0027</a>.</p>
+
+<p><strong>Deliberately not done:</strong> no "Today"/"Yesterday" headers (they depend on what
+<em>now</em> is, which drags a clock into pure logic); no year in the header (a known limitation
+once sessions span a new year); no best-lap-of-the-day in the header (summaries load
+asynchronously, so it needs its own suppression rule for a day whose summaries have not computed
+yet).</p>
+
+<p><strong>The follow-up fix <code>319aa5f</code>.</strong> WP-002 shipped <code>timeText</code>
+with a default value that re-parsed <code>whenText</code>. Every call site passed the value
+explicitly, so behaviour was correct on every path, but the default made the one test case written
+to catch a forgotten assignment unable to fail. The default is gone, so a missing
+<code>timeText</code> is now a compile error. It needed touching <code>Previews.kt</code>, which the
+package never listed in scope — four positional <code>SessionListItem(...)</code> constructions
+there relied on the default, which is why the executor added it rather than failing to compile.
+Parth chose to accept the package first and fix the one line on <code>main</code>, rather than void
+a run whose gate had passed and lose a green implementation over it.</p>
+
+<p><strong>Device checks outstanding</strong> — headers collapse and expand on tap, the newest day
+starts expanded and older days collapsed, collapse survives rotation, a cold start with several
+days opens with only the newest expanded, the header is comfortable to hit with a glove, and an
+undated group (if it ever appears) reads "Date unknown" and is not collapsed away when it is the
+only group. See <a href="#in-flight">In flight</a>.</p>
 
 <h3 id="the-aruani-times-were-not-a-bug">The three Aruani session times were not a bug — the files had been renamed</h3>
 
@@ -499,7 +545,7 @@ as items under <em>Next</em> or <em>Backlog</em>, rather than kept here twice: t
 
 <h3 id="decisions-already-taken">Decisions already taken</h3>
 
-<p>ADRs 0013–0016, 0019, 0021–0026 are accepted, in
+<p>ADRs 0013–0016, 0019, 0021–0027 are accepted, in
 <a href="decisions/">decisions/</a>. The one that changes how you read the code:
 <strong>0016</strong> — and <strong>2026-12-05 found its limit</strong>, since a multi-lap span
 passes every test it applies (defect table). <strong>0017, 0018 and 0020 are proposed and all
@@ -536,11 +582,22 @@ every lap it had timed correctly.</p>
 
 <p><strong><code>main</code> is the only branch and it carries everything</strong> — the tiled-map
 and recording-always-visible branches are merged and gone, and the fixture ordering test that went
-red on 2026-11-15 is fixed in <code>b406c43</code>. <strong>One check is still open:</strong>
-<a href="#wp-001-the-first-package-through-gantry">WP-001's device check</a>. Nothing in the JVM
-gate can see whether the button's label actually recomposes after a save — place a line, confirm
-the button then reads "Move start/finish", save a second line, confirm it says <em>moved</em>, and
-confirm no second track file appears.</p>
+red on 2026-11-15 is fixed in <code>b406c43</code>. <strong>Two checks are still open, neither with
+a JVM seam:</strong></p>
+
+<ul>
+<li><a href="#wp-001-the-first-package-through-gantry">WP-001's device check.</a> Place a line,
+confirm the button then reads "Move start/finish", save a second line, confirm it says
+<em>moved</em>, and confirm no second track file appears.</li>
+<li><a href="#wp-002-sessions-grouped-by-day">WP-002's device check.</a> Headers collapse and expand
+on tap; the newest day starts expanded and older days collapsed; collapse survives rotation; a cold
+start with several days opens with only the newest day expanded; rows show the time only while the
+delete confirmation shows the full date; the header is comfortable to hit with a glove; an undated
+group, if it ever appears, reads "Date unknown" and is not collapsed away when it is the only
+group.</li>
+</ul>
+
+<p>A probe APK built from <code>main</code> is on the Pixel, so both can be done now.</p>
 
 <h2 id="next">Next</h2>
 
