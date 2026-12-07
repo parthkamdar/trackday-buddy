@@ -5,6 +5,11 @@ coaching for beginner and intermediate riders.
 
 **Read [docs/STATUS.html](docs/STATUS.html) first.** It says where the work is right now.
 
+Delegation runs on Gantry. The orchestrator contract below is binding when you are
+splitting work out to an executor:
+
+@.gantry/ORCHESTRATOR.md
+
 ---
 
 ## Binding principles
@@ -113,7 +118,7 @@ Then read *only* what the task needs:
 | [17-first-trackday-rca.html](docs/17-first-trackday-rca.html) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
 | [18-what-the-competitors-do.html](docs/18-what-the-competitors-do.html) | before building something RaceChrono or TrackAddict has already solved, or re-opening why our distance is short. The two teardowns beside it hold the evidence; 18 holds what it means for the plan. |
 | [reviews/](docs/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
-| [AGENTS.md](AGENTS.md) | only if you are an executor working a packet |
+| [AGENTS.md](AGENTS.md), [.gantry/EXECUTOR.md](.gantry/EXECUTOR.md) | only if you are an executor working a Gantry work package |
 
 Notion (Track-buddy) holds the rest of the product: the brief, users, PRDs,
 competitive analysis, UX flows. **Go there only when STATUS.md's summary is genuinely
@@ -208,9 +213,12 @@ what to build, with status, is Notion's.
 Everything under `docs/` is `.html`, with `docs/index.html` as the table of contents and
 `docs/style.css` as the only stylesheet. Write new documents and new ADRs as HTML.
 
-- **`docs/` only.** `CLAUDE.md`, `AGENTS.md`, the root `README.md` and everything under
-  `.handoff/` stay markdown. Agents and tooling load those as plain text, and the one
-  place that must stay cheap to read should not be wrapped in tags.
+- **`docs/` only.** `CLAUDE.md`, `AGENTS.md`, the root `README.md`, `gantry.config` and
+  everything under `.gantry/` and `packages/` stay markdown or plain text. Agents and
+  tooling load those as plain text, and the one place that must stay cheap to read
+  should not be wrapped in tags. Gantry ships templates that would write
+  `docs/STATE.md`, `docs/conventions.md` and `docs/changelog.md`; none of those exist
+  here and none may be created — `docs/STATUS.html` is this project's STATE.md.
 - **No CDN and no JavaScript.** A page must render correctly opened straight off disk
   with no network, like everything else in this project.
 - **Cite docs by their `.html` path**, in KDoc and from other docs. Give every heading an

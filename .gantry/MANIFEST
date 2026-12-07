@@ -1,6 +1,5 @@
 .claude/agents/diagnoser.md
 .claude/agents/packager.md
 .claude/agents/scout.md
-.claude/agents/scribe.md
 .claude/agents/test-reviewer.md
 .claude/agents/verifier.md

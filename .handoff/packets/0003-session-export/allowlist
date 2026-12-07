@@ -1,6 +1,0 @@
-# Packet 0003. Prose version is in BRIEF.md; this is what the guard enforces.
-format/src/main/kotlin/com/trackdaybuddy/format/export/*
-core/src/main/kotlin/com/trackdaybuddy/core/export/*
-replay/src/main/kotlin/com/trackdaybuddy/replay/Export.kt
-# Your own result file.
-.handoff/packets/0003-session-export/RESULT.md
