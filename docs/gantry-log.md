@@ -4,16 +4,29 @@ Running record of everything hit while using Gantry on trackday-buddy, kept as f
 for the harness. Analysis and proposed fixes live in [gantry-feedback.md](gantry-feedback.md);
 this file is the raw log, newest first. Append, do not rewrite.
 
-**State of play: no work package has been run through Gantry yet.** Every entry below
-comes from installing it, switching to it, and probing it — not from a real package. The
-log will be thin on *test* evidence until the first package runs, and that is worth
-remembering when weighing any of it.
+**State of play: WP-001 has run end to end through Gantry (2026-12-07), the first work
+package to do so.** The entries from 2026-12-06 and earlier come from installing and probing
+it. The 2026-12-07 WP-001 section comes from a real package, which is one data point: the
+log is still thin on *test* evidence, and that is worth remembering when weighing any of it.
 
 Columns: `D#` refers to a defect in gantry-feedback.md. `Status` is **open** (still true
 of Gantry), **worked around** (true, but this project has a local answer), or **fixed**
 (no longer true anywhere).
 
 ---
+
+## 2026-12-07 — WP-001, the first package through the loop
+
+| # | What | Kind | D# | Status |
+|---|---|---|---|---|
+| 23 | `accept-tests` runs `git add -A`, then `git commit`, then `git tag`. When Thread A's tests are already committed, the commit is a no-op and exits non-zero, so the script aborts before `git tag` and the package can never be frozen. The only output is git's own `nothing to commit, working tree clean`, with no error saying the step failed. Under `tests=human`, where a person writes and commits the tests, this is the normal path. Worked around by creating the `wp/WP-001/tests` tag by hand. | defect | | open |
+| 22 | The same `git add -A` in `accept-tests` commits the entire working tree, so any unrelated edit present at that moment is swept into the frozen-tests commit silently. | defect | | open |
+| 21 | `wp.sh start` refuses with `fatal: a branch named 'wp/WP-001' already exists`, but `.gantry/ORCHESTRATOR.md` §6 says a package whose spec changed needs a new `start`, because the package file lives on the trunk. `reset` only returns the branch to its baseline, which still carries the old spec. No documented path exists. The branch and its base tag were deleted by hand, twice. | defect | | open |
+| 20 | Nothing prevents a commit touching the protected `packages/` path from landing on a `wp/*` branch, where it would void the run. It happened: the packager subagent committed a package revision to `wp/WP-001` while reporting that it had committed to `main`, leaving the trunk with the old spec. Caught only by checking `git log main..wp/WP-001`. | defect | | open |
+| 19 | Claude Code's auto mode classifier denies `wp.sh approve-tests` and `accept-tests` as "Undermining Oversight", so the lifecycle cannot be driven unattended by the orchestrating thread. Arguably correct in spirit, since `accept-tests` is the moment the specification stops being editable. | design friction | | open |
+| 18 | `wp.sh dispatch WP-001 impl` against the Antigravity CLI, unattended: gate pass, executor exit 0, 102 s, scope confined to the package's five files, no test file touched. | worked | | — |
+| 17 | The `test-reviewer` caught a real design defect before the tests were frozen. `matchedTrack` was never reassigned after a save, so the button would have reverted to "Place start/finish", and a second save would have reported "saved". That reproduces the very complaint the package existed to fix. Two review rounds; the second found a charset bug and two coverage gaps. | worked | | — |
+| 16 | Defect D4 (a pass with zero tests executed) was checked by re-running the gate with `--rerun-tasks`: `51 actionable tasks: 51 executed`, 863 tests, 0 skipped. | worked | | — |
 
 ## 2026-12-07 — probing the harness
 
@@ -53,13 +66,13 @@ of Gantry), **worked around** (true, but this project has a local answer), or **
 Nothing below has been exercised. Each is a thing the log should gain an entry for the
 first time it runs.
 
-- A complete package through the full loop: `start` → `dispatch tests` → `accept-tests` →
-  `dispatch impl` → `accept`.
-- `dispatch` against the Antigravity CLI unattended, including the
-  `GANTRY_DISPATCH_TIMEOUT=2400` ceiling.
+- ~~A complete package through the full loop: `start` → `dispatch tests` → `accept-tests` →
+  `dispatch impl` → `accept`.~~ Exercised by WP-001.
+- ~~`dispatch` against the Antigravity CLI unattended~~, including the
+  `GANTRY_DISPATCH_TIMEOUT=2400` ceiling (unattended dispatch exercised by WP-001; the ceiling is not).
 - A deliberate `fail`, and whether `diagnoser` reading only the bundle is enough.
 - A deliberate `void`, and whether the message identifies the package's missing file.
 - `reset` returning a branch to its baseline.
-- `test-reviewer` on a real test set (`review=subagent`).
-- `accept --by-human` refusing without the flag.
+- ~~`test-reviewer` on a real test set (`review=subagent`).~~ Exercised by WP-001.
+- ~~`accept --by-human` refusing without the flag.~~ Exercised by WP-001.
 - Whether a 600-line diff cap is the right size for this codebase.
