@@ -12,9 +12,9 @@
 <h1 id="status">Status</h1>
 
 <p>Updated: <strong>2026-12-07</strong> · Machine: ubuntu · Branch: main ·
-<strong>847 tests green, across 97 suites</strong> — <code>:core</code> 494, <code>:app</code> 154,
+<strong>863 tests green, across 99 suites</strong> — <code>:core</code> 494, <code>:app</code> 170,
 <code>:replay</code> 111, <code>:format</code> 88, 0 failures, 0 skipped, plus
-<code>checkNoAndroidAll</code> and, as of 2026-12-07, <code>:app:lintDebug</code> (below). Run with
+<code>checkNoAndroidAll</code> and <code>:app:lintDebug</code> (below). Run with
 <strong><code>--rerun-tasks</code></strong> and with the fixtures present, which is
 <a href="#a-fixture-is-a-change-to-the-tests">the only run that means anything</a>:
 <code>51 actionable tasks: 51 executed</code> — nothing served from cache. Counts read out of the
@@ -114,19 +114,17 @@ the ordered list of what to build with state is the
 <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a>, which
 <em>Next</em> mirrors.</p>
 
-<p><strong>Budget: about 4,000 words, and this file is at ~7,350 — worse than the ~6,600 it was
-before this update, not better, and said here rather than left for a reader to discover.</strong>
-This update added the Gantry switch, the docs/→handbook/ move, two UI fixes, the Compose landing,
-three unverified items and two open questions — all load-bearing, none cut to make room. <strong>
-The pruning this file's own rule calls for every session did not happen this pass</strong>: moving
-the older half of the defect table onto the Notion board, and cutting <em>Next</em> and
-<em>Open questions</em> back to what the board does not already say, is real editorial work still
-owed. The odometer-ride, tiled-map, lost-rides and smaller-things sections are still cut to their
-load-bearing sentences, with detail in <a href="16-what-we-measured.html">16</a>, ADR 0022 and
-<a href="15-android-build-and-install.html">15</a>. <strong>What should go next, in order:</strong>
-the older half of the defect table, once those rows are items on the board; then
-<em>Open questions</em> and <em>Next</em>, trimmed to what the board does not already carry.
-<strong>What must not be cut:</strong>
+<p><strong>Budget: about 4,000 words, and this file is at ~7,000 — better than the ~7,350 it was
+before this update, but still not close, and said here rather than left for a reader to
+discover.</strong> This pass added WP-001 and the Aruani-times fix (both load-bearing), and pruned
+the defect table and two <em>Next</em> items: ten of twelve rows were already duplicated, almost
+word-for-word, as items on the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion
+board</a> under <em>Next</em> or <em>Backlog</em>, so they are cut here and pointed at, not kept
+twice. <strong>Still owed, in order:</strong> <em>Open questions</em> has at least three entries
+(the Compose version, ADR 0017's adoption, ADR 0018's fate) that duplicate board items the same
+way the defect table did, and should go the same way; the odometer-ride, tiled-map, lost-rides and
+smaller-things sections under <em>Now</em> are old enough to be ADR-and-<a href="16-what-we-measured.html">16</a>
+material rather than current status. <strong>What must not be cut:</strong>
 <a href="#a-fixture-is-a-change-to-the-tests">the fixture-and-cache card</a>,
 <a href="#cold-start">Cold start</a>, <a href="#the-product-in-one-read">the product summary</a>
 and <a href="#aruani-on-the-pixel">the Pixel trackday</a>.</p>
@@ -213,6 +211,42 @@ is verified only by the compiler and the same guard test, because the probe need
 only a decision — the record and debrief screens are built in it. <strong>Which Material&nbsp;3
 version is still open and Parth's</strong>: 1.4.0 stable without Expressive, 1.5.0-rc01 with it, or
 waiting for 1.5.0 stable.</p>
+
+<h3 id="wp-001-the-first-package-through-gantry">WP-001 — the first work package to run end to end through Gantry</h3>
+
+<p><strong>Accepted and merged 2026-12-07.</strong> Commits: <code>1c5b1d6</code> (tests),
+<code>1a223af</code> (implementation), <code>7c8edf0</code> (changelog). The map's start/finish
+button said <em>"Place start/finish"</em> even on a track that already had a line, and pressing it
+replaced that line silently; it now reads <em>"Move start/finish"</em> when a line exists, and the
+save confirmation distinguishes a line created from one moved. Two pure objects,
+<code>StartFinishText</code> and <code>StartFinishSave</code>, hold the decisions so they are
+testable without a device, mirroring the existing <code>PlacementSummary</code>/<code>AttemptText</code>
+pattern.</p>
+
+<p><strong>The <code>test-reviewer</code> caught a real design defect before the tests were
+frozen.</strong> <code>MapController.save()</code> never reassigned <code>matchedTrack</code>, so
+after saving, the button would have reverted to "Place start/finish" and a second save would have
+reported "saved" — reproducing the exact complaint the package existed to fix. That is why the
+review stage exists: the design and its first draft of tests were written by the same thread.</p>
+
+<p><strong>The device check is outstanding</strong> — nothing in the JVM gate can see whether the
+button's label actually recomposes after a save. See <a href="#in-flight">In flight</a>.</p>
+
+<h3 id="the-aruani-times-were-not-a-bug">The three Aruani session times were not a bug — the files had been renamed</h3>
+
+<p><strong>2026-12-07.</strong> The 2026-12-05 Aruani sessions showed 10:15, 11:30 and 12:45 in the
+app. The real recording times, held in each log's own manifest, are 07:54:13, 09:27:27 and
+09:57:47. The files had been <code>adb push</code>ed back onto the phone with invented filenames —
+round minutes exactly 75 apart, owned by <code>shell</code> rather than the app's uid.
+<code>SessionCatalog</code> was reading those names correctly. <strong>Fixed on the device</strong>
+by renaming to the manifest session ids and setting each file's mtime to the session's real end
+time; no code changed.</p>
+
+<p><strong>Known fragility, deliberately not fixed, on Parth's instruction:</strong> the app derives
+a session's start time by parsing its filename, although every log's manifest already carries the
+true start as <code>startedAtEpochMs</code>. The filename is the weaker source — any future copy or
+<code>adb push</code> that renames a file moves the session in time again, which is exactly what
+happened here.</p>
 
 <h3 id="aruani-on-the-pixel">Aruani on the Pixel — the distance shortfall does not reproduce, and the defect has moved</h3>
 
@@ -441,31 +475,31 @@ lap reference, which no road ride can give.</li>
 
 <h3 id="defects-found-and-not-yet-fixed">Defects found and not yet fixed</h3>
 
-<p>None is on a branch, and each will be tripped over by whoever works next in that area.</p>
+<p>None is on a branch. <strong>Moved to the
+<a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">Notion board</a> this pass</strong>,
+as items under <em>Next</em> or <em>Backlog</em>, rather than kept here twice: the Gradle-input gap,
+<code>MetricValidation</code>'s false Doppler KDoc, the four vendor-distance values, the
+<code>MapAnywhereTest</code> "bad magic" message, the merged-provider-stream statistics, the
+<code>FORMAT_VERSION</code> line-of-sight claim, the Aruani track's missing sectors, the multi-lap-span
+<code>2 clean of 2</code> defect, the reference CSVs' phantom lap, and the two cosmetic
+<code>gnss_nav</code>/backdrop-stub items. Each board row's <strong>Where</strong> still cites the old
+<code>docs/</code> paths — read it as <code>handbook/</code>.</p>
+
+<p>Two are new and not yet on the board, so kept here in full:</p>
 
 <table>
 <thead>
 <tr><th>Where</th><th>What</th></tr>
 </thead>
 <tbody>
-<tr><td><code>core/build.gradle.kts</code>, <code>replay/build.gradle.kts</code></td><td><strong><code>tests/fixtures/sessions</code> is not a declared Gradle input to the test tasks</strong>, so fixture bytes are not in the cache key and a cached pass outlives a fixture change — which is how <code>49bbb8c</code> put a red gate on <code>main</code> for a day unseen (<a href="#a-fixture-is-a-change-to-the-tests">above</a>). The test is fixed; <strong>the hole that hid it is not</strong>. An <code>inputs.dir</code> closes it; until then <code>--rerun-tasks</code> stands in.</td></tr>
-<tr><td><code>core/…/metric/MetricValidation.kt</code>, ~line 80</td><td><strong>A false statement that is load-bearing</strong>: it is the written argument for why these metrics ship at all. The KDoc says "You rode 23.4&nbsp;km" and mean speed are the receiver's Doppler channel integrated. <strong>They are the chord sum.</strong> That is the justification for treating them as observations under <a href="decisions/0013-an-observation-is-a-channel-the-receiver-reports.html">ADR 0013</a>, whose point is that an observation restates a channel the receiver reports — and a chord sum is computed by us. Needs thought, not a word swap.</td></tr>
-<tr><td><code>core/…/session/</code> and <code>replay/…/MapSvg.kt</code></td><td><strong>Several values exist for "the vendor's Doppler distance" on the same sessions</strong> — <code>MapSvg</code> builds no <code>Session</code>, so applies no standstill gate, and the tools disagree on which fixes count (855 against 944). <strong>This said "settle it before the odometer ride's numbers are read"; it was not settled and the numbers were read</strong> — and 2026-12-05's numbers have now been read over it too, where the chord/Doppler gap is the open question.</td></tr>
-<tr><td><code>replay/…/MapAnywhereTest.kt</code>, ~line 104</td><td>Without <code>git lfs pull</code> it fails with <code>bad magic — not a tdblog file</code> instead of saying what is wrong. <code>:core</code>'s sibling guards every fixture read with an assumption that names the cause and skips. <strong>One assumption, copied across.</strong> Has now cost two sessions.</td></tr>
-<tr><td><code>tdb inspect</code>'s merged-stream statistics</td><td>Tools read the merged provider stream as if it were one receiver. <strong>A provider column landed (<code>558e728</code>); per-provider rate and jitter did not.</strong> The merged fix rate — ~2.07&nbsp;Hz on the Pixel against ~1.00 on the Note&nbsp;10 — is an interleaving artefact and <strong>is not comparable across devices</strong>; the jitter figure on <code>gnss_fix</code> is the same thing and not a Pixel fault. Cause: <code>GnssObservations.medianFixRateHz</code> and the <code>gnss_fix</code> channel statistics. <strong>It has now misled work three times</strong> — most recently the 2026-12-05 fixture README, which quotes 2,089 / 1,815 / 3,244 fixes where the GNSS provider delivered 674 / 586 / 1,063.</td></tr>
-<tr><td><code>format/…/LogFormat.kt</code>, <code>FORMAT_VERSION</code> KDoc</td><td>It says "we already log the line of sight (<code>GNSS_STATUS</code> azimuth and elevation)". The arithmetic in the same paragraph rules it out — 0.1° is about 4.9&nbsp;m/s into the modelled range rate, a third of a motorcycle's speed — so the line of sight must come from the ephemeris. Two smaller errors in the same paragraph: <a href="16-what-we-measured.html#the-line-of-sight-cannot-come-from-gnss-status">16</a>.</td></tr>
-<tr><td><code>app/…/assets/tracks/aruani-grid.tdbtrack</code></td><td>Zero sectors, and smaller than it looks: sector timing does not read it — <code>DebriefPipeline</code> derives sectors from the curvature segmentation. The stored list is read only by <code>MapScene</code> and <code>BackdropFrame</code>, so what is missing is <strong>sector markers on the map</strong>.</td></tr>
-<tr><td><code>core/…/lap/</code> and <code>replay/…/Laps.kt</code></td><td><strong>A multi-lap span is reported as a clean lap, with a best lap and a consistency figure over it.</strong> On <code>…pixel-s1-20261205</code>, <code>tdb laps</code> prints <code>2 clean of 2</code>, best 3:03.723, σ 12.972&nbsp;s, over two spans of <strong>2,763&nbsp;m and 2,610&nbsp;m on an 812&nbsp;m circuit</strong>; RaceChrono timed six laps there. The <code>4 crossing(s) MISSED</code> note prints above the table, but the verdict says <code>clean</code> and no row is flagged — <strong><a href="decisions/0016-a-session-states-how-far-it-may-be-believed.html">ADR 0016</a> cannot fire, because the spans are clean by every test it applies.</strong> <strong>A lap far longer than the track itself is not tested for</strong>, and the track's length is the baseline that would catch it. <a href="20-aruani-on-the-pixel.html#4-the-binding-defect">20 §4</a>.</td></tr>
 <tr><td>the per-lap cleanliness flag</td><td><strong>It rejected every lap it timed correctly</strong> — <code>0 clean of 5</code> and <code>0 clean of 9</code> on 2026-12-05, "GPS dropped out during this lap", on laps matching RaceChrono to under 200&nbsp;ms. The holes are real (31 and 24, of 2–8&nbsp;s); <strong>the inference is wrong</strong>, since a hole in the lap's interior does not stop its two crossings being timed. Fixing it is a judgement — test locally at the crossings, or keep the lap's time and suppress only metrics needing the interior (which fits ADR 0016, and needs per-metric suppression where there is one flag per lap). <a href="20-aruani-on-the-pixel.html#41-our-cleanliness-flag-rejected-every-lap-it-timed-correctly">20 §4.1</a>.</td></tr>
-<tr><td><code>tests/fixtures/reference/racechrono-aruani-s*-20261205.csv</code>; <code>ReferenceLaps.kt</code> KDoc</td><td><strong>All three references duplicate their final row and so carry a phantom 0.000&nbsp;s lap.</strong> The duplicate is not needed to close the last real lap — removing it yields exactly RaceChrono's counts (6, 6, 13). Harmless here by luck; <strong>would dominate σ if an alignment matched it</strong>. Not fixed: changing a committed reference changes what the gate reads. Beside it, the KDoc is <strong>now false</strong> — it says no session export exists and the format is unverified; three are committed and it parsed them first time. <a href="20-aruani-on-the-pixel.html#7-a-defect-in-the-reference-fixtures">20 §7</a>.</td></tr>
 <tr><td><code>replay/…/Laps.kt</code></td><td><strong>Two different times for one lap in one command's output</strong> — on <code>…pixel-s1-20261205</code>, lap 1 reads 3:22.067 in the lap table and 3:22.121 in "where the time went", 54&nbsp;ms apart.</td></tr>
-<tr><td><code>tdb inspect</code>; and on the phone</td><td>The <code>gnss_nav</code> channel reports rates like "217&nbsp;Hz, 20635&nbsp;% jitter" — navigation messages arrive in bursts and the rate column assumes periodicity, so the line is meaningless rather than alarming, but it reads as a fault. And a degenerate backdrop left on the phone by a failed download: a 1,116-byte 64×64 tile.</td></tr>
 </tbody>
 </table>
 
 <h3 id="decisions-already-taken">Decisions already taken</h3>
 
-<p>ADRs 0013–0016, 0019, 0021, 0022, 0023, 0024 and 0025 are accepted, in
+<p>ADRs 0013–0016, 0019, 0021–0026 are accepted, in
 <a href="decisions/">decisions/</a>. The one that changes how you read the code:
 <strong>0016</strong> — and <strong>2026-12-05 found its limit</strong>, since a multi-lap span
 passes every test it applies (defect table). <strong>0017, 0018 and 0020 are proposed and all
@@ -500,10 +534,13 @@ every lap it had timed correctly.</p>
 
 <h2 id="in-flight">In flight</h2>
 
-<p><strong>Nothing. <code>main</code> is the only branch, it carries everything, and it is
-green</strong> — the tiled-map and recording-always-visible branches are merged and gone. The
-fixture ordering test that went red on 2026-11-15 is fixed in <code>b406c43</code>, verified
-here under <code>--rerun-tasks</code>.</p>
+<p><strong><code>main</code> is the only branch and it carries everything</strong> — the tiled-map
+and recording-always-visible branches are merged and gone, and the fixture ordering test that went
+red on 2026-11-15 is fixed in <code>b406c43</code>. <strong>One check is still open:</strong>
+<a href="#wp-001-the-first-package-through-gantry">WP-001's device check</a>. Nothing in the JVM
+gate can see whether the button's label actually recomposes after a save — place a line, confirm
+the button then reads "Move start/finish", save a second line, confirm it says <em>moved</em>, and
+confirm no second track file appears.</p>
 
 <h2 id="next">Next</h2>
 
@@ -529,9 +566,6 @@ distance comparison that is this project's strongest result can be re-derived an
 instead of resting on three numbers read off a screen
 (<a href="reviews/racechrono-reference-export.html#5-also-commit-the-rcz">procedure §5</a>). Small
 files, and <code>tdb import-track</code> already reads the format.</li>
-<li><strong>Declare the fixture directory as a Gradle input</strong>, so a fixture change
-cannot be masked by a cached pass. The test that went red is fixed; the hole that hid it is not,
-and it will hide the next one.</li>
 <li><strong>A single-instance recording on the Note&nbsp;10</strong> — four minutes in a driveway,
 still the best-value item here. Our app alone, probe install not running, then
 <code>tdb inspect</code>. Raw measurements back at ~1&nbsp;Hz means the BCM4775 serves one client
@@ -549,10 +583,10 @@ comparison</strong>, which is the half that would explain the walk's 1.208-again
 <a href="reviews/odometer-ride.html">The review says what ran and what did not</a>; pick the loop's
 road mix deliberately now the error is known to split by road class.</li>
 
-<li><strong>The <code>:core</code> defects above</strong> — <code>MetricValidation</code>'s KDoc
-(an ADR&nbsp;0013 judgement, not a word swap); the vendor Doppler distance's several values; the
-<code>MapAnywhereTest</code> LFS guard, one line; and the per-provider rate and jitter the provider
-column started.</li>
+<li><strong>The two new lap-table defects above</strong> — the cleanliness flag rejecting
+correctly-timed laps, and the two different times printed for one lap. The rest of the
+<code>:core</code> defect list moved to the <a href="https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02">board</a>
+this pass.</li>
 <li><strong>A gate that reads a Pixel fixture.</strong> Every fixture in CI is Note&nbsp;10 data,
 so nothing under test exercises the primary device. <strong>The three 2026-12-05 track sessions are
 now the right ones</strong> — ridden, on the primary device, with laps <em>and</em> a committed lap
