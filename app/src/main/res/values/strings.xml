@@ -51,6 +51,8 @@
     <string name="step_check_done">This phone is checked and ready</string>
     <string name="step_check_no_fix">Run the check again outside, with open sky above you. Last time the phone never found its position, so the check measured nothing.</string>
     <string name="step_check_no_measurements">Run the check again outside, with open sky above you. Last time the phone found its position but gave no satellite measurements. If it says this again outdoors, this phone cannot give them, and its recordings will hold positions only.</string>
+    <!-- Record screen: re-run the capability probe without going back through setup. -->
+    <string name="record_check_gps">Check GPS now</string>
     <string name="step_check_again">Check again</string>
 
     <string name="step_rider_title">Who is riding? (optional)</string>

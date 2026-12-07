@@ -1,6 +1,7 @@
 package com.trackdaybuddy.app.screens
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
@@ -62,14 +63,22 @@ internal fun AppShell(
             }
         },
     ) { padding ->
+        // `imePadding` and not the manifest's `adjustResize`: `MainActivity` calls
+        // `enableEdgeToEdge`, and an edge-to-edge window is never resized for the
+        // keyboard, so `adjustResize` does nothing and the content keeps its full
+        // height behind the IME. On 2026-12-06 that hid the "Who is riding?" field on
+        // the setup guide the moment it was focused — the column scrolls, but a scroll
+        // cannot help when the viewport never shrank. Applied here, once, because every
+        // screen in the app is drawn inside this Scaffold.
+        val content = Modifier.padding(padding).imePadding()
         when (tab) {
             Tab.RECORD -> RecordScreen(
                 home = home,
                 onOpenSessions = { tab = Tab.SESSIONS },
                 onOpenSettings = onOpenSettings,
-                modifier = Modifier.padding(padding),
+                modifier = content,
             )
-            Tab.SESSIONS -> SessionsScreen(sessions, onOpenSession, Modifier.padding(padding))
+            Tab.SESSIONS -> SessionsScreen(sessions, onOpenSession, content)
         }
     }
 }

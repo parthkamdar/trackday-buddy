@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.trackdaybuddy.app.HomeController
+import com.trackdaybuddy.app.PhoneCheck
 import com.trackdaybuddy.app.R
 import com.trackdaybuddy.app.SetupMemory
 import com.trackdaybuddy.app.components.CautionCard
@@ -59,6 +61,10 @@ internal class ReadyState(
     val mount: MountChoice.Selection,
     val failure: String?,
     val nudge: SetupSteps.StepCard?,
+    /** True while the capability probe is running, so the control reports instead of offering. */
+    val checkRunning: Boolean = false,
+    /** The probe's own progress, drawn by [progressText]; null when it is not running. */
+    val checkProgress: PhoneCheck.Progress? = null,
 )
 
 internal class ReadyActions(
@@ -69,6 +75,7 @@ internal class ReadyActions(
     val onOpenSettings: () -> Unit,
     val onNudgePrimary: (SetupSteps.StepCard, String) -> Unit,
     val onNudgeSecondary: (SetupSteps.StepCard) -> Unit,
+    val onRunPhoneCheck: () -> Unit = {},
 )
 
 /**
@@ -109,6 +116,8 @@ internal fun RecordScreen(
                             home.phoneCheckRunning, home.recording,
                         )
                     },
+                    checkRunning = home.phoneCheckRunning,
+                    checkProgress = home.phoneCheckProgress,
                 ),
                 actions = ReadyActions(
                     onPickMount = home::pickMount,
@@ -118,6 +127,7 @@ internal fun RecordScreen(
                     onOpenSettings = onOpenSettings,
                     onNudgePrimary = { card, text -> home.onStepPrimary(card.step, text) },
                     onNudgeSecondary = { card -> home.onStepSecondary(card.step) },
+                    onRunPhoneCheck = home::runPhoneCheck,
                 ),
                 modifier = modifier,
             )
@@ -185,6 +195,7 @@ internal fun ReadyView(state: ReadyState, actions: ReadyActions, modifier: Modif
             }
             Outcome(state.banner, state.failure, actions.onOpenSessions)
             state.nudge?.let { Nudge(it, actions) }
+            PhoneCheckControl(state, actions.onRunPhoneCheck)
             Spacer(Modifier.height(8.dp))
         }
 
@@ -208,6 +219,46 @@ internal fun ReadyView(state: ReadyState, actions: ReadyActions, modifier: Modif
 }
 
 /** The one line of readiness above the action. */
+/**
+ * Run the capability probe again, from the screen the rider is already on.
+ *
+ * The probe is what writes the device profile, and until 2026-12-07 it existed only as
+ * setup step [Readiness.Step.PHONE_CHECK]: once setup finished it was offered again
+ * only when [com.trackdaybuddy.app.ui.ProfileQuality] independently distrusted the
+ * profile. A rider who simply wanted to warm the receiver up before a session — or who
+ * suspected the sky was poor where they had parked — had no way to ask, and the first
+ * three Pixel sessions were recorded without anyone being able to.
+ *
+ * **This is not live UI.** Binding principle 5 rules out a screen the rider reads while
+ * riding; this is read in the paddock with the phone in hand, before it goes in a
+ * pocket, and it disappears entirely while recording along with the rest of this view.
+ *
+ * It is deliberately low emphasis. The screen has one job — press Start, put the phone
+ * away — and a second filled button next to Start would compete with it.
+ *
+ * It does **not** decide for itself whether coverage is poor. That needs a threshold
+ * measured on this receiver, and the one number we have (12 m) was derived at 1 Hz on a
+ * different phone. Offering the check is honest; judging the sky with an unmeasured
+ * number would not be.
+ */
+@Composable
+private fun PhoneCheckControl(state: ReadyState, onRun: () -> Unit) {
+    // The setup nudge already shows this exact step with its own button; two of them on
+    // one screen is a bug, not a reminder.
+    if (state.nudge?.step == Readiness.Step.PHONE_CHECK) return
+    if (state.checkRunning) {
+        Text(
+            stringResource(R.string.step_check_running, progressText(state.checkProgress)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    TextButton(onClick = onRun, contentPadding = PaddingValues(0.dp)) {
+        Text(stringResource(R.string.record_check_gps))
+    }
+}
+
 @Composable
 private fun StatusLine(banner: Readiness.Banner) {
     val s = semantic
