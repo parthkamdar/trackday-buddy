@@ -1,13 +1,13 @@
 # Session fixtures
 
 Real recorded rides. Never synthetic — synthetic data lives in `tdb synth` and may not
-back an accuracy claim ([00-principles.md](../../../docs/00-principles.html) P4).
+back an accuracy claim ([00-principles.md](../../../handbook/00-principles.html) P4).
 
 **These are plumbing fixtures, not a use case.** Two of them were recorded on public
 roads because that was the only real multi-channel data available before the first track
 session, and they prove the capture chain end to end: 500 Hz inertial, 1 Hz GNSS, no
 dropped records, a write path that had never run. **Road riding is out of scope and
-always has been** — [P3](../../../docs/00-principles.html) is "circuit riding on tarmac,
+always has been** — [P3](../../../handbook/00-principles.html) is "circuit riding on tarmac,
 no street mode, no navigation". The app has one Start button and one Stop button, records
 only between them, and has no concept of a route, a journey or an arrival. Nothing here
 should be read as the beginning of one.
@@ -21,12 +21,12 @@ emit a provider column. Ingest drops such fixes and reports the count
 
 Stored via Git LFS. You need `git-lfs` installed, or these files check out as text
 pointers and every test over them fails in a confusing way. See
-[dev-setup.md](../../../docs/dev-setup.html).
+[dev-setup.md](../../../handbook/dev-setup.html).
 
 | File | What it is | Why it is kept |
 |---|---|---|
 | `road-bangalore-thighbag-20261028.tdblog` | 21.7 min, Note 10, phone in a thigh bag, urban Bangalore at night, 1.5 M records | The primary fixture. First recording with every channel live at once, and the one the ingest, ENU and TDCP work is built against. Close to worst-case multipath, which makes it a hard case rather than a flattering one. |
-| `road-bangalore-pocket-20261028.tdblog` | 5.2 min, same phone, same evening, phone in a trouser pocket | Kept for the contrast. The orientation-stability figures in [STATUS](../../../docs/STATUS.html) — 14.5°/s in a pocket against 1.09°/s in a bag — are derived from these two, and a number in a document that cannot be re-derived is just a claim. |
+| `road-bangalore-pocket-20261028.tdblog` | 5.2 min, same phone, same evening, phone in a trouser pocket | Kept for the contrast. The orientation-stability figures in [STATUS](../../../handbook/STATUS.html) — 14.5°/s in a pocket against 1.09°/s in a bag — are derived from these two, and a number in a document that cannot be re-derived is just a claim. |
 | `note10-device-profile-20261028.json` | capability probe output from the same evening | Both sessions carry this profile in their manifest. Without it the logs are data we cannot interpret. |
 
 | `track-aruani-s1-20261101.tdblog` | 17.4 min at Aruani Grid, Note 10, **trouser** pocket, 1012 fixes, median accuracy 8 m | The first real track session this project has. Its GNSS is the *best* of the three and it is still unusable for gate-based lap timing. |
@@ -35,7 +35,7 @@ pointers and every test over them fails in a confusing way. See
 
 The three road sessions of 2026-11-06 are the first logs a **v3** build wrote, which
 means each one holds two location providers recorded at the same instant from the same
-receiver. That is what answered [ADR 0014](../../../docs/decisions/0014-record-two-location-providers-at-once.html):
+receiver. That is what answered [ADR 0014](../../../handbook/decisions/0014-record-two-location-providers-at-once.html):
 `FUSED_PROVIDER` measures 105 % of what `gps` does and neither is known to be right, so
 the fused provider recovers nothing. They are also the counter-case to Aruani — same
 phone, 8 m median accuracy, 25 satellites — so whatever collapsed the position engine at
@@ -74,7 +74,7 @@ laps cluster within 45 m of each other at about +9 % over the 809 m centreline, 
 the closest thing to a truth reference this project has.
 
 The three Aruani sessions are the subject of
-[17-first-trackday-rca.md](../../../docs/17-first-trackday-rca.html). They are kept
+[17-first-trackday-rca.md](../../../handbook/17-first-trackday-rca.html). They are kept
 because every change to lap detection and to the trust verdict has to be judged against
 them rather than against synthetic laps, which never surprise anyone.
 
@@ -87,7 +87,7 @@ positions differ by a median of 2.5–8.2 m, so both were seeing the same receiv
 None of the five road sessions contains a lap. **No session here has been ridden with the phone
 where it is supposed to live**, which is the inside breast pocket of a racing suit — the
 three Aruani ones were all recorded from a trouser pocket, and
-[17 §F1](../../../docs/17-first-trackday-rca.html) is what that cost.
+[17 §F1](../../../handbook/17-first-trackday-rca.html) is what that cost.
 
 ## 2026-11-08 — two phones, two app instances, one walk
 
@@ -177,7 +177,7 @@ rider label `parth duke 390`. **The second carries the first physical distance
 reference this project has ever had: a trip meter reading of 8.1 km.**
 
 Every distance figure before these was checked against another app, another phone or
-a map estimate. `docs/reviews/odometer-ride.html` was written to get exactly this and
+a map estimate. `handbook/reviews/odometer-ride.html` was written to get exactly this and
 had never been run.
 
 | File | What it is |
@@ -192,7 +192,7 @@ had never been run.
 | Doppler integration | **8.005 km** ±0.040 | −1.2 % |
 | chord sum | **8.341 km** ±0.620 | +3.0 % |
 
-`docs/reviews/odometer-ride.html` pre-registered how to read this, before any data
+`handbook/reviews/odometer-ride.html` pre-registered how to read this, before any data
 existed: motorcycle odometers are built to read 3–10 % optimistic, so a correct app
 should land *under* the trip meter. Doppler does. Chord lands above it, which is the
 wrong side. **Doppler is the closer of the two methods**, and this is the first
@@ -235,14 +235,14 @@ drives the median from 2.4 m to 5.3 m, 30 m east to 9.6 m, 85 m north-east to 13
 In a dense grid every point is near *some* way, so without that control the figure
 would have meant nothing.
 
-### Carrier phase, which changes what docs/13 assumed
+### Carrier phase, which changes what handbook/13 assumed
 
 `road-bangalore-pixel-s2-20261114.tdblog` reads **`READY — this session can support
 TDCP`**: 368 navigation messages, receiver clock present, 47.3 % of measurements
 carrying a valid ADR, **20.2 valid per epoch** against the 3 a velocity solution needs,
 dual-frequency across BEIDOU, GALILEO, GLONASS, GPS, QZSS and SBAS.
 
-`docs/13-metrics-feasibility.html` says "do not plan on TDCP improving this row". That
+`handbook/13-metrics-feasibility.html` says "do not plan on TDCP improving this row". That
 was written on Note 10 data, where Aruani gave 6.2–15.4 % valid ADR. On the Pixel the
 figure is three to seven times better. The sentence is now out of date and the row is
 worth re-opening — carrier phase improves the *shape* between fixes, which is the gap
@@ -254,14 +254,14 @@ Three sessions at Aruani Grid, Pixel 10, rider label `parth duke 390`, **with Ra
 recording on the same phone at the same time**. All three `INTEGRITY clean`.
 
 > **Two corrections to this section, 2026-12-05, found while re-deriving its numbers for
-> [docs/20](../../../docs/20-aruani-on-the-pixel.html).**
+> [handbook/20](../../../handbook/20-aruani-on-the-pixel.html).**
 >
 > 1. **The mount was the *breast* pocket, not the trouser pocket.** All three manifests read
 >    `mount breast pocket`. It matters: the breast pocket is where the phone is meant to live,
 >    every earlier Aruani session was a trouser pocket, and 17 §F1 is about what that cost. So
 >    these are the first track sessions from the correct position on the correct device.
 > 2. **The `Fixes` column below is the *merged* multi-provider count**, at ~2.07 Hz — the figure
->    `docs/STATUS.html`'s defect list says must never be compared across devices. The GNSS
+>    `handbook/STATUS.html`'s defect list says must never be compared across devices. The GNSS
 >    provider alone delivers **674 / 586 / 1,063** fixes at ~1.00 Hz, and that is what
 >    `tdb laps` ingests and what every lap and distance number here is computed from.
 >
@@ -282,7 +282,7 @@ recording on the same phone at the same time**. All three `INTEGRITY clean`.
 | S3 | 12.65 km | 12.842 km | **−1.5 %** |
 
 Against the same comparison on the Note 10 at the same circuit on 2026-11-01:
-**−28.4 %, −38.4 %, −37.7 %** (`docs/17-first-trackday-rca.html` §4). That shortfall was
+**−28.4 %, −38.4 %, −37.7 %** (`handbook/17-first-trackday-rca.html` §4). That shortfall was
 the project's largest open defect at a track. It is a Note 10 result, not ours.
 
 ### Lap times agree with RaceChrono to tens of milliseconds
@@ -318,7 +318,7 @@ or it is flagging dropouts that do not affect lap timing.
 
 ### RaceChrono on the same phone did not harm our raw channel
 
-The open question from `docs/reviews/second-gnss-consumer-ab.html`. RaceChrono ran on the
+The open question from `handbook/reviews/second-gnss-consumer-ab.html`. RaceChrono ran on the
 Pixel throughout all three sessions, and the raw GNSS channel delivered **36,138 / 27,596
 / 52,169 measurements at a flat 1.00 Hz**, dual-frequency across six constellations, with
 42–45 satellites used. No sign of a second full-tracking consumer costing us anything.
@@ -334,7 +334,7 @@ evidence than existed before.
 > cleanest session ran warmest.
 
 **These three sessions are the subject of
-[docs/20-aruani-on-the-pixel.html](../../../docs/20-aruani-on-the-pixel.html)**, which carries the
+[handbook/20-aruani-on-the-pixel.html](../../../handbook/20-aruani-on-the-pixel.html)**, which carries the
 full account, what it attributes in 17, and the five defects it exposed.
 
 ### The references, and where they came from
@@ -350,7 +350,7 @@ arithmetic on timestamps and nothing else.
 
 This closes the gap recorded as "no RaceChrono session export exists", and it does so for
 free, repeatably, for any future session. **The procedure is written up at
-[docs/reviews/racechrono-reference-export.html](../../../docs/reviews/racechrono-reference-export.html).**
+[handbook/reviews/racechrono-reference-export.html](../../../handbook/reviews/racechrono-reference-export.html).**
 
 > **Two things about these three CSVs, 2026-12-05.**
 >

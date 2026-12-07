@@ -7,7 +7,7 @@ import java.util.Locale
  * SI turned into what a rider reads, in one place.
  *
  * The conversion happens at this edge and nowhere earlier: `:core` is metres, seconds
- * and metres per second the whole way through (docs/11-engineering.html §6). What matters
+ * and metres per second the whole way through (handbook/11-engineering.html §6). What matters
  * here is that it happens *once*. Two screens now show the same lap — the session's lap
  * table and that lap's own page — and a second copy of "%.0f km/h" is a second place
  * that can round differently, drop an uncertainty, or print a dash for a different

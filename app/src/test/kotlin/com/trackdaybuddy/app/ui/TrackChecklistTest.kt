@@ -24,7 +24,7 @@ class TrackChecklistTest {
 
     @Test
     fun `every line is an instruction, not an explanation`() {
-        // The reasoning lives in docs/. A checklist that argues with the rider is a
+        // The reasoning lives in handbook/. A checklist that argues with the rider is a
         // checklist nobody finishes.
         for (item in TrackChecklist.allItems) {
             assertTrue(

@@ -12,7 +12,7 @@ internal object DeviceDescription {
 
     /**
      * The probe's findings in the terms that actually decide things. Everything here
-     * maps to a question in docs/11-engineering.html §3.1.
+     * maps to a question in handbook/11-engineering.html §3.1.
      */
     fun of(profile: DeviceProfile): String = buildString {
         val d = profile.device

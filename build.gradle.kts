@@ -10,7 +10,7 @@ plugins {
 
 // ---------------------------------------------------------------------------
 // Structural rule: the pure-JVM modules must never gain an Android dependency.
-// docs/11-engineering.html §2 calls this the single most important structural rule
+// handbook/11-engineering.html §2 calls this the single most important structural rule
 // in the repo, because it is what keeps one implementation of the maths running
 // unchanged on the phone and in the desktop replay harness.
 // ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ subprojects {
 
             if (offenders.isNotEmpty()) {
                 throw GradleException(
-                    "$modulePath must stay Android-free (docs/11-engineering.html §2):\n  " +
+                    "$modulePath must stay Android-free (handbook/11-engineering.html §2):\n  " +
                         offenders.joinToString("\n  "),
                 )
             }

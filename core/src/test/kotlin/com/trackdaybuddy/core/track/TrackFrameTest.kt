@@ -181,7 +181,7 @@ class TrackFrameTest {
 
     @Test
     fun `the same point always projects to the same place`() {
-        // docs/11-engineering.html §5, determinism.
+        // handbook/11-engineering.html §5, determinism.
         val frame = requireNotNull(TrackFrame.of(TrackGeometry.oval(straightM = 200.0, radiusM = 50.0)))
         val point = Vec3(120.0, 7.0, 0.0)
         assertEquals(frame.project(point), frame.project(point))

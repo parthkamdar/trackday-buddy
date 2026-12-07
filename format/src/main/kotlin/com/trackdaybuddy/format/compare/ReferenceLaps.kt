@@ -4,7 +4,7 @@ package com.trackdaybuddy.format.compare
  * Lap times as some other timing system reported them.
  *
  * The point of reading another system's laps is the *competitive baseline* gate in
- * docs/11-engineering.html §5: our lap times against RaceChrono's on the same ride,
+ * handbook/11-engineering.html §5: our lap times against RaceChrono's on the same ride,
  * consistent offset, σ < 50 ms. A consistent offset is expected and fine — two systems
  * place their start/finish line in slightly different spots. Scatter is the fault.
  *

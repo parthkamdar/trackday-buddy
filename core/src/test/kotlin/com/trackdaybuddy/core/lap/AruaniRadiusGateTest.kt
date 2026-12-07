@@ -20,7 +20,7 @@ import java.io.File
  * second phone, counted 6, 13 and 9). The line gate has zero depth along the track and
  * needs two fixes straddling it; it produced 5, 7 and 3 candidate crossings in total and
  * 3, 4 and 1 laps. TrackAddict's gate is a circle, which at our fix spacing is a zone
- * tens of metres deep (docs/18-what-the-competitors-do.html §8.2), so B3 is to borrow
+ * tens of metres deep (handbook/18-what-the-competitors-do.html §8.2), so B3 is to borrow
  * the shape and measure it rather than argue about it.
  *
  * **This file is the measurement.** Everything in it is what the two gates score on the
@@ -293,7 +293,7 @@ class AruaniRadiusGateTest {
         assumeTrue(
             f!!.length() > LFS_POINTER_MAX_BYTES,
             "${f.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.html.",
+                "`git lfs pull` — see handbook/dev-setup.html.",
         )
         return ingested.getOrPut(name) { LogReader.open(f).use { SessionIngest.ingest(it.records()) } }
     }

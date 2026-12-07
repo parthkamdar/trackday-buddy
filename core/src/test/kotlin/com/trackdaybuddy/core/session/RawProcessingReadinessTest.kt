@@ -243,7 +243,7 @@ class RawProcessingReadinessTest {
         assumeTrue(f != null, "$name fixture not found — run from inside the repository")
         assumeTrue(
             f!!.length() > LFS_POINTER_MAX_BYTES,
-            "${f.name} is a Git LFS pointer. Run `git lfs pull` — see docs/dev-setup.html.",
+            "${f.name} is a Git LFS pointer. Run `git lfs pull` — see handbook/dev-setup.html.",
         )
         return summaries.getOrPut(name) { SessionSummarizer.summarize(f) }
     }

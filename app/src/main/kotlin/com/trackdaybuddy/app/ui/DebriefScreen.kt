@@ -20,7 +20,7 @@ import java.util.Locale
  *
  * Layer 1 is three sentences. Layer 2 is the session card. Layer 3 is the corner table,
  * and a rider must be able to stop after Layer 1 and have got the value
- * (docs/10-product-spec.html, progressive disclosure).
+ * (handbook/10-product-spec.html, progressive disclosure).
  *
  * Deliberately free of any Android type. The views read this; they do not define it.
  */
@@ -64,7 +64,7 @@ public sealed interface DebriefScreen {
          * does not. The capture block answers "did it record", which is a rider's
          * first question — but a session whose positions cannot carry a lap time has
          * to be introduced by that fact and not by "Recorded 15m 30s, 706 GPS fixes"
-         * in green (docs/17-first-trackday-rca.html F6).
+         * in green (handbook/17-first-trackday-rca.html F6).
          */
         public val trust: Trust,
         /**
@@ -405,7 +405,7 @@ public sealed interface DebriefScreen {
             add(Line("hardest drive", gForce(digest.hardestAccelerationMps2), RiderUnits.why(digest.hardestAccelerationMps2)))
             // Named for what it is. It is not lean angle and must never read as lean
             // angle: a phone in a breast pocket cannot know the bike's attitude
-            // (docs/13-metrics-feasibility.html).
+            // (handbook/13-metrics-feasibility.html).
             // Labelled when it is a figure at all, because it is the one line here that
             // is not an observation: it passes only while MetricExposure is open.
             add(
@@ -551,7 +551,7 @@ public sealed interface DebriefScreen {
 
         // ── rider units, applied here and nowhere earlier ─────────────────────────
         // SI runs the whole way through :core; the conversion happens at this edge
-        // only (docs/11-engineering.html §6), and it happens in one place, because two
+        // only (handbook/11-engineering.html §6), and it happens in one place, because two
         // screens now show the same lap. See [RiderUnits].
 
         private fun kmh(metric: Metric): String = RiderUnits.kmh(metric)

@@ -412,7 +412,7 @@ class AruaniPixelLapDetectionTest {
         assumeTrue(
             f!!.length() > LFS_POINTER_MAX_BYTES,
             "${f.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.html.",
+                "`git lfs pull` — see handbook/dev-setup.html.",
         )
         return ingested.getOrPut(name) { LogReader.open(f).use { SessionIngest.ingest(it.records()) } }
     }

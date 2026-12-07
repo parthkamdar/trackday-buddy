@@ -6,12 +6,12 @@ import kotlinx.serialization.json.Json
 /**
  * A track, as a `.tdbtrack` file.
  *
- * Small, human-readable JSON on purpose: docs/10-product-spec.html §2.5 makes sharing a
+ * Small, human-readable JSON on purpose: handbook/10-product-spec.html §2.5 makes sharing a
  * track over WhatsApp the second track-creation path, and that only works if a track is
  * one small file with no backend behind it.
  *
  * [centerline] is empty for a freshly imported track. It gets filled by averaging the
- * rider's own laps (docs/03-accuracy-playbook.html §5), which is both more accurate than
+ * rider's own laps (handbook/03-accuracy-playbook.html §5), which is both more accurate than
  * anything we could import and the only way to get the `(s, n)` frame.
  */
 @Serializable
@@ -83,7 +83,7 @@ public enum class TrackSource {
      * OSM-derived coordinates is a derivative database, so if it is shared it must stay
      * ODbL and carry attribution. [TrackDefinition.attribution] holds the text, and it
      * is required for this source — see
-     * docs/decisions/0005-osm-geometry-over-google-maps.html.
+     * handbook/decisions/0005-osm-geometry-over-google-maps.html.
      */
     OPENSTREETMAP,
 
@@ -99,7 +99,7 @@ public enum class TrackSource {
  * travel through it, and a width. Two endpoints are derived from those when needed.
  *
  * [widthM] has to come from the track, never a constant. RaceChrono's own default trap
- * is 50-75 m, which is nonsense on a 7 m-wide kart track (docs/10-product-spec.html
+ * is 50-75 m, which is nonsense on a 7 m-wide kart track (handbook/10-product-spec.html
  * §2.5.1).
  */
 @Serializable

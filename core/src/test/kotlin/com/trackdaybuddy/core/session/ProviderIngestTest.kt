@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
  * Both are ADR 0014. The first is the measurement the next ride has to make; the second
  * is the defect that measurement would otherwise be built on — Android returns `0.0f`
  * from `getSpeed()` when `hasSpeed()` is false, so "unknown" was being logged as
- * "stationary" (docs/17-first-trackday-rca.html §F4).
+ * "stationary" (handbook/17-first-trackday-rca.html §F4).
  */
 class ProviderIngestTest {
 

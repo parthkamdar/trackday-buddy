@@ -19,7 +19,7 @@ import kotlin.random.Random
  *
  * This exists to exercise the plumbing - writer, reader, summariser, CLI - before the
  * first real fixture exists, and afterwards to produce the deliberately-degraded cases
- * the accuracy gates need (docs/11-engineering.html §5): GNSS gaps, dropped samples, a
+ * the accuracy gates need (handbook/11-engineering.html §5): GNSS gaps, dropped samples, a
  * truncated tail.
  *
  * It is **not** a vehicle model and nothing about its physics should be trusted. A
@@ -28,7 +28,7 @@ import kotlin.random.Random
  */
 internal object SyntheticSession {
 
-    /** Aruani Grid, roughly. Short loop, which is the harder case (docs/10 §2.5.1). */
+    /** Aruani Grid, roughly. Short loop, which is the harder case (handbook/10 §2.5.1). */
     private const val ORIGIN_LAT = 12.9716
     private const val ORIGIN_LON = 77.5946
     private const val ORIGIN_ALT = 900.0

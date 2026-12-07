@@ -30,8 +30,8 @@ package com.trackdaybuddy.core.session
  *
  * Chord-summing beat Doppler integration on all three, and Doppler was short every
  * time. Both competitor products sum chords and neither integrates speed
- * (docs/18-what-the-competitors-do.html §1.2 and §8.3). At Aruani the speed channel
- * collapses while riding (docs/17-first-trackday-rca.html §F5), and a distance built on
+ * (handbook/18-what-the-competitors-do.html §1.2 and §8.3). At Aruani the speed channel
+ * collapses while riding (handbook/17-first-trackday-rca.html §F5), and a distance built on
  * speed inherits the collapse while one built on positions does not.
  *
  * The reference was Parth's own route estimates at a stated ±200–300 m, which on 3.4 km
@@ -48,7 +48,7 @@ public object PathLength {
      * or above 1.0 m/s. RaceChrono has no such gate and it costs it: in its own shipped
      * example the steps where both speeds were under 0.5 m/s contribute 52 m, 0.18 % of
      * the total, which is pure position noise counted as travel
-     * (docs/18-what-the-competitors-do.html §8.3, answer 6).
+     * (handbook/18-what-the-competitors-do.html §8.3, answer 6).
      *
      * Not a track-scale parameter, so it needs no deriving — it is the claim that a
      * motorcycle under walking pace is not travelling, which is true of every circuit.

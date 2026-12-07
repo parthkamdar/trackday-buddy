@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
  *
  * **Summaries are never worked out while a recording is running.** Reading a 35 MB log
  * and running the debrief is real CPU, the phone is in a breast pocket in 40 degree heat
- * and thermal headroom is a feature (docs/00 derived rule 5), and the rows can wait.
+ * and thermal headroom is a feature (handbook/00 derived rule 5), and the rows can wait.
  */
 internal class SessionsController(
     private val activity: ComponentActivity,

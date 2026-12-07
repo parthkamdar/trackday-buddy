@@ -14,7 +14,7 @@ import java.io.File
  * Every assertion here is over a committed recording, never synthetic data. A synthetic
  * session cannot tell us whether the thresholds are in the right place, because we would
  * be choosing both the data and the answer — and choosing both is exactly how the lap
- * debounce came to reject genuine laps (docs/17-first-trackday-rca.html F3).
+ * debounce came to reject genuine laps (handbook/17-first-trackday-rca.html F3).
  *
  * Two of these are the acceptance condition for the verdict existing at all:
  * `track-aruani-s3` must come back untimeable — it is the session that produced one lap
@@ -132,7 +132,7 @@ class SessionTrustFixtureTest {
         assumeTrue(
             f.length() > LFS_POINTER_MAX_BYTES,
             "${f.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.html.",
+                "`git lfs pull` — see handbook/dev-setup.html.",
         )
         return f
     }

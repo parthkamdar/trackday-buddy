@@ -33,7 +33,7 @@ class SessionTrustTest {
     @Test
     fun `accuracy past the measured gate window is the one thing that stops timing`() {
         // 12 m is the worst position noise at which a 40-45 m gate has been measured to
-        // find every lap (docs/16). The receiver's ladder puts the next rung at 16 m.
+        // find every lap (handbook/16). The receiver's ladder puts the next rung at 16 m.
         val good = SessionTrust.of(session(seconds = 600, accuracyM = 12f, satellites = 24))
         val bad = SessionTrust.of(session(seconds = 600, accuracyM = 16f, satellites = 24))
 

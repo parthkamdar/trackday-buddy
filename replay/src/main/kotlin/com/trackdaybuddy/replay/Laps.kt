@@ -56,7 +56,7 @@ internal object Laps {
         if (startFinish == null) {
             println()
             println("NO START/FINISH in ${track.name}.")
-            println("  A line is a human decision and we refuse to guess one (docs/10 §2.5).")
+            println("  A line is a human decision and we refuse to guess one (handbook/10 §2.5).")
             println("  Assign it with: tdb import-track ... --start-finish \"<line name>\"")
             return 1
         }
@@ -146,7 +146,7 @@ internal object Laps {
                 val mean = times.average()
                 val sd = sqrt(times.sumOf { (it - mean) * (it - mean) } / (times.size - 1))
                 appendLine("  spread     sigma ${fmt(sd, 3)} s over ${clean.size} clean laps")
-                appendLine("             (consistency is the metric, not the best lap — docs/10 §1 group A)")
+                appendLine("             (consistency is the metric, not the best lap — handbook/10 §1 group A)")
             } else {
                 appendLine("  spread     not enough clean laps yet")
             }

@@ -16,7 +16,7 @@ import com.trackdaybuddy.core.session.SessionDigest
  * standing up between sessions; this is read sitting down, so it can afford to say what
  * each number is and what it is not — the lateral figure in particular, which is the
  * rider's path curving and is **not** lean angle
- * (docs/13-metrics-feasibility.html).
+ * (handbook/13-metrics-feasibility.html).
  *
  * Free of any Android type, like [DebriefScreen]: the activity renders this and decides
  * nothing.

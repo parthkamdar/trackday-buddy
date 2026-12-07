@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  * "You were 1.4 s off your best" is a fact a rider already knows from the lap board.
  * "You lost 0.9 s of it between 380 and 450 metres" is the one that changes the next
  * session, and it is the whole reason this project exists rather than another lap timer
- * (docs/10-product-spec.html §1 group A).
+ * (handbook/10-product-spec.html §1 group A).
  *
  * Slices are **equal distance, not equal time**, because the question is about a place
  * on the track. A slow slice is slow precisely because it took longer, so slicing by
@@ -26,7 +26,7 @@ public object MicroSectors {
      *
      * The spec asks for roughly 200 comparable slices whatever the track's size, so a
      * kart track and a full circuit produce reports of the same shape
-     * (docs/10-product-spec.html §2.5.1).
+     * (handbook/10-product-spec.html §2.5.1).
      */
     public const val TARGET_SLICES: Int = 200
 
@@ -40,7 +40,7 @@ public object MicroSectors {
      * A stretch has to cost at least this much before it is worth a rider's attention.
      *
      * Not a tuning knob: it is the lap-to-lap accuracy target in
-     * docs/10-product-spec.html §1. Below it we cannot distinguish a slower stretch from
+     * handbook/10-product-spec.html §1. Below it we cannot distinguish a slower stretch from
      * where the interpolation happened to put a slice boundary, and reporting it anyway
      * would send a rider to work on a corner that was never the problem — which is
      * exactly the failure the three-findings rule exists to prevent.

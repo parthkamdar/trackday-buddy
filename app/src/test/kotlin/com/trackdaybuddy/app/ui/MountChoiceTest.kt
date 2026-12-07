@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
  *
  * All three say "In pants pocket" because a text field was pre-filled from the last
  * answer and nobody retyped it, so what the phone was actually doing on 2026-11-01 is
- * now unknowable (docs/17-first-trackday-rca.html §1, item A5). These tests exist so that
+ * now unknowable (handbook/17-first-trackday-rca.html §1, item A5). These tests exist so that
  * pre-fill cannot come back by accident.
  */
 class MountChoiceTest {
@@ -106,7 +106,7 @@ class MountChoiceTest {
     @Test
     fun `the presets are the placements we have actually recorded`() {
         // Not a guess at what someone might do: these are the mounts named in
-        // tests/fixtures/sessions/README.md, docs/13 §1 and docs/03 §12. If a preset
+        // tests/fixtures/sessions/README.md, handbook/13 §1 and handbook/03 §12. If a preset
         // appears that no fixture or document uses, it is an invented fact about how
         // the phone gets carried.
         assertEquals(

@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * It decides nothing. Where the track is, how wide to draw it, what counts as fast and
  * what caveats must appear are all settled in `:core` and shared with `tdb map`, so the
  * picture on the phone and the picture on the desktop cannot drift apart
- * (docs/10-product-spec.html §2.6).
+ * (handbook/10-product-spec.html §2.6).
  *
  * A satellite backdrop is drawn when one is available and the map is complete without
  * it. That is ADR 0006's rule, and it is structural here rather than a promise: with a
@@ -585,7 +585,7 @@ internal class MapView(context: Context) : View(context) {
      *
      * At 1 Hz and 100 km/h consecutive fixes are ~28 m apart. The dots make the real
      * sampling visible rather than implying a smooth path nobody observed
-     * (docs/10-product-spec.html §2.6).
+     * (handbook/10-product-spec.html §2.6).
      */
     private fun drawTrajectory(
         canvas: Canvas,

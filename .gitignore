@@ -5,7 +5,7 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 
 # Machine-specific, and the two files a fresh clone needs before it works fully.
-# See docs/dev-setup.html.
+# See handbook/dev-setup.html.
 local.properties
 
 # IDE
@@ -28,7 +28,7 @@ __pycache__/
 # Generated map renders. Reproducible from the session, so never committed.
 /maps/
 
-# Mapbox access token. Never committed; see docs/dev-setup.html.
+# Mapbox access token. Never committed; see handbook/dev-setup.html.
 .mapbox-token
 .verify/
 docs/repo-index.md

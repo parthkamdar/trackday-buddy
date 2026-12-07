@@ -103,7 +103,7 @@ public enum class MetricExposure {
  *
  * Every metric is built before it is validated, and validated whenever track data
  * arrives — the two happen on separate tracks and at different speeds
- * (docs/decisions/0008-build-and-validation-are-separate-tracks.html). The consequence
+ * (handbook/decisions/0008-build-and-validation-are-separate-tracks.html). The consequence
  * is that most of the metric table exists and none of it is shown, which is the
  * correct state and has to be enforced rather than remembered.
  *
@@ -123,7 +123,7 @@ public object MetricValidation {
      * **Empty, and correctly so.** No session has been recorded at a circuit with a
      * second timing system running. Adding an id here without the fixture and the gate
      * behind it would make every number this project prints a claim nobody checked —
-     * which is the one thing docs/00-principles.html P4 forbids outright.
+     * which is the one thing handbook/00-principles.html P4 forbids outright.
      */
     public val VALIDATED: Set<MetricId> = emptySet()
 

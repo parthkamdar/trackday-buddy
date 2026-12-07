@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * Putting a start/finish line where a rider points, and telling them whether it works.
  *
  * **It does not guess where the line goes.** A rider says where, which is P6 and
- * docs/10-product-spec.html §2.5 unchanged — an inferred start/finish produces lap times
+ * handbook/10-product-spec.html §2.5 unchanged — an inferred start/finish produces lap times
  * that look entirely reasonable and are measured from the wrong place, and nothing
  * downstream can detect it. What is derived is the two things a rider has no way to
  * judge: **which way the line faces**, and **how wide it has to be**.
@@ -32,7 +32,7 @@ public object StartFinishPlacement {
     /**
      * Gate half-width as a multiple of the receiver's own reported position accuracy.
      *
-     * From the measurement in docs/16-what-we-measured.html: at the 8 m accuracy the Note 10 reports
+     * From the measurement in handbook/16-what-we-measured.html: at the 8 m accuracy the Note 10 reports
      * while moving, gates below ~30 m start missing crossings and merging laps. Five
      * sigmas of the session's own median puts 8 m at 40 m wide, the middle of the
      * window that detected 7 of 7 laps at every noise level tested.

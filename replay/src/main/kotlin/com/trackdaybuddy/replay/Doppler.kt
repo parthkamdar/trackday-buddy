@@ -396,7 +396,7 @@ internal object Doppler {
         println("-".repeat(LINE))
         println("  NOT VALIDATED. No fixture has ever compared a raw-Doppler speed from this")
         println("  code against a reference at a track, so every number above is a diagnostic")
-        println("  and none of it is fit to show a rider (docs/decisions/0008).")
+        println("  and none of it is fit to show a rider (handbook/decisions/0008).")
         println("-".repeat(LINE))
     }
 

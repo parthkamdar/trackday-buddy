@@ -18,7 +18,7 @@ import kotlin.math.sqrt
 /**
  * Turns a session into three sentences.
  *
- * Stage 12 of the pipeline (docs/11-engineering.html §4). The hard part is not finding
+ * Stage 12 of the pipeline (handbook/11-engineering.html §4). The hard part is not finding
  * things wrong with a lap — there are always dozens — it is deciding which three are
  * worth a rider's attention. The rule is time cost first, and a finding that cannot
  * honestly be priced in seconds ranks below every finding that can, however

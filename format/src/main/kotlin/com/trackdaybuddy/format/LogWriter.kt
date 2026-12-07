@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
  * Appends raw records to a session log.
  *
  * **Not thread-safe by design.** Capture uses a single writer thread draining a bounded
- * queue (docs/11-engineering.html §3); adding synchronisation here would hide that
+ * queue (handbook/11-engineering.html §3); adding synchronisation here would hide that
  * contract rather than enforce it.
  *
  * Nothing is transformed on the way in. If a value looks wrong, it is wrong on the

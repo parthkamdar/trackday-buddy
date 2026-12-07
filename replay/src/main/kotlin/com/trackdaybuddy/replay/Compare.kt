@@ -17,7 +17,7 @@ import java.io.File
  * This is the trackday evening, as one command. Without it, every comparison is a
  * spreadsheet built by hand from two apps' outputs, which is slow enough that it gets
  * done once and then not again — and the competitive-baseline gate in
- * docs/11-engineering.html §5 is a gate precisely because it has to be re-run on every
+ * handbook/11-engineering.html §5 is a gate precisely because it has to be re-run on every
  * fixture, forever.
  *
  * ```
@@ -70,7 +70,7 @@ internal object Compare {
         val startFinish = track.startFinish
         if (startFinish == null) {
             System.err.println("NO START/FINISH in ${track.name}.")
-            System.err.println("  A line is a human decision and we refuse to guess one (docs/10 §2.5).")
+            System.err.println("  A line is a human decision and we refuse to guess one (handbook/10 §2.5).")
             System.err.println("  Assign it with: tdb import-track ... --start-finish \"<line name>\"")
             return 2
         }

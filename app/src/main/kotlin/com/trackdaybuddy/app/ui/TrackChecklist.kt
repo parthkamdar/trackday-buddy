@@ -4,7 +4,7 @@ package com.trackdaybuddy.app.ui
  * What to do at a trackday, in order.
  *
  * Instructions only. The reasoning behind each one is in
- * docs/reviews/pre-trackday.html and ADR 0008 — a rider holding a helmet does not want
+ * handbook/reviews/pre-trackday.html and ADR 0008 — a rider holding a helmet does not want
  * a paragraph, and a checklist that explains itself is a checklist nobody finishes.
  *
  * Each item carries a stable [Item.id], because the tick marks are saved against it.

@@ -58,7 +58,7 @@ class MapOverlayTest {
      * A single ride is coloured by speed. Two speed-coloured rides would be
      * indistinguishable, so an overlay uses flat colour — and an overlay that looks
      * exactly like the speed-coloured map while meaning something else is the "map that
-     * looks authoritative and is not" failure docs/10-product-spec.html §2.6 is about.
+     * looks authoritative and is not" failure handbook/10-product-spec.html §2.6 is about.
      */
     @Test
     fun `the overlay says colour is identity and not speed`(@TempDir dir: Path) {

@@ -21,7 +21,7 @@ plugins {
  * **Why there is a content hash and not just a commit.** Three sessions on 2026-11-06
  * stamped `206beab-dirty`, and the APK that wrote them cannot have been built from
  * `206beab`: the logs are log format v3, while `FORMAT_VERSION` is 2 at that commit and
- * the per-fix provider byte arrives two commits later. docs/15 recorded the suspected
+ * the per-fix provider byte arrives two commits later. handbook/15 recorded the suspected
  * cause as Gradle's configuration cache serving a stale `git describe`, flagged as
  * inference rather than reproduction.
  *
@@ -121,7 +121,7 @@ android {
             // cannot record a usable session, so excluding it from install is correct.
             "UnnecessaryRequiredFeature",
             // allowBackup=false is deliberate: session data stays on the device
-            // (docs/00-principles.html derived rule 4). The replacement attribute only
+            // (handbook/00-principles.html derived rule 4). The replacement attribute only
             // narrows what is backed up, which is not what we want.
             "DataExtractionRules",
         )

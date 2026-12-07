@@ -3,7 +3,7 @@ package com.trackdaybuddy.format
 /**
  * The on-disk raw session log ("tdblog").
  *
- * Design constraints, from docs/00-principles.html and docs/11-engineering.html:
+ * Design constraints, from handbook/00-principles.html and handbook/11-engineering.html:
  *  - The logger writes **raw only**. Nothing here is smoothed, corrected or converted.
  *    Timestamps are exactly what the sensor reported.
  *  - A session interrupted by a crash or a dead battery must still be fully processable
@@ -19,7 +19,7 @@ package com.trackdaybuddy.format
  * All multi-byte scalars are big-endian. `frameLen` counts the type byte plus payload.
  *
  * Rationale for a hand-rolled container rather than protobuf: see
- * docs/decisions/0002-raw-log-format.html.
+ * handbook/decisions/0002-raw-log-format.html.
  */
 public object LogFormat {
     public val MAGIC: ByteArray = byteArrayOf(
@@ -39,7 +39,7 @@ public object LogFormat {
      * answer a question later, which cannot be reconstructed from what was recorded.
      * v2 was carrier phase being useless without satellite geometry and a receiver
      * clock. v3 was a fix that does not say which provider produced it
-     * (docs/17-first-trackday-rca.html §4).
+     * (handbook/17-first-trackday-rca.html §4).
      *
      * **v4 is satellite velocity, and it is the one that blocks the whole raw-GNSS
      * path.** The Doppler observation equation is
@@ -123,7 +123,7 @@ public enum class MarkerKind {
 
 /**
  * Why a capture error was recorded. Any of these means samples were lost, which the
- * debrief must surface rather than hide (docs/10-product-spec.html, non-functional
+ * debrief must surface rather than hide (handbook/10-product-spec.html, non-functional
  * requirements).
  */
 public enum class CaptureErrorKind {

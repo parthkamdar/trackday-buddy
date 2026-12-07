@@ -216,7 +216,7 @@ class DistanceMeasurementTest {
         // TrackAddict's gate, and the reason to borrow it: RaceChrono has none, and in
         // its own shipped example the steps where both fixes were under 0.5 m/s
         // contribute 52 m of pure position noise
-        // (docs/18-what-the-competitors-do.html §8.3, answer 6).
+        // (handbook/18-what-the-competitors-do.html §8.3, answer 6).
         val out = ByteArrayOutputStream()
         val random = Random(11)
         LogWriter.create(out).use { w ->

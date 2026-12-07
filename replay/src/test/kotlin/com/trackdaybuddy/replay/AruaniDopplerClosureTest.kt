@@ -170,7 +170,7 @@ class AruaniDopplerClosureTest {
      * logs: the heading implied by two consecutive vendor **positions**. The receiver's
      * own `bearingDeg` would be the natural reference and it cannot be used — at Aruani
      * that channel collapsed, and no fix in this session reports a bearing accuracy
-     * (docs/17-first-trackday-rca.html F5) — but the position channel is a separate
+     * (handbook/17-first-trackday-rca.html F5) — but the position channel is a separate
      * solution from the Doppler one, so the chord between fixes is a fair check.
      *
      * The chord heading is itself noisy at 8 m over a second, so the assertion is on the

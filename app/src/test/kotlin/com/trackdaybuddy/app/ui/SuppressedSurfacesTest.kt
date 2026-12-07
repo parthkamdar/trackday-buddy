@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Suppressing a number and saying why is the product's premise (docs/00-principles.html,
+ * Suppressing a number and saying why is the product's premise (handbook/00-principles.html,
  * principle 4). On the Pixel the whole-ride table showed "Hardest turn  —": the reason was
  * computed in the core and thrown away one layer up, because the Line was built without it.
  * `WithheldTest` checked that [RiderUnits.why] works, not that anything *called* it, so the

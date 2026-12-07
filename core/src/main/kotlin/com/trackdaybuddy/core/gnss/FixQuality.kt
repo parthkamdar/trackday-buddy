@@ -7,7 +7,7 @@ package com.trackdaybuddy.core.gnss
  * reports horizontal accuracy as a coarse ladder — measured on 2026-10-28, it emits
  * only 3, 4, 6, 8, 12, 16, 24, 32, 48 and 96, roughly 1.5x steps — so the number is a
  * quality bucket the chipset has chosen, not an error estimate
- * (docs/13-metrics-feasibility.html). Treating it as a variance would be reading precision
+ * (handbook/13-metrics-feasibility.html). Treating it as a variance would be reading precision
  * into a label. Treating it as a three-level gate is reading it for what it is.
  */
 public enum class FixQuality {
@@ -31,7 +31,7 @@ public enum class FixQuality {
  * Every threshold is a *rung of the reported ladder*, not a round number we liked. That
  * matters: picking "10 m" would silently behave as 8 m on this chipset and as something
  * else on the next one, which is the kind of hidden device dependence
- * docs/00-principles.html warns about.
+ * handbook/00-principles.html warns about.
  */
 public object FixClassifier {
 
@@ -62,7 +62,7 @@ public object FixClassifier {
      *   reported none. From log v3 the capture side writes `NaN` rather than `0`,
      *   because Android returns `0.0f` from `getSpeed()` when `hasSpeed()` is false and
      *   a zero that means "unknown" is the exact failure P4 exists to prevent
-     *   (docs/17 §F4). Such a fix is rejected here rather than guarded at each of the
+     *   (handbook/17 §F4). Such a fix is rejected here rather than guarded at each of the
      *   fifteen places speed is consumed: every number this project prints is derived
      *   from speed, so a fix without it is not a usable fix.
      */

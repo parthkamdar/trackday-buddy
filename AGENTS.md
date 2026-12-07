@@ -31,18 +31,24 @@ Anything outside it voids the run, including something obviously broken and incl
 improvement.
 
 **3. Never touch a protected path.** `gantry.config`'s `GANTRY_PROTECTED` has the list.
-It covers fixtures, `tracks/`, `scripts/`, `tdb`, the Gradle build files and the secrets
-files; Gantry additionally protects `.gantry/`, `gantry.config`, `CLAUDE.md`,
+It covers `handbook/`, fixtures, `tracks/`, `scripts/`, `tdb`, the Gradle build files and
+the secrets files; Gantry additionally protects `.gantry/`, `gantry.config`, `CLAUDE.md`,
 `AGENTS.md`, `packages/`, `docs/`, `.claude/`, `.github/` and `.gitignore`.
 
 **4. Work on the package's branch.** Do not merge, push to the main branch, rebase,
 force-push, amend someone else's commit, or move a tag. Parth merges
 (`GANTRY_STAGE_ACCEPT="human"`).
 
-**5. Never write under `docs/`.** Everything there is hand-written HTML maintained by a
-separate documentation session. Gantry's own templates assume `docs/STATE.md`,
-`docs/conventions.md` and `docs/changelog.md`; none of those exist here and none may be
-created. `docs/STATUS.html` is this project's STATE.md.
+**5. Never write documentation, in either folder.** This project has two, and you write
+to neither.
+
+- `handbook/` is the engineering documentation: hand-written HTML, maintained by a
+  separate documentation session, and listed in `GANTRY_PROTECTED`.
+- `docs/` is Gantry's own: `STATE.md`, `changelog.md` and the gitignored
+  `repo-index.md`. `wp.sh` and the `scribe` subagent write those. Gantry protects the
+  folder by default.
+
+Report what the documentation gets wrong in `result.md`. Do not correct it.
 
 ---
 

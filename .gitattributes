@@ -2,7 +2,7 @@
 *.jar binary
 *.png binary
 
-# Recorded sessions are large binaries. See docs/12-working-agreement.html.
+# Recorded sessions are large binaries. See handbook/12-working-agreement.html.
 # Every .tdblog, anywhere in the tree — not just under tests/fixtures/ — because
 # .tdblog is no longer gitignored, and a 40 MB log committed outside LFS cannot
 # be taken back out of the history.

@@ -1,6 +1,6 @@
 # Broadcast navigation files are compressed binaries of a megabyte or so, fetched from
 # an external archive and never edited. Same reasoning as the session logs in
-# tests/fixtures/sessions: see docs/12-working-agreement.html.
+# tests/fixtures/sessions: see handbook/12-working-agreement.html.
 #
 # This lives here rather than in the root .gitattributes because the ephemeris fixtures
 # are the only thing it applies to, and a per-directory file keeps the rule next to what

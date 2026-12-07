@@ -62,7 +62,7 @@ public data class SessionDigest(
      *
      * This is the rider's *path* curving, which GNSS sees directly. It is not lean
      * angle and must never be presented as lean angle: a pocket-carried phone cannot
-     * know the motorcycle's attitude (docs/13-metrics-feasibility.html), and the same
+     * know the motorcycle's attitude (handbook/13-metrics-feasibility.html), and the same
      * lateral acceleration is reached at very different lean angles on different bikes.
      */
     public val peakLateralMps2: Metric,
@@ -139,7 +139,7 @@ public data class SessionDigest(
          * Local gravity, measured rather than assumed.
          *
          * 9.780 m/s² at 12.98°N and 900 m, and the accelerometer agrees to ~0.02 %
-         * across settled 100 s blocks (docs/16 §2). Used only to express the ceiling
+         * across settled 100 s blocks (handbook/16 §2). Used only to express the ceiling
          * below in g, which is the unit the rider reads it in.
          */
         public const val GRAVITY_MPS2: Double = 9.780
@@ -399,7 +399,7 @@ public data class SessionDigest(
          *
          * Six of these figures are in [MetricValidation.OBSERVATIONS] and pass
          * through unchanged. The seventh is not, and must not
-         * (docs/decisions/0013-an-observation-is-a-channel-the-receiver-reports.html).
+         * (handbook/decisions/0013-an-observation-is-a-channel-the-receiver-reports.html).
          */
         private fun gate(id: MetricId, computed: Metric, exposure: MetricExposure): Metric =
             MetricValidation.gate(id, computed, exposure)

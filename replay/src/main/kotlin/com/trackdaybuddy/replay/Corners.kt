@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  *
  * Under [MetricExposure.VALIDATED_ONLY] every metric in it is suppressed, because none
  * has been checked against a reference at a track
- * (docs/decisions/0008-build-and-validation-are-separate-tracks.html). What this prints
+ * (handbook/decisions/0008-build-and-validation-are-separate-tracks.html). What this prints
  * is therefore the *raw measurements*, under a banner saying so. Under
  * [MetricExposure.SHOW_UNVALIDATED] the metrics are shown too, and the banner says that
  * instead — it never goes away, because neither setting validates anything. That is
@@ -106,7 +106,7 @@ internal object Corners {
             )
             appendLine("  them is suppressed. These are raw measurements, for development only.")
         }
-        appendLine("  See docs/decisions/0008-build-and-validation-are-separate-tracks.html")
+        appendLine("  See handbook/decisions/0008-build-and-validation-are-separate-tracks.html")
         appendLine()
 
         if (table.rows.isEmpty()) {

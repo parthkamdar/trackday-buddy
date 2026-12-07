@@ -24,7 +24,7 @@ import kotlin.math.abs
 /**
  * Measures what this phone can actually do.
  *
- * Built first on purpose (docs/11-engineering.html §3.1): the accuracy targets in the
+ * Built first on purpose (handbook/11-engineering.html §3.1): the accuracy targets in the
  * product spec are provisional until this has run on the Galaxy Note 10. Nothing here
  * infers capability from a model name — every field is observed.
  *
@@ -112,7 +112,7 @@ public class CapabilityProbe(private val context: Context) {
      * band, no carrier phase" about a phone that is perfectly capable. That is the
      * worst possible failure for this tool, because it answers the question wrongly
      * rather than refusing to answer, and the accuracy targets in
-     * docs/10-product-spec.html would then be revised down against a phantom.
+     * handbook/10-product-spec.html would then be revised down against a phantom.
      *
      * So: wait for acquisition first (up to [firstFixTimeoutSeconds]), then measure for
      * [observationSeconds]. Time to first fix is reported in its own right, and if
@@ -303,7 +303,7 @@ public class CapabilityProbe(private val context: Context) {
     @SuppressLint("MissingPermission")
     /**
      * Full tracking turns off duty cycling, which is what otherwise makes a phone
-     * behave like a 1 Hz logger (docs/03-accuracy-playbook.html §2).
+     * behave like a 1 Hz logger (handbook/03-accuracy-playbook.html §2).
      *
      * Three API levels matter here and they are not the same:
      *  - API 31 added `GnssMeasurementRequest` and `setFullTracking`;

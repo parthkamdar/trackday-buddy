@@ -26,7 +26,7 @@ import kotlin.math.sqrt
  * get a timing line.
  *
  * **It does not guess where the line goes.** The rider says where, which is
- * docs/10-product-spec.html §2.5 unchanged — an inferred start/finish produces lap times
+ * handbook/10-product-spec.html §2.5 unchanged — an inferred start/finish produces lap times
  * that look reasonable and are measured from the wrong place. What is derived is the
  * things a rider has no way to judge: which way the line faces, and how wide it has to be.
  */
@@ -53,7 +53,7 @@ internal object MakeTrack {
                     "  --at <lat>,<lon>      a point on the loop (right-click it in Google Maps)\n" +
                     "  --at-seconds <t>      or a moment in the session, seconds from the start\n" +
                     "We do not infer a start/finish — a wrong guess gives plausible lap times\n" +
-                    "measured from the wrong place (docs/10 §2.5).",
+                    "measured from the wrong place (handbook/10 §2.5).",
             )
             return 2
         }

@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * **The dots are the data; the line between them is drawn, not measured.** GNSS arrives
  * at 1 Hz, so at 100 km/h consecutive fixes are about 28 m apart. The map shows every
  * fix as a dot for exactly that reason: it is honest about the sampling rate instead of
- * implying a smooth path we did not observe (docs/13-metrics-feasibility.html).
+ * implying a smooth path we did not observe (handbook/13-metrics-feasibility.html).
  *
  * With `--satellite` the geometry is projected through Web Mercator to line up with the
  * image. Without it, the same data is drawn in the session's ENU frame. Both paths are
@@ -54,7 +54,7 @@ import kotlin.math.roundToInt
  * three streams: three times the points, plus a jump to another receiver's answer and
  * back, at every epoch where they disagreed. It was not any one receiver's trajectory
  * and no stated method produced it, which is the one thing a map must never be
- * (docs/10-product-spec.html §2.6). `GnssFix.provider`'s own KDoc says it: *"Nothing
+ * (handbook/10-product-spec.html §2.6). `GnssFix.provider`'s own KDoc says it: *"Nothing
  * downstream may assume one provider again."*
  *
  * So `--provider` picks the stream, defaulting to `gps` — the same spelling and the same
@@ -188,7 +188,7 @@ internal object MapSvg {
         // One scene, three renderers: this, the satellite variant, and the phone's
         // MapView. The decisions — projection, track width, what counts as fast — are
         // made once in :core, because renderers that each decide for themselves are
-        // maps that will eventually disagree (docs/10-product-spec.html §2.6).
+        // maps that will eventually disagree (handbook/10-product-spec.html §2.6).
         val baseScene = MapScene.of(
             fixes.first().tNanos.let { t0 ->
                 fixes.map {
@@ -455,7 +455,7 @@ internal object MapSvg {
      * The track itself, drawn at its width rather than as a hairline.
      *
      * A centreline tells a rider nothing about whether they used the track; a surface
-     * with their line inside it does (docs/10-product-spec.html §2.6). The width is an
+     * with their line inside it does (handbook/10-product-spec.html §2.6). The width is an
      * assumption, and [MapScene.notes] says so in the legend.
      */
     private fun StringBuilder.centerline(
@@ -523,7 +523,7 @@ internal object MapSvg {
      *
      * Without the "colour is which log, not speed" line the overlay is a map that looks
      * exactly like the speed-coloured one and means something else, which is the
-     * failure mode docs/10-product-spec.html §2.6 is about: a map that looks
+     * failure mode handbook/10-product-spec.html §2.6 is about: a map that looks
      * authoritative and is not.
      */
     /**

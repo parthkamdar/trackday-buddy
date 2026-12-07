@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * > S1: "1 re-trigger rejected below 857 m" — S3: "1 re-trigger rejected below 1069 m"
  *
  * A lap of this circuit is 809 m, so both floors stood above a lap, and
- * `docs/17-first-trackday-rca.html` F3 concluded that genuine crossings were being thrown
+ * `handbook/17-first-trackday-rca.html` F3 concluded that genuine crossings were being thrown
  * away. **They were not** — see `the floor was never what lost the laps` below, which
  * pins the real candidate gaps. The floor is derived from the circuit now because the old
  * rule was self-reinforcing by construction, which is a defect whether or not it had
@@ -215,7 +215,7 @@ class AruaniLapDebounceTest {
         assumeTrue(
             f!!.length() > LFS_POINTER_MAX_BYTES,
             "${f.name} is a Git LFS pointer, not a session. Install git-lfs and run " +
-                "`git lfs pull` — see docs/dev-setup.html.",
+                "`git lfs pull` — see handbook/dev-setup.html.",
         )
         return ingested.getOrPut(name) { LogReader.open(f).use { SessionIngest.ingest(it.records()) } }
     }

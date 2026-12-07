@@ -10,7 +10,7 @@ import java.util.Locale
  * of its fixes missing, and the app opened on a lap time of 5:06 for a circuit a rider
  * laps in a minute. Every number it needed to know better was already in the log —
  * accuracy, satellite count, fix loss — and none of them held it back
- * ([docs/17-first-trackday-rca.html][17] F6). This is the thing that holds it back.
+ * ([handbook/17-first-trackday-rca.html][17] F6). This is the thing that holds it back.
  *
  * **It judges the receiver, not the ride.** Nothing here looks at laps, distance or
  * speed: those are the outputs that go wrong, and a verdict derived from them would be
@@ -29,7 +29,7 @@ import java.util.Locale
  * `SessionTrustFixtureTest` checks them against the three Aruani sessions and the two
  * road sessions, which are committed fixtures.
  *
- * [17]: ../../../../../../../../docs/17-first-trackday-rca.html
+ * [17]: ../../../../../../../../handbook/17-first-trackday-rca.html
  */
 public data class SessionTrust(
     public val verdict: Verdict,
@@ -111,7 +111,7 @@ public data class SessionTrust(
          * Above this median horizontal accuracy a gate crossing cannot be relied on,
          * so the session is not timed.
          *
-         * **Measured, in both directions.** docs/16 §"A timing gate must be sized for
+         * **Measured, in both directions.** handbook/16 §"A timing gate must be sized for
          * the receiver" simulated eight laps of Aruani at three noise levels: a 40–45 m
          * gate — which is what `tracks/aruani-grid.tdbtrack` carries, at 42 m — found
          * 7 of 7 laps at 5 m, 8 m **and 12 m** of position noise. 12 m is the worst
@@ -131,7 +131,7 @@ public data class SessionTrust(
         /**
          * Below this median satellite count the position solution has collapsed.
          *
-         * docs/16 §"What the Note 10 actually is" measured this receiver using
+         * handbook/16 §"What the Note 10 actually is" measured this receiver using
          * **17–36 satellites while riding** on the capability probe. 17 is the bottom
          * of that measured range, and both Aruani sessions whose lap counts were wrong
          * sat at a median of 9 (17 §1), against 23 and 25 on the two road fixtures.

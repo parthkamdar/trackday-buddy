@@ -29,7 +29,7 @@ dependencyResolutionManagement {
 rootProject.name = "trackday-buddy"
 
 // Pure-JVM modules. These build and test anywhere a JDK exists — no Android SDK needed.
-// That is deliberate: phases 1-5 are desktop work (docs/11-engineering.html §7).
+// That is deliberate: phases 1-5 are desktop work (handbook/11-engineering.html §7).
 include(":core")
 include(":format")
 include(":replay")
@@ -52,6 +52,6 @@ if (androidSdkDir != null && file(androidSdkDir).isDirectory) {
     logger.lifecycle(
         "No Android SDK found - skipping :app. " +
             "Set ANDROID_HOME or sdk.dir in local.properties to build it. " +
-            "See docs/dev-setup.html.",
+            "See handbook/dev-setup.html.",
     )
 }

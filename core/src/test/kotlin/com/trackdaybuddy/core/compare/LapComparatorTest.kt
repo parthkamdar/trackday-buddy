@@ -190,7 +190,7 @@ class LapComparatorTest {
 
     @Test
     fun `the same input gives the same answer`() {
-        // docs/11-engineering.html §5, determinism. A gate that moves cannot be a gate.
+        // handbook/11-engineering.html §5, determinism. A gate that moves cannot be a gate.
         val a = LapComparator.compare(ours(TIMES), reference(TIMES))
         val b = LapComparator.compare(ours(TIMES), reference(TIMES))
         assertEquals(a, b)

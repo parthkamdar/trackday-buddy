@@ -172,7 +172,7 @@ class AutoSectorsTest {
 
     @Test
     fun `the same shape at kart track and circuit scale segments identically`() {
-        // This is the claim in docs/10-product-spec.html §2.5.1 — short tracks are the
+        // This is the claim in handbook/10-product-spec.html §2.5.1 — short tracks are the
         // harder case and every track-scale parameter is derived, never hard-coded.
         // A 1 km kart track and a 5.5 km circuit of the same shape must come back with
         // the same corners, or something in here is tuned to one of them.

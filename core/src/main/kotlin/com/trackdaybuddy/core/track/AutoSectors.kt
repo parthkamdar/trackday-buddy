@@ -57,7 +57,7 @@ public data class SectorBoundary(val sM: Double, val reason: String)
  *
  * The threshold is derived from the track's own size, so a kart track and a Grand Prix
  * circuit both produce a sane answer with nothing tuned per venue
- * (docs/10-product-spec.html §2.5.1).
+ * (handbook/10-product-spec.html §2.5.1).
  */
 public object AutoSectors {
 

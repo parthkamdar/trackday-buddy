@@ -18,7 +18,7 @@ import java.util.Locale
  *
  * The whole pipeline in one command: ingest, laps, track frame, segmentation, corner
  * table, findings. It is also the honest demonstration of what
- * docs/decisions/0008-build-and-validation-are-separate-tracks.html costs right now —
+ * handbook/decisions/0008-build-and-validation-are-separate-tracks.html costs right now —
  * the findings are made, ranked, and then every one of them is withheld, because no
  * metric has been checked against a reference at a track.
  */

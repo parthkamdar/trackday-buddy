@@ -29,7 +29,7 @@ import kotlin.math.sqrt
  *  - **Distance, not time, debounces.** A rider stopped on the line covers no ground, so
  *    a distance rule rejects what a time rule would wave through. The threshold comes
  *    from the *circuit's own length*, so it holds on a 1 km kart track and a 5.5 km
- *    circuit without being told which it is (docs/10-product-spec.html §2.5.1).
+ *    circuit without being told which it is (handbook/10-product-spec.html §2.5.1).
  *  - **Crossings are solved, not snapped.** At 1 Hz and 100 km/h, fixes are 28 m apart,
  *    so rounding to the nearest fix would cost up to half a second. The crossing time is
  *    interpolated inside the interval using the speed at both ends.
@@ -48,7 +48,7 @@ import kotlin.math.sqrt
  * On the Aruani data that loop had not actually cost a lap yet: every crossing the floor
  * rejected was 357 m or less, nowhere near a lap, and the counts after the change are
  * still 3, 4 and 1. What lost those laps is the gate test, which produced only 5, 7 and 3
- * candidate crossings for 28 ridden laps (docs/17-first-trackday-rca.html F2, and ADR 0015
+ * candidate crossings for 28 ridden laps (handbook/17-first-trackday-rca.html F2, and ADR 0015
  * for the correction to F3). `AruaniLapDebounceTest` pins all of it.
  *
  * Corrected 2026-12-05: those 5, 7 and 3 were counted *after* the moving test, which was
@@ -66,7 +66,7 @@ public object LapDetector {
      * a missed corner — should still appear and be flagged, because hiding it would be
      * the same failure in the other direction. And the distance we measure along the
      * ridden path can be well short of the ground truth when the receiver's solution
-     * collapses: on 2026-11-01 it was 30-40 % low (docs/17-first-trackday-rca.html §4), so
+     * collapses: on 2026-11-01 it was 30-40 % low (handbook/17-first-trackday-rca.html §4), so
      * a real 809 m lap measured about 500 m. Half of the circuit leaves room for that
      * and still rejects a bike wobbling across the line.
      *
@@ -115,7 +115,7 @@ public object LapDetector {
      *
      * 1.6 rather than 2.0 on purpose. A missed crossing produces a span of about two
      * laps, but our measured distance runs short — 30-40 % low at Aruani
-     * (docs/17-first-trackday-rca.html §4) — so two real laps can measure 1.6. Setting
+     * (handbook/17-first-trackday-rca.html §4) — so two real laps can measure 1.6. Setting
      * it at 2.0 would under-report exactly the sessions where the gate fails worst,
      * which is the wrong direction for a warning to err in. Above a long lap by any
      * reading: a rider who goes off and rejoins does not ride 1.6 laps between
@@ -149,7 +149,7 @@ public object LapDetector {
      *
      * The headroom is what makes the figure defensible. On the Pixel 10 at Aruani on
      * 2026-12-05 our session distance ran −0.6 %, −2.8 % and −1.5 % against RaceChrono
-     * (docs/16), so a good lap sits near 0.97–1.0 and this floor is a long way below
+     * (handbook/16), so a good lap sits near 0.97–1.0 and this floor is a long way below
      * anything measured on a working receiver. The Note 10 on 2026-11-01 ran 26–38 %
      * short, which is a long way above it. Nothing measured lands between.
      *
@@ -854,7 +854,7 @@ public enum class LapValidity(public val riderFacing: String) {
  * crossings for 28 ridden laps at Aruani (6, 11 and 3 once its moving test stopped
  * refusing slow crossings, 2026-12-05), so a different geometry is worth a
  * measurement on the committed fixtures before anything is swapped
- * (docs/18-what-the-competitors-do.html §8.2). A swap defended by an argument is how
+ * (handbook/18-what-the-competitors-do.html §8.2). A swap defended by an argument is how
  * this project gets the defect it is organised against.
  */
 public enum class GateMode {

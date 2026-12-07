@@ -22,7 +22,7 @@ import kotlin.math.min
  * produces: one route, recorded twice, by two receivers whose disagreement is the
  * measurement.
  *
- * It exists for the Note 10 question (docs/17-first-trackday-rca.html). Four lines of
+ * It exists for the Note 10 question (handbook/17-first-trackday-rca.html). Four lines of
  * evidence point at that phone's vendor position engine rather than at our pipeline,
  * and the cheapest way to add a fifth is to ride one route with two phones running the
  * same build and see whether the figures part company. If they agree, the pipeline is

@@ -12,13 +12,13 @@ import kotlin.math.sin
  * **Why this exists.** Our gate is a line, which has zero depth along the track and so
  * needs two fixes on opposite sides of it. Across three Aruani sessions holding 28
  * ridden laps it produced **5, 7 and 3 candidate crossings in total**
- * (docs/17-first-trackday-rca.html §F2). The gate is not being crossed, which is why
+ * (handbook/17-first-trackday-rca.html §F2). The gate is not being crossed, which is why
  * ADR 0015 fixed a real defect in the debounce and did not fix lap detection: the
  * debounce had nothing to discard.
  *
  * TrackAddict uses a circle — a per-fix radius test, 20/35/50 m from a three-level code,
  * 35 m the default and the choice of 786 of its 1,270 tracks
- * (docs/18-what-the-competitors-do.html §8.2). A 35 m radius is a zone 70 m deep; a
+ * (handbook/18-what-the-competitors-do.html §8.2). A 35 m radius is a zone 70 m deep; a
  * line is a zone 0 m deep. Aruani's own median spacing between consecutive moving fixes
  * measures 10.6-11.5 m, so their zone holds about six fixes and ours holds none.
  *

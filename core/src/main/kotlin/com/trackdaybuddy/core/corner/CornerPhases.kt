@@ -48,7 +48,7 @@ public data class CornerPass(
      * Distance between the two fixes either side of the brake point.
      *
      * This is the resolution of every distance in this pass. At 1 Hz and 100 km/h it
-     * is 28 m, which is why `docs/10-product-spec.html` §1 group C targets the brake
+     * is 28 m, which is why `handbook/10-product-spec.html` §1 group C targets the brake
      * point to ±10 m but its *scatter* to ±5 m — scatter is computed from laps that
      * share the same quantisation and survives it.
      */
@@ -67,7 +67,7 @@ public data class CornerPass(
      *
      * Over the zone, not a peak. Peak deceleration needed longitudinal g from the
      * accelerometer, which needs the phone's orientation, which a pocket does not give
-     * (docs/10-product-spec.html §1 group C). This is the honest remainder.
+     * (handbook/10-product-spec.html §1 group C). This is the honest remainder.
      */
     public val meanDecelerationMps2: Double?
         get() {

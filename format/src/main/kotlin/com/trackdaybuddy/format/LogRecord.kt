@@ -5,7 +5,7 @@ package com.trackdaybuddy.format
  *
  * Every timestamp is `SystemClock.elapsedRealtimeNanos()` on the capture device, exactly
  * as the sensor reported it — uncorrected, so that per-device latency calibration stays
- * a decision made downstream (docs/03-accuracy-playbook.html §7).
+ * a decision made downstream (handbook/03-accuracy-playbook.html §7).
  */
 public sealed interface LogRecord {
     /** Capture-device monotonic clock, nanoseconds. */
@@ -51,7 +51,7 @@ public sealed interface LogRecord {
      *
      * [speedMps] is Doppler-derived and is an order of magnitude better than
      * differentiating [latDeg]/[lonDeg] — it is the primary channel, not the position
-     * (docs/03-accuracy-playbook.html §1).
+     * (handbook/03-accuracy-playbook.html §1).
      */
     public data class GnssFix(
         override val tNanos: Long,
@@ -242,7 +242,7 @@ public sealed interface LogRecord {
         val note: String,
     ) : LogRecord
 
-    /** Samples were lost. Never silent — see docs/10-product-spec.html. */
+    /** Samples were lost. Never silent — see handbook/10-product-spec.html. */
     public data class CaptureError(
         override val tNanos: Long,
         val kind: CaptureErrorKind,
@@ -271,10 +271,10 @@ public sealed interface LogRecord {
  * Several of these are logged at once, and the reason is a measurement rather than a
  * preference. At Aruani on 2026-11-01 our `GPS_PROVIDER` stream under-read distance by
  * 30-40 % while RaceChrono agreed with the bike's odometer to within 4 %
- * (docs/17-first-trackday-rca.html §4). ADR 0014 excluded the fused provider on the
+ * (handbook/17-first-trackday-rca.html §4). ADR 0014 excluded the fused provider on the
  * 2026-11-06 road ride. What it could not exclude is the *form of the request*: our own
  * elimination of that rested on "two apps on one phone", and there were two phones
- * (docs/18-what-the-competitors-do.html §8.4, B6), so it is a live candidate again.
+ * (handbook/18-what-the-competitors-do.html §8.4, B6), so it is a live candidate again.
  */
 public enum class FixProvider(public val wire: Int) {
     /**
@@ -295,7 +295,7 @@ public enum class FixProvider(public val wire: Int) {
      *
      * The same provider as [GNSS] and a different request. RaceChrono uses this call at
      * all three of its sites and never references `LocationRequest` anywhere in its DEX
-     * (docs/18-what-the-competitors-do.html §8.3, answer 4), and it gets a fix rate we
+     * (handbook/18-what-the-competitors-do.html §8.3, answer 4), and it gets a fix rate we
      * do not. Whether the framework treats the two forms differently is not an APK
      * question and cannot be read out of one — only a ride with both registered at once
      * answers it, and the readout is **fix rate and median satellites used**, not

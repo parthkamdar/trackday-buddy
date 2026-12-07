@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  *
  * [raw] is the measurement; the [Metric] fields are what may be shown. They differ
  * because nothing here has been validated at a track yet
- * (docs/decisions/0008-build-and-validation-are-separate-tracks.html), so under
+ * (handbook/decisions/0008-build-and-validation-are-separate-tracks.html), so under
  * [MetricExposure.VALIDATED_ONLY] every one of them comes back suppressed while the raw
  * numbers stay available to the replay harness. Under [MetricExposure.SHOW_UNVALIDATED]
  * they are the computed values, unchanged and still unvalidated. Keeping both is what
@@ -55,7 +55,7 @@ public data class MetricTable(
      * Positive means faster through the lefts. The headline of Group B, and what
      * replaces lean angle: a rider who is shy on one side carries less speed through
      * those corners, and corner speed is the channel a pocket-carried phone measures
-     * best (docs/10-product-spec.html §1 group B).
+     * best (handbook/10-product-spec.html §1 group B).
      */
     val leftRightAsymmetry: Metric,
     val note: String,

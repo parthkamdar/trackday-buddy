@@ -13,7 +13,7 @@ session times to a 2 ms spread. The app records, checks itself and shows lap tim
 without a laptop. What is missing is hardware: the newest capture code compiles and
 passes tests but has never run on a phone, and every serious bug this project has had
 did the same. Two minutes in a garden settles it.
-See [docs/STATUS.html](docs/STATUS.html).
+See [handbook/STATUS.html](handbook/STATUS.html).
 
 ```bash
 ./gradlew check          # :core, :format, :replay - no Android SDK needed
@@ -44,7 +44,7 @@ mounts. So the IMU measures a torso rather than a motorcycle, and lean angle —
 everyone wants — is **not available at any price**. What survives is everything GNSS
 gives: lap and sector times, speed, corner speed and consistency. Narrower than the
 original plan, and considerably more defensible. The full accounting is in
-[docs/13-metrics-feasibility.html](docs/13-metrics-feasibility.html).
+[handbook/13-metrics-feasibility.html](handbook/13-metrics-feasibility.html).
 
 ---
 
@@ -60,7 +60,7 @@ original plan, and considerably more defensible. The full accounting is in
 | Principle | accuracy over quantity — every number carries an uncertainty, or it doesn't ship |
 
 Full text, including what is explicitly deleted from scope:
-**[docs/00-principles.html](docs/00-principles.html)** — binding, supersedes everything else.
+**[handbook/00-principles.html](handbook/00-principles.html)** — binding, supersedes everything else.
 
 ---
 
@@ -86,7 +86,7 @@ Three groups, each with a stated accuracy target and a suppression rule.
 What we deliberately do **not** claim: lean angle, braking g, racing line to the metre,
 RPM or gear. All of them need either bike attitude or hardware a phone does not have.
 The honest list, measured rather than assumed, is
-**[docs/13-metrics-feasibility.html](docs/13-metrics-feasibility.html)**.
+**[handbook/13-metrics-feasibility.html](handbook/13-metrics-feasibility.html)**.
 
 The product is the **session debrief**: three sentences naming a corner and a specific
 change.
@@ -94,7 +94,7 @@ change.
 > Turn 5 costs you 0.41 s a lap — you start braking 18 m earlier than on your own best
 > lap here.
 
-Requirements: **[docs/10-product-spec.html](docs/10-product-spec.html)**. Product context and specs live in Notion.
+Requirements: **[handbook/10-product-spec.html](handbook/10-product-spec.html)**. Product context and specs live in Notion.
 
 ---
 
@@ -113,7 +113,7 @@ Requirements: **[docs/10-product-spec.html](docs/10-product-spec.html)**. Produc
 One implementation of the maths, running unchanged on the phone and on the desktop. Every
 accuracy claim is a CI test over committed fixture sessions.
 
-Details: **[docs/11-engineering.html](docs/11-engineering.html)**
+Details: **[handbook/11-engineering.html](handbook/11-engineering.html)**
 
 ---
 
@@ -123,19 +123,19 @@ Details: **[docs/11-engineering.html](docs/11-engineering.html)**
 
 | | |
 |---|---|
-| [00 — Principles](docs/00-principles.html) | binding constraints and what's deleted from scope |
-| [10 — Requirements](docs/10-product-spec.html) | the metric set, track model, map view and non-functional requirements the code is held to |
-| [11 — Engineering](docs/11-engineering.html) | modules, pipeline, accuracy gates, build order |
-| [12 — Working agreement](docs/12-working-agreement.html) | Ubuntu ⇄ macOS workflow and handoff |
-| [Dev setup](docs/dev-setup.html) | toolchain, building, capturing and replaying a session |
-| [Decisions](docs/decisions) | ADRs |
-| [STATUS](docs/STATUS.html) | where the work is right now |
+| [00 — Principles](handbook/00-principles.html) | binding constraints and what's deleted from scope |
+| [10 — Requirements](handbook/10-product-spec.html) | the metric set, track model, map view and non-functional requirements the code is held to |
+| [11 — Engineering](handbook/11-engineering.html) | modules, pipeline, accuracy gates, build order |
+| [12 — Working agreement](handbook/12-working-agreement.html) | Ubuntu ⇄ macOS workflow and handoff |
+| [Dev setup](handbook/dev-setup.html) | toolchain, building, capturing and replaying a session |
+| [Decisions](handbook/decisions) | ADRs |
+| [STATUS](handbook/STATUS.html) | where the work is right now |
 
 **Background research**
 
 | | |
 |---|---|
-| [03 — Accuracy playbook](docs/03-accuracy-playbook.html) | the twelve levers; cited from source, so it stays here |
+| [03 — Accuracy playbook](handbook/03-accuracy-playbook.html) | the twelve levers; cited from source, so it stays here |
 
 Docs 01, 02, 04 and 05 — how RaceChrono and LapTrophy work, the full metric catalogue,
 the original architecture, the reverse-engineering question list — moved to Notion on

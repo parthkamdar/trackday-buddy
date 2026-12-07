@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
  * The desktop replay harness.
  *
  * This is how phases 1-5 get built: run the same `:core` code the phone runs, over a
- * recorded ride, in a loop measured in seconds (docs/11-engineering.html §1). For Phase 0
+ * recorded ride, in a loop measured in seconds (handbook/11-engineering.html §1). For Phase 0
  * it answers one question — did the capture actually produce what we think it did.
  */
 private const val USAGE = """

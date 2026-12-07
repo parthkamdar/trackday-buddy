@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
  * The phone and `tdb map` draw the same scene. If either worked out its own projection,
  * track width or speed scale, the two would eventually disagree — and a map that
  * disagrees with the timing looks authoritative while being wrong
- * (docs/10-product-spec.html §2.6). So what is pinned here is the deciding, not the
+ * (handbook/10-product-spec.html §2.6). So what is pinned here is the deciding, not the
  * drawing.
  */
 class MapSceneTest {

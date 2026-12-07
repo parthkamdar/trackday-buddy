@@ -3,18 +3,21 @@
 An Android app that turns a phone in your pocket into honest trackday
 coaching for beginner and intermediate riders.
 
-**Read [docs/STATUS.html](docs/STATUS.html) first.** It says where the work is right now.
+**Read [handbook/STATUS.html](handbook/STATUS.html) first.** It says where the work is right now.
 
 Delegation runs on Gantry. The orchestrator contract below is binding when you are
-splitting work out to an executor:
+splitting work out to an executor, and `docs/STATE.md` after it is Gantry's own handoff —
+which work packages are open and what the next step is:
 
 @.gantry/ORCHESTRATOR.md
+
+@docs/STATE.md
 
 ---
 
 ## Binding principles
 
-Full text in [docs/00-principles.html](docs/00-principles.html). In short:
+Full text in [handbook/00-principles.html](handbook/00-principles.html). In short:
 
 1. **Android only.** Desktop exists for development only.
 2. **Phone hardware only.** No external GNSS, OBD, CAN or BLE sensors. Ever.
@@ -30,15 +33,15 @@ Full text in [docs/00-principles.html](docs/00-principles.html). In short:
 Out of scope, deleted not deferred: iOS, video, audio RPM/gear, external hardware, cloud
 and accounts, prescribed racing lines, any live UI, phone mounts, and every metric that
 needs motorcycle attitude — lean angle, roll rate, trail braking, wheelie detection.
-What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.html).
+What we can and cannot measure is settled in [13](handbook/13-metrics-feasibility.html).
 
 ## Targets
 
 - **Devices:** **Pixel 10 primary, Galaxy Note 10 secondary** — 2026-11-13,
-  [ADR 0021](docs/decisions/0021-the-pixel-10-is-the-primary-device.html). The probe has run
+  [ADR 0021](handbook/decisions/0021-the-pixel-10-is-the-primary-device.html). The probe has run
   on both. The Note 10 is kept, not retired: every fixture comes from it and it is the hard
   case. **Nothing is validated on the Pixel yet** — every number in
-  [16](docs/16-what-we-measured.html) is a Note 10 number.
+  [16](handbook/16-what-we-measured.html) is a Note 10 number.
 - **Tracks:** first validation at Aruani Grid (Bangalore kart track, ~1 km), then
   Velocity International Circuit; MMRT / Kari / CoASTT are the circuit set.
 - **Short tracks come first and are the harder case.** Every track-scale parameter —
@@ -51,13 +54,13 @@ What we can and cannot measure is settled in [13](docs/13-metrics-feasibility.ht
 **The roadmap is the Notion board**
 ([track-buddy-roadmap](https://app.notion.com/p/40b8c80ae45380a7a724d11f933b9e02)) —
 every item with its state, its priority and the measured reason it exists.
-[11 §7](docs/11-engineering.html#7-build-order) keeps the phases themselves: what each
+[11 §7](handbook/11-engineering.html#7-build-order) keeps the phases themselves: what each
 one is and what it has to achieve, not where it stands. *Next* in
-[docs/STATUS.html](docs/STATUS.html) mirrors the board's running order for anyone working
+[handbook/STATUS.html](handbook/STATUS.html) mirrors the board's running order for anyone working
 from the repo alone.
 
 Building and validating are separate tracks
-([ADR 0008](docs/decisions/0008-build-and-validation-are-separate-tracks.html)). Build
+([ADR 0008](handbook/decisions/0008-build-and-validation-are-separate-tracks.html)). Build
 every day against synthetic and road data; validate when track data arrives. Eight of
 the nine accuracy gates need no trackday. Metrics ship `Suppressed` until a fixture
 validates them.
@@ -80,7 +83,7 @@ validates them.
 `:core` and `:format` must never gain an Android dependency; CI enforces it. They also
 compile against the **Java 8 API surface**, because they run on the phone and Android
 lint does not analyse them — a Java 9+ call is a compile error here rather than a
-`NoSuchMethodError` on the bike ([ADR 0009](docs/decisions/0009-core-and-format-compile-against-androids-api-surface.html)).
+`NoSuchMethodError` on the bike ([ADR 0009](handbook/decisions/0009-core-and-format-compile-against-androids-api-surface.html)).
 Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Conventions
@@ -95,7 +98,7 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Read this much, and no more
 
-**Always:** this file, then [docs/STATUS.html](docs/STATUS.html). That is ~2,000 words and
+**Always:** this file, then [handbook/STATUS.html](handbook/STATUS.html). That is ~2,000 words and
 it is enough to start. STATUS.md carries a compressed product summary at the top, so
 **you do not need Notion to begin work.**
 
@@ -103,21 +106,21 @@ Then read *only* what the task needs:
 
 | Reading | When |
 |---|---|
-| [index.html](docs/index.html) | the table of contents for everything below. Start here when you do not already know which document you want. |
-| [00-principles.html](docs/00-principles.html) | before proposing anything that changes scope, or when something feels out of bounds. Binding — supersedes every other document. |
-| [11-engineering.html](docs/11-engineering.html) | §4 before touching the pipeline, §5 before an accuracy claim, §7 for the phase table and roadmap |
-| [10-product-spec.html](docs/10-product-spec.html) | when code cites a section number at you, or before changing what a metric means |
-| [16-what-we-measured.html](docs/16-what-we-measured.html) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
-| [13-metrics-feasibility.html](docs/13-metrics-feasibility.html) | before proposing a new metric — it says what is impossible and why |
-| [decisions/0006](docs/decisions/0006-satellite-backdrop-with-an-offline-data-layer.html) | before arguing anything about the network, in **either** direction. It retired "the phone has no network" on 2026-10-29 — that was one spare handset's property, not the product's — and set the rule that replaced it: **no value a rider is shown may be computed from, or blocked by, a tile or a network call.** "We will always have a network" is the same mistake pointing the other way; rural Indian circuits have poor signal with a SIM. |
-| [decisions/](docs/decisions/) | when you are about to re-litigate something. Check here first. |
-| [12-working-agreement.html](docs/12-working-agreement.html) | cross-machine workflow and session handoff |
-| [14-road-testing.html](docs/14-road-testing.html) | planning a ride, or deciding whether something needs a trackday |
-| [15-android-build-and-install.html](docs/15-android-build-and-install.html) | building the APK, installing it, pulling sessions, reading crash logs |
-| [03-accuracy-playbook.html](docs/03-accuracy-playbook.html) | the twelve accuracy levers — background research, cited from source |
-| [17-first-trackday-rca.html](docs/17-first-trackday-rca.html) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
-| [18-what-the-competitors-do.html](docs/18-what-the-competitors-do.html) | before building something RaceChrono or TrackAddict has already solved, or re-opening why our distance is short. The two teardowns beside it hold the evidence; 18 holds what it means for the plan. |
-| [reviews/](docs/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
+| [index.html](handbook/index.html) | the table of contents for everything below. Start here when you do not already know which document you want. |
+| [00-principles.html](handbook/00-principles.html) | before proposing anything that changes scope, or when something feels out of bounds. Binding — supersedes every other document. |
+| [11-engineering.html](handbook/11-engineering.html) | §4 before touching the pipeline, §5 before an accuracy claim, §7 for the phase table and roadmap |
+| [10-product-spec.html](handbook/10-product-spec.html) | when code cites a section number at you, or before changing what a metric means |
+| [16-what-we-measured.html](handbook/16-what-we-measured.html) | before assuming anything about the Note 10, GNSS accuracy, or what a ride showed. Every number in it is measured, not guessed. |
+| [13-metrics-feasibility.html](handbook/13-metrics-feasibility.html) | before proposing a new metric — it says what is impossible and why |
+| [decisions/0006](handbook/decisions/0006-satellite-backdrop-with-an-offline-data-layer.html) | before arguing anything about the network, in **either** direction. It retired "the phone has no network" on 2026-10-29 — that was one spare handset's property, not the product's — and set the rule that replaced it: **no value a rider is shown may be computed from, or blocked by, a tile or a network call.** "We will always have a network" is the same mistake pointing the other way; rural Indian circuits have poor signal with a SIM. |
+| [decisions/](handbook/decisions/) | when you are about to re-litigate something. Check here first. |
+| [12-working-agreement.html](handbook/12-working-agreement.html) | cross-machine workflow and session handoff |
+| [14-road-testing.html](handbook/14-road-testing.html) | planning a ride, or deciding whether something needs a trackday |
+| [15-android-build-and-install.html](handbook/15-android-build-and-install.html) | building the APK, installing it, pulling sessions, reading crash logs |
+| [03-accuracy-playbook.html](handbook/03-accuracy-playbook.html) | the twelve accuracy levers — background research, cited from source |
+| [17-first-trackday-rca.html](handbook/17-first-trackday-rca.html) | before touching lap detection, the debrief's honesty, or anything about GNSS quality. It is what the first real track data showed, and what is still unexplained. |
+| [18-what-the-competitors-do.html](handbook/18-what-the-competitors-do.html) | before building something RaceChrono or TrackAddict has already solved, or re-opening why our distance is short. The two teardowns beside it hold the evidence; 18 holds what it means for the plan. |
+| [reviews/](handbook/reviews/) | checks that need a human, a phone and daylight. Each row says what to look for and what it would mean if it failed. |
 | [AGENTS.md](AGENTS.md), [.gantry/EXECUTOR.md](.gantry/EXECUTOR.md) | only if you are an executor working a Gantry work package |
 
 Notion (Track-buddy) holds the rest of the product: the brief, users, PRDs,
@@ -191,7 +194,7 @@ done — and **the roadmap**, as a board at
 work, its state and its history belongs there, including items that are finished,
 blocked or abandoned.
 
-**`docs/` holds engineering only**, and only what someone writing code needs open
+**`handbook/` holds engineering only**, and only what someone writing code needs open
 beside them:
 
 | Stays in the repo | Goes to Notion |
@@ -202,32 +205,55 @@ beside them:
 | how to build, install, pull sessions, debug | progress reporting, competitive work |
 | review checklists a human walks with a phone | anything a non-engineer would read |
 
-`docs/STATUS.html` stays, and stays engineering: **where the work is right now** — what
+`handbook/STATUS.html` stays, and stays engineering: **where the work is right now** — what
 is half-finished, what is broken, what to run next, what is unverified. It carries a
 compressed product summary at the top so an agent can start without a Notion
-round-trip, and that block is the only product context in `docs/`. The ordered list of
+round-trip, and that block is the only product context in `handbook/`. The ordered list of
 what to build, with status, is Notion's.
+
+### Two documentation folders, and which is which
+
+Until 2026-12-07 there was one, `docs/`, and Gantry wanted the same name for its own
+handoff files. Rather than fight it, `docs/` was given to Gantry and the engineering
+documentation moved to `handbook/`.
+
+| Folder | Whose | Holds | Written by |
+|---|---|---|---|
+| `handbook/` | this project's | the engineering HTML — principles, ADRs, what we measured, how to build | the documentation session, by hand |
+| `docs/` | Gantry's | `STATE.md` (the delegation handoff), `changelog.md`, the gitignored `repo-index.md` | `wp.sh` and the `scribe` subagent |
+
+Two consequences that are easy to get wrong:
+
+- **`docs/STATE.md` is the work-package ledger, not the project handoff.** It says which
+  packages are open, what the next step in the Gantry loop is, and what the executor
+  reported. `handbook/STATUS.html` remains the answer to "where is the work" and is what
+  a session reads first. If the two ever disagree about the project, `STATUS.html` wins.
+- **ADRs are `handbook/decisions/NNNN-*.html` and nothing else.** `scribe`'s brief offers
+  to write `docs/decisions/*.md` one-pagers; never ask it to. A second decisions
+  directory, in a second format, is how a project ends up with two answers to the same
+  question.
+
+Both folders are protected from the executor — `handbook/*` through `GANTRY_PROTECTED`,
+`docs/` through Gantry's own defaults.
 
 ### Engineering documentation is HTML
 
-Everything under `docs/` is `.html`, with `docs/index.html` as the table of contents and
-`docs/style.css` as the only stylesheet. Write new documents and new ADRs as HTML.
+Everything under `handbook/` is `.html`, with `handbook/index.html` as the table of contents and
+`handbook/style.css` as the only stylesheet. Write new documents and new ADRs as HTML.
 
-- **`docs/` only.** `CLAUDE.md`, `AGENTS.md`, the root `README.md`, `gantry.config` and
-  everything under `.gantry/` and `packages/` stay markdown or plain text. Agents and
-  tooling load those as plain text, and the one place that must stay cheap to read
-  should not be wrapped in tags. Gantry ships templates that would write
-  `docs/STATE.md`, `docs/conventions.md` and `docs/changelog.md`; none of those exist
-  here and none may be created — `docs/STATUS.html` is this project's STATE.md.
+- **`handbook/` only.** `CLAUDE.md`, `AGENTS.md`, the root `README.md`, `gantry.config`,
+  everything under `.gantry/`, `packages/` and `docs/` stay markdown or plain text.
+  Agents and tooling load those as plain text, and the one place that must stay cheap to
+  read should not be wrapped in tags.
 - **No CDN and no JavaScript.** A page must render correctly opened straight off disk
   with no network, like everything else in this project.
 - **Cite docs by their `.html` path**, in KDoc and from other docs. Give every heading an
   explicit `id`, because things link to them.
-- **Add a row to `docs/index.html`** when you add a page. A document nothing links to is
+- **Add a row to `handbook/index.html`** when you add a page. A document nothing links to is
   a document nobody reads.
 
 One consequence worth knowing: GitHub shows these files as tags rather than as prose. Read
-them from disk, starting at `docs/index.html`.
+them from disk, starting at `handbook/index.html`.
 
 When a session changes what is being built or finishes something, **update the Notion
 board as well as `STATUS.md`.** A roadmap only in a git repo is a roadmap only
@@ -251,10 +277,10 @@ and the loop is the part that gets forgotten.
    Sessions cannot see each other, so the defects live at the seams — a parameter one
    session added that another was supposed to pass, a doc two sessions both corrected.
 4. **Then brief the documentation session, once, on the merged result.** It moves the
-   Notion board items, updates `docs/STATUS.html`, and fixes whatever the work proved
+   Notion board items, updates `handbook/STATUS.html`, and fixes whatever the work proved
    wrong in the docs. Never per-branch: the documentation should see one coherent change,
    not three partial ones.
-   **The architect briefs; it never writes the documentation itself.** `docs/` and Notion
+   **The architect briefs; it never writes the documentation itself.** `handbook/` and Notion
    belong to the documentation session, and that holds even when the architect already
    knows exactly what the change should say — especially then, because knowing the answer
    is what makes writing it yourself feel efficient. It is not: it puts the one agent who
@@ -277,7 +303,7 @@ Two things that are easy to get wrong:
 
 ## Session ritual
 
-Start: `git pull --rebase && git lfs pull`, then read `docs/STATUS.html`.
-End: update `docs/STATUS.html` (Now / Done / In flight / Next), write an ADR if a real
+Start: `git pull --rebase && git lfs pull`, then read `handbook/STATUS.html`.
+End: update `handbook/STATUS.html` (Now / Done / In flight / Next), write an ADR if a real
 decision was made, commit everything including WIP, push. Never leave a machine with
 uncommitted work.
