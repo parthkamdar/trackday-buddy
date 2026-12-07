@@ -30,7 +30,7 @@ internal data class SessionListItem(
     /** Why a ride that was started left nothing, when [kind] says it did. */
     val problemText: String?,
     /** Time of day: "10:42", shown inside a day group whose header already carries the date. */
-    val timeText: String = whenText.substringAfter(" · ", whenText),
+    val timeText: String,
 ) {
     enum class Kind {
         /** A recording with data. */

@@ -142,14 +142,19 @@ private fun SetupChecklist() = Frame {
 private val sampleItems = listOf(
     SessionListItem(
         "a", SessionListItem.Kind.RIDE, "Aruani Grid", "Sat 5 Dec · 10:42", "20 min", "5 laps", "1:31.84", null,
+        "10:42",
     ),
     SessionListItem(
         "b", SessionListItem.Kind.RIDE, "Ride", "Sat 28 Nov · 16:05", "34 min", "No laps timed", null, null,
+        "16:05",
     ),
-    SessionListItem("c", SessionListItem.Kind.RIDE, "Aruani Grid", "Sun 15 Nov · 09:12", "12 min", null, null, null),
+    SessionListItem(
+        "c", SessionListItem.Kind.RIDE, "Aruani Grid", "Sun 15 Nov · 09:12", "12 min", null, null, null,
+        "09:12",
+    ),
     SessionListItem(
         "d", SessionListItem.Kind.ATTEMPT, "Nothing recorded", "Fri 13 Nov · 07:30", null, null, null,
-        "Location was switched off on the phone.",
+        "Location was switched off on the phone.", "07:30",
     ),
 )
 
