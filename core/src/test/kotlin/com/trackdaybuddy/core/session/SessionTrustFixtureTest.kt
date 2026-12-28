@@ -120,6 +120,100 @@ class SessionTrustFixtureTest {
         assertTrue(good.mapWarning.isEmpty(), "a clean ride's map was warned about")
     }
 
+    // ---- The Pixel, which samples twice as often -----------------------------------
+
+    /**
+     * Case 10. The best of the three Pixel sessions, and the one that was never refused.
+     *
+     * 7.65 m median at 2.07 Hz. Six laps, and every one of them within 73 ms of the
+     * rider's own RaceChrono export. It is here as the control: whatever the rate-aware
+     * limit does, it must not disturb a session that was already timed correctly.
+     */
+    @Test
+    fun `the clean Pixel session is timed, as it always was`() {
+        val trust = trustOf("track-aruani-pixel-s1-20261205.tdblog") ?: return
+
+        assertTrue(trust.canTimeLaps, "a 7.65 m session was refused: ${trust.reasons}")
+        assertEquals(7.65, trust.medianHorizontalAccuracyM!!, 0.01, "median h-accuracy")
+    }
+
+    /**
+     * Case 11 — the session this package exists for.
+     *
+     * 13.11 m median at 2.05 Hz. Under the old flat 12 m limit this came back untimeable
+     * and the rider was shown "No laps timed" for a session in which we had already
+     * found all six laps, agreeing with RaceChrono to within 188 ms on the worst of them.
+     * It is timed now, and the caution card says how far out a lap can be.
+     *
+     * Asserting the figure as well as the verdict matters: a reason that does not carry
+     * the number it rests on cannot be checked by the rider, and 13.11 m is what
+     * `./tdb inspect` reports for this fixture.
+     */
+    @Test
+    fun `the session that was refused by a quarter of a metre is timed, with its caveat`() {
+        val trust = trustOf("track-aruani-pixel-s2-20261205.tdblog") ?: return
+
+        assertEquals(SessionTrust.Verdict.DEGRADED, trust.verdict, trust.reasons.toString())
+        assertTrue(trust.canTimeLaps, "session 2 is timeable and was not timed")
+        assertEquals(13.11, trust.medianHorizontalAccuracyM!!, 0.01, "median h-accuracy")
+        val reason = trust.reasons.firstOrNull { it.contains("13 m") }
+        assertTrue(reason != null, "no reason carries the accuracy figure: ${trust.reasons}")
+        assertTrue(
+            reason!!.contains("out by about a second"),
+            "lap times are shown with no statement of how far out they are: '$reason'",
+        )
+    }
+
+    /**
+     * Case 12 — thirteen laps, hidden by 0.24 m.
+     *
+     * 12.24 m median at 2.01 Hz. Ten of its thirteen laps are within about a tenth of
+     * RaceChrono's and three are around a second out, which is where the caveat's figure
+     * comes from.
+     *
+     * The reason reads "12 m", not "13": `%.0f` rounds 12.24 down. So this card and a
+     * card for a session at exactly 12.0 m both say "12 m" while only one of them carries
+     * the caveat. That is rounding in the copy rather than in the rule, and it is
+     * accepted — the alternatives are a decimal place in rider-facing text or a
+     * threshold that moves with rounding.
+     */
+    @Test
+    fun `the thirteen-lap session is timed, and its reason reads 12 m`() {
+        val trust = trustOf("track-aruani-pixel-s3-20261205.tdblog") ?: return
+
+        assertEquals(SessionTrust.Verdict.DEGRADED, trust.verdict, trust.reasons.toString())
+        assertTrue(trust.canTimeLaps, "session 3 is timeable and was not timed")
+        assertEquals(12.24, trust.medianHorizontalAccuracyM!!, 0.01, "median h-accuracy")
+        val reason = trust.reasons.firstOrNull { it.contains("12 m") }
+        assertTrue(reason != null, "no reason carries the accuracy figure: ${trust.reasons}")
+        assertTrue(
+            reason!!.contains("out by about a second"),
+            "lap times are shown with no statement of how far out they are: '$reason'",
+        )
+    }
+
+    /**
+     * Case 13. The guard that this was not simply a loosened gate.
+     *
+     * The two 2026-11-01 sessions above are the Note 10 at 1 Hz and 24 m, and they are
+     * asserted untimeable twice over in this file already. This case states the reason
+     * they must stay that way in one place: the rate-aware limit gives a slow receiver
+     * nothing. If a future change raises the slow limit, the two tests at the top of this
+     * file fail and so does this one, and the message says why.
+     */
+    @Test
+    fun `the Note 10 sessions gain nothing from the faster receiver's limit`() {
+        val s2 = trustOf("track-aruani-s2-20261101.tdblog") ?: return
+        val s3 = trustOf("track-aruani-s3-20261101.tdblog") ?: return
+
+        for (trust in listOf(s2, s3)) {
+            assertFalse(
+                trust.canTimeLaps,
+                "a 1 Hz session at ${trust.medianHorizontalAccuracyM} m was timed: ${trust.reasons}",
+            )
+        }
+    }
+
     private fun trustOf(name: String): SessionTrust? {
         val file = available(findFixture(name)) ?: return null
         return LogReader.open(file).use { SessionTrust.of(SessionIngest.ingest(it.records())) }

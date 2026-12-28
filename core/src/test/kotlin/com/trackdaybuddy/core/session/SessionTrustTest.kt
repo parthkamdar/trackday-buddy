@@ -127,6 +127,110 @@ class SessionTrustTest {
         }
     }
 
+    // ---- The accuracy limit depends on how fast the receiver samples ----------------
+
+    /**
+     * Case 1 and 9. 13 m is past the 1 Hz limit and inside the 2 Hz one.
+     *
+     * Measured, not argued: `track-aruani-pixel-s2-20261205` sat at 13.11 m median on a
+     * 2.05 Hz Pixel and our lap times matched the rider's RaceChrono export on all six
+     * laps, worst disagreement 188 ms. The session this rule used to refuse is a session
+     * we time correctly.
+     *
+     * The caveat is the other half of the rule. Lap times appear, so the rider has to be
+     * told how much to trust them, and "about a second" is session 3's measured worst
+     * (782, 1199 and 1224 ms out of thirteen laps).
+     */
+    @Test
+    fun `at 2 Hz, 13 m is timed and the rider is told a lap can be a second out`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 13f, satellites = 24, hz = 2.0))
+
+        assertEquals(SessionTrust.Verdict.DEGRADED, trust.verdict, trust.reasons.toString())
+        assertTrue(trust.canTimeLaps, "a 2 Hz session at 13 m was refused")
+        val reason = trust.reasons.firstOrNull { it.contains("13 m") }
+        assertTrue(reason != null, "no reason carries the figure it rests on: ${trust.reasons}")
+        assertTrue(
+            reason!!.contains("out by about a second"),
+            "the rider is shown lap times with no idea how far out they are: '$reason'",
+        )
+    }
+
+    /** Case 2 — the band is inclusive at its top, where the measured headroom runs out. */
+    @Test
+    fun `at 2 Hz, 14 m is still timed`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 14f, satellites = 24, hz = 2.0))
+
+        assertEquals(SessionTrust.Verdict.DEGRADED, trust.verdict, trust.reasons.toString())
+        assertTrue(trust.canTimeLaps, "14 m is the limit itself and was refused")
+    }
+
+    /** Case 3 — and one metre past it is refused, because nothing above 14 m is measured at 2 Hz. */
+    @Test
+    fun `at 2 Hz, past 14 m the session is not timed`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 15f, satellites = 24, hz = 2.0))
+
+        assertEquals(SessionTrust.Verdict.UNTIMEABLE, trust.verdict)
+        assertFalse(trust.canTimeLaps)
+    }
+
+    /**
+     * Case 4 — the headline case against loosening this for everyone.
+     *
+     * The same 13 m on a 1 Hz receiver stays untimeable. Half as many fixes cross the
+     * same timing gate, and 12 m is still the worst noise at which 1 Hz timing has been
+     * measured to work. An implementation that simply raised the constant to 14 passes
+     * cases 1-3 and fails here.
+     */
+    @Test
+    fun `at 1 Hz, 13 m is still too poor to time`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 13f, satellites = 24))
+
+        assertEquals(SessionTrust.Verdict.UNTIMEABLE, trust.verdict)
+        assertFalse(trust.canTimeLaps, "the slow receiver's 12 m limit was abandoned")
+    }
+
+    /** Case 5 — a slow receiver inside its own limit is unaffected by any of this. */
+    @Test
+    fun `at 1 Hz, 11 m is timed as it always was`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 11f, satellites = 24))
+
+        assertTrue(trust.canTimeLaps)
+        assertTrue(
+            trust.reasons.none { it.contains("Position accuracy") },
+            "an accuracy complaint was raised inside the limit: ${trust.reasons}",
+        )
+    }
+
+    /** Cases 6 and 9 — below the band nothing is said about accuracy, and nothing about a second. */
+    @Test
+    fun `at 2 Hz, 11 m says nothing about accuracy at all`() {
+        val trust = SessionTrust.of(session(seconds = 600, accuracyM = 11f, satellites = 24, hz = 2.0))
+
+        assertEquals(SessionTrust.Verdict.NOMINAL, trust.verdict, trust.reasons.toString())
+        assertTrue(
+            trust.reasons.none { it.contains("second") },
+            "a clean session was given the noisy session's caveat: ${trust.reasons}",
+        )
+    }
+
+    /**
+     * Cases 7 and 8 — which side of the rate boundary a session falls on.
+     *
+     * The nominal rates here are 1.5 and 1.4; the rates the verdict actually measures are
+     * marginally higher, 1.5017 and 1.4017, because the generator writes an inclusive
+     * sample at both ends. Exactly 1.5 Hz cannot be produced by this harness, so the
+     * window between 1.4017 and 1.5017 is untested and a session landing inside it is not
+     * pinned by anything here. The package fixes the comparison as "at or above 1.5".
+     */
+    @Test
+    fun `the rate boundary decides which limit applies`() {
+        val fast = SessionTrust.of(session(seconds = 600, accuracyM = 13f, satellites = 24, hz = 1.5))
+        val slow = SessionTrust.of(session(seconds = 600, accuracyM = 13f, satellites = 24, hz = 1.4))
+
+        assertTrue(fast.canTimeLaps, "1.5 Hz took the slow receiver's limit")
+        assertFalse(slow.canTimeLaps, "1.4 Hz took the fast receiver's limit")
+    }
+
     /**
      * A straight ride at 1 Hz, written through the real log and the real ingest.
      *
@@ -134,9 +238,14 @@ class SessionTrustTest {
      * fixes, gaps — and those are produced by ingest, so a fixture that skipped it
      * would be testing a different object.
      *
-     * @param keep which seconds survive, for fix loss.
+     * @param keep which samples survive, for fix loss.
      * @param poorEvery every n-th fix is logged at 48 m, which the quality filter
      *   rejects. Zero for none.
+     * @param hz how often a fix is written. The default of 1.0 is the Note 10, which
+     *   every case above was written against; 2.0 is the Pixel 10. The position step is
+     *   divided by [hz] so that ground speed does not change with the rate — only the
+     *   number of fixes crossing a given stretch of ground does, which is the whole
+     *   reason a faster receiver tolerates more position noise.
      */
     private fun session(
         seconds: Int,
@@ -144,15 +253,18 @@ class SessionTrustTest {
         satellites: Int,
         keep: (Int) -> Boolean = { true },
         poorEvery: Int = 0,
+        hz: Double = 1.0,
     ): Session {
+        val intervalNanos = (1_000_000_000.0 / hz).toLong()
+        val samples = (seconds * hz).toInt()
         val out = ByteArrayOutputStream()
         LogWriter.create(out).use { w ->
-            for (i in 0..seconds) {
+            for (i in 0..samples) {
                 if (!keep(i)) continue
                 val poor = poorEvery > 0 && i % poorEvery == 0
                 w.writeGnssFix(
-                    tNanos = i.toLong() * 1_000_000_000L,
-                    latDeg = 12.9716 + i * 1e-5,
+                    tNanos = i.toLong() * intervalNanos,
+                    latDeg = 12.9716 + i * 1e-5 / hz,
                     lonDeg = 77.5946,
                     altM = 900.0,
                     speedMps = 20f,
