@@ -52,9 +52,58 @@ mkdir -p "$ANDROID_HOME/cmdline-tools"
 <pre><code class="language-bash">echo "sdk.dir=$ANDROID_HOME" &gt; local.properties</code></pre>
 <p>Then:</p>
 <pre><code class="language-bash">./gradlew :app:assembleDebug</code></pre>
+<h2 id="macos">macOS</h2>
+
+<p>The same versions, different paths. Where this page shows a Linux path, use these.</p>
+
+<h3 id="macos-toolchain">Homebrew and JDK 17</h3>
+
+<p><code>temurin@17</code> is a <strong>cask</strong>, not a formula: without
+<code>--cask</code> the install fails.</p>
+
+<pre><code class="language-bash">brew install git git-lfs gh</code></pre>
+<pre><code class="language-bash">brew install --cask temurin@17</code></pre>
+<pre><code class="language-bash">git lfs install</code></pre>
+
+<p>Check that both print something:</p>
+
+<pre><code class="language-bash">git lfs version &amp;&amp; /usr/libexec/java_home -v 17</code></pre>
+
+<p>Point the shell at the JDK — the equivalent of the Linux <code>JAVA_HOME</code> line above (for
+bash, use <code>~/.bash_profile</code>):</p>
+
+<pre><code class="language-bash">echo 'export JAVA_HOME=$(/usr/libexec/java_home -v 17)' &gt;&gt; ~/.zshrc</code></pre>
+
+<h3 id="macos-android-sdk">Android SDK</h3>
+
+<p>Android Studio puts the SDK at <code>~/Library/Android/sdk</code>, <strong>not</strong>
+<code>~/Android/Sdk</code>. <code>local.properties</code> is gitignored and a Linux one breaks the
+build, so write it on the Mac, from the repository root:</p>
+
+<pre><code class="language-bash">echo "sdk.dir=$HOME/Library/Android/sdk" &gt; local.properties</code></pre>
+
+<p><code>adb</code> is in <code>platform-tools</code> under the SDK:</p>
+
+<pre><code class="language-bash">echo 'export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"' &gt;&gt; ~/.zshrc</code></pre>
+
+<h3 id="macos-check-the-fixtures">Check that the fixtures arrived</h3>
+
+<p>This must say <code>data</code>, not <code>ASCII text</code>:</p>
+
+<pre><code class="language-bash">file tests/fixtures/sessions/track-aruani-pixel-s1-20261205.tdblog</code></pre>
+
+<h3 id="macos-gate">The full gate</h3>
+
+<pre><code class="language-bash">./gradlew --rerun-tasks :core:test :format:test :replay:test :app:testDebugUnitTest :app:lintDebug checkNoAndroidAll</code></pre>
+
+<p>Expect what <a href="STATUS.html">STATUS</a> states at the top, <strong>including
+<code>0 skipped</code></strong> (<a href="#git-lfs">why</a>). This has not yet been run on the
+Mac.</p>
+
+<hr>
 <h2 id="git-lfs">Git LFS</h2>
 <pre><code class="language-bash">git lfs install &amp;&amp; git lfs pull</code></pre>
-<p>Part of the start-of-session ritual. Forgetting it produces confusing test failures, because fixtures come down as pointer files rather than session logs. The fixture tests detect that case and skip with an explanatory message rather than failing obscurely, but a skipped accuracy test is still a test that is not protecting anything.</p>
+<p>Part of the start-of-session ritual. Forgetting it produces confusing test failures, because fixtures come down as pointer files rather than session logs. Most fixture tests detect that case and skip with an explanatory message: they call <code>assumeTrue</code> on the file's size (<code>AruaniPixelLapDetectionTest</code> and <code>OlderLogsStillReadTest</code> do). <strong>A skipped accuracy test still reports green</strong>, so <strong><code>0 skipped</code> is the number that proves LFS worked</strong>, not the failure count. A few tests have no guard and fail with <code>bad magic</code> instead (<code>MapAnywhereTest</code>).</p>
 <p><strong><code>git-lfs</code> is a separate binary from <code>git</code> and is not installed by default.</strong> On this Ubuntu machine it was installed without sudo, the same way as the JDK — download the release tarball, check it against the project's signed <code>sha256sums.asc</code>, and drop the binary into <code>~/.local/bin</code>, which is already on <code>PATH</code>:</p>
 <pre><code class="language-bash">curl -sSL -O https://github.com/git-lfs/git-lfs/releases/download/v3.7.0/git-lfs-linux-amd64-v3.7.0.tar.gz
 tar -xzf git-lfs-linux-amd64-v3.7.0.tar.gz
