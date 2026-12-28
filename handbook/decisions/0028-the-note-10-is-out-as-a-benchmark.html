@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0028 — The Note 10 is out as a benchmark</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav class="crumb"><a href="../index.html">docs index</a></nav>
+<main>
+<h1 id="0028--the-note-10-is-out-as-a-benchmark">0028 — The Note 10 is out as a benchmark</h1>
+
+<ul>
+<li><strong>Status:</strong> <strong>accepted — Parth's call</strong>, recorded 2026-12-28.</li>
+<li><strong>Decided by:</strong> Parth, in his own words, as relayed to the documentation session by
+the architect session.</li>
+<li><strong>Supersedes:</strong> the "Note&nbsp;10 is the secondary, kept not retired" half of
+<a href="0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>. The Pixel&nbsp;10 half stands.</li>
+<li><strong>Changes:</strong> <code>CLAUDE.md</code>'s <em>Targets</em> and
+<a href="../11-engineering.html#31-device-profiles">11 §3.1</a>. No code, no test, no
+fixture.</li>
+</ul>
+
+<h2 id="context">Context</h2>
+
+<p>The Galaxy Note&nbsp;10 had a hardware defect producing incorrect values and readings. That is
+Parth's finding. <strong>The repo does not diagnose it</strong>: what it holds is that phone's
+position engine dropping fixes and coming up 28–38&nbsp;% short on distance at Aruani
+(<a href="../19-second-trackday.html#35-what-is-proven-and-what-is-not">19 §3.5</a>,
+<a href="../20-aruani-on-the-pixel.html">20</a>), with no mechanism established.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p><strong>The Pixel&nbsp;10 is the benchmark for every gate, reading and measurement.</strong> In
+his words: "samsung is not in the picture at all".</p>
+
+<p><strong>Road rides are excluded from threshold derivation.</strong> "Forget road rides, focus
+only on track. Road rides were just a sudo mechanism to collect data". They remain a legitimate
+way to collect data.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<ul>
+<li><strong>Several gates rest on Note&nbsp;10 numbers</strong> and now have no basis until
+re-derived (<a href="../16-what-we-measured.html#proposed-gate-constants">16</a>). Some cannot be:
+they describe failures no Pixel fixture reproduces.</li>
+<li><strong>Most of <a href="../16-what-we-measured.html">16</a> is Note&nbsp;10 data.</strong> It
+is not deleted — it is what was measured — but it is no longer a reference.</li>
+<li><strong>Tests still assert Note&nbsp;10 figures</strong> — about 20 files by the architect
+session's count; 15 name the phone outright (searched 2026-12-28, not audited). They pass today
+and are not changed by this. <em>Proposed, not decided:</em> keep them as regression guards,
+labelled as Note&nbsp;10, rather than as acceptance criteria.</li>
+<li><strong>There is no weak receiver left in the set.</strong>
+<a href="0021-the-pixel-10-is-the-primary-device.html#the-0017-problem">0021</a> relied on the
+Note&nbsp;10 to keep the app honest about other phones
+(<a href="0017-the-app-must-not-be-device-specific.html">ADR 0017</a>, still proposed). That
+safeguard is gone; the capability probe and <a href="0016-a-session-states-how-far-it-may-be-believed.html">ADR
+0016</a>'s trust verdict are what remain.</li>
+<li><strong>The track evidence is thin:</strong> one circuit, one morning, three sessions.</li>
+<li>Open questions about the Note&nbsp;10 — why its solver collapses, why it returned no raw
+measurements on 2026-11-08 — stay unanswered. Closing the board items that still chase them is
+Parth's call.</li>
+</ul>
+</main>
+</body>
+</html>

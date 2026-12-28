@@ -62,23 +62,19 @@
 </ul>
 <hr>
 <h2 id="31-device-profiles">3.1 Device profiles</h2>
-<p>Two target devices, and the pipeline must be explicit about which it is reading.</p>
+<p>One benchmark device, and the pipeline must still be explicit about which phone it is reading.</p>
 
 <div class="status-card">
-<p><strong>The roles reversed on 2026-11-13: the Pixel&nbsp;10 is primary and the Note&nbsp;10 is
-secondary</strong>
-(<a href="decisions/0021-the-pixel-10-is-the-primary-device.html">ADR 0021</a>, Parth's call).
-<strong>The probe has now run on both</strong>, so this section's old claim that targets are
-"provisional until the probe runs on the Note&nbsp;10" was wrong in both halves.</p>
-<p><strong>The Note&nbsp;10 is kept, not retired.</strong> Every fixture and every trackday
-finding in this project comes from it, it is the phone that actually rides in the pocket, and it
-is the <strong>hard case</strong> — a single-band 2016 receiver that drops fixes is the device
-the suppression discipline exists for.</p>
+<p><strong>The Pixel&nbsp;10 is the only benchmark</strong>
+(<a href="decisions/0028-the-note-10-is-out-as-a-benchmark.html">ADR 0028</a>, Parth's call,
+superseding half of <a href="decisions/0021-the-pixel-10-is-the-primary-device.html">0021</a>).
+The Galaxy Note&nbsp;10 is out after a hardware defect produced wrong readings. Its column below is
+kept because the existing fixtures came from that phone, not as a target.</p>
 </div>
 
 <table>
 <thead>
-<tr><th></th><th>Pixel 10 (primary)</th><th>Galaxy Note 10 (secondary)</th></tr>
+<tr><th></th><th>Pixel 10 (primary)</th><th>Galaxy Note 10 (out, ADR 0028)</th></tr>
 </thead>
 <tbody>
 <tr><td>Role</td><td>what capture work is developed against, and what a metric must be validated on before it ships unsuppressed</td><td>the hard case, the phone that rides in the pocket, and where every existing fixture comes from</td></tr>
@@ -120,7 +116,7 @@ unlabelled accuracy figure is ambiguous. Every metric already ships as
 carries its device profile, so the information is present — what was missing is the habit of
 naming it.</li>
 </ul>
-<p>The Note 10's age is a real product risk, not a detail: a phone that thermally throttles or dies 15 minutes into a session fails completely regardless of the maths. Thermal status is logged during capture specifically so we can prove whether a session was affected.</p>
+<p>A phone that thermally throttles or dies 15 minutes into a session fails completely regardless of the maths. Thermal status is logged during capture specifically so we can prove whether a session was affected.</p>
 <h2 id="4-processing-core">4. Processing (<code>:core</code>)</h2>
 <p>Fixed, ordered pipeline. Each stage is independently testable and each writes its output so a later stage can be re-run without redoing the earlier ones.</p>
 <pre><code> raw log

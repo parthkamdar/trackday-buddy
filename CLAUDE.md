@@ -37,11 +37,12 @@ What we can and cannot measure is settled in [13](handbook/13-metrics-feasibilit
 
 ## Targets
 
-- **Devices:** **Pixel 10 primary, Galaxy Note 10 secondary** — 2026-11-13,
-  [ADR 0021](handbook/decisions/0021-the-pixel-10-is-the-primary-device.html). The probe has run
-  on both. The Note 10 is kept, not retired: every fixture comes from it and it is the hard
-  case. **Nothing is validated on the Pixel yet** — every number in
-  [16](handbook/16-what-we-measured.html) is a Note 10 number.
+- **Devices:** **the Pixel 10 is the only benchmark** — every gate, reading and measurement —
+  [ADR 0028](handbook/decisions/0028-the-note-10-is-out-as-a-benchmark.html). The Galaxy Note 10
+  is out: a hardware defect produced wrong values. Its fixtures and figures remain in the repo
+  and in [16](handbook/16-what-we-measured.html), mostly from before 2026-11-08, and no
+  threshold may be derived from them. Road rides are excluded from threshold derivation too.
+  No metric is validated on the Pixel yet.
 - **Tracks:** first validation at Aruani Grid (Bangalore kart track, ~1 km), then
   Velocity International Circuit; MMRT / Kari / CoASTT are the circuit set.
 - **Short tracks come first and are the harder case.** Every track-scale parameter —
@@ -98,10 +99,9 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Read this much, and no more
 
-**Always:** this file, then [handbook/STATUS.html](handbook/STATUS.html). This file is short;
-STATUS.html is currently **~7,000 words against its own 4,000-word budget** — over budget, and
-STATUS.html says so in its own first section rather than hiding it. STATUS.html carries a
-compressed product summary near its top, so **you do not need Notion to begin work.**
+**Always:** this file, then [handbook/STATUS.html](handbook/STATUS.html). Both are short —
+STATUS.html has a 4,000-word budget; keep it inside that. STATUS.html carries a compressed
+product summary near its top, so **you do not need Notion to begin work.**
 
 Then read *only* what the task needs:
 
