@@ -12,6 +12,10 @@
 <h1 id="what-we-measured">What we measured</h1>
 <p>Reference, not status. Every number here came from a real probe, a real ride or a real file, and most of them are cited from source or from another document — so this is the place they live rather than <code>STATUS.html</code>, which is about where the work is right now.</p>
 <p><strong>Nothing in here is an assumption.</strong> Where something is assumed it says so.</p>
+<p><strong>Which phone a number came from matters.</strong> Unless a section says otherwise, anything
+measured before 2026-11-08 is the Galaxy Note&nbsp;10, which is no longer a benchmark
+(<a href="decisions/0028-the-note-10-is-out-as-a-benchmark.html">ADR 0028</a>). For the Pixel&nbsp;10
+on track, start at <a href="#the-pixel-on-track-by-stream">The Pixel on track, by stream</a>.</p>
 <h2 id="what-the-ride-data-showed">What the ride data showed</h2>
 <p>Analysed with <code>tdb inspect</code>, <code>tdb fixes</code> and <code>tdb imu</code> over both sessions.</p>
 <h3 id="1-horizontal-accuracy-is-quantised-speed-accuracy-is-not">1. Horizontal accuracy is quantised, speed accuracy is not</h3>
@@ -1616,12 +1620,23 @@ full account, with what it attributes and what it leaves open, is
 <tr><td>GNSS fixes, merged — <em>do not compare across devices</em></td><td>2,089 at 2.07 Hz</td><td>1,815 at 2.05 Hz</td><td>3,244 at 2.01 Hz</td></tr>
 <tr><td>raw measurements</td><td>36,138 at 1.00 Hz</td><td>27,596 at 1.00 Hz</td><td>52,169 at 1.00 Hz</td></tr>
 <tr><td>max sats used</td><td>45</td><td>42</td><td>45</td></tr>
-<tr><td>median h-accuracy</td><td><strong>7.65 m</strong></td><td>13.11 m</td><td>12.24 m</td></tr>
+<tr><td>median h-accuracy, raw <code>gps</code></td><td><strong>9.69 m</strong></td><td>15.31 m</td><td>13.78 m</td></tr>
 <tr><td>fixes rejected, &gt; 32 m</td><td><strong>0</strong></td><td>51 (8.7 %)</td><td>48 (4.5 %)</td></tr>
 <tr><td>gaps with no usable fix</td><td><strong>none</strong></td><td>31, worst 8.0 s</td><td>24, worst 7.0 s</td></tr>
 <tr><td>thermal</td><td colspan="3">100 % <code>none</code>; closest-to-throttling 0.31 / 0.51 / 0.49. <strong>A 17-minute track session on the Pixel does not throttle.</strong></td></tr>
 </tbody>
 </table>
+
+<div class="status-card" id="corrected-2026-12-28">
+<p><strong>Corrected 2026-12-28, two things.</strong></p>
+<p><strong>The accuracy row first read 7.65 / 13.11 / 12.24&nbsp;m.</strong> Those are
+<code>tdb inspect</code>'s medians over all three GNSS streams at once, which belong to no stream
+(<a href="#tdb-inspect-pools-the-streams">below</a>).</p>
+<p><strong>The "holes" in the next paragraph are not receiver dropouts.</strong> The raw
+<code>gps</code> stream's worst interval was 1.14 / 1.00 / 1.00&nbsp;s. Every gap is a run of fixes
+<em>we rejected</em> for accuracy worse than 32&nbsp;m, pinned in
+<code>AruaniPixelLapDetectionTest</code>. So the position channel degraded, it did not stop.</p>
+</div>
 
 <p><strong>The raw channel ran at 1.00&nbsp;Hz with zero gaps in all three while the position
 channel opened 24–31 holes in two of them.</strong> That is the same split as both earlier
@@ -1672,7 +1687,40 @@ noise, Doppler losing arc under cornering, or RaceChrono long — and nothing he
 believe"; this is the measurement that shows it.</p>
 </div>
 
+<div class="status-card" id="racechrono-used-our-fixes">
+<p><strong>Added 2026-12-28: on this day RaceChrono was not an independent instrument.</strong> Its
+<code>.rcz</code> position stream is our own fixes — all 2,276 of them, identical to its storage
+resolution (<code>285bccc</code>; the decoded streams are committed as
+<code>tests/fixtures/reference/racechrono-aruani-s*-20261205-fixes.csv</code> and a test pins the
+match). Agreement with it checks <em>arithmetic</em> on one receiver's output, not the receiver.
+So read the two caveats above with that in mind: chord agreeing within 3&nbsp;% is two sums over
+the same points, and it does not by itself show the Doppler figure or its interval to be wrong.
+A trip meter still would.</p>
+</div>
+
 <h3 id="lap-times-agree-with-racechrono-to-tens-of-milliseconds">Lap times agree with RaceChrono to tens of milliseconds</h3>
+
+<div class="status-card" id="lap-detection-fixed">
+<p><strong>Superseded the same week; the figures in this and the next subsection are the code as it
+stood on the morning of 2026-12-05.</strong> The missed crossings were our "was it moving" test
+refusing real ones at a hairpin exit (<code>285bccc</code>), and the cleanliness flag now asks the
+crossings instead of the dropouts (<code>31c8bf2</code>). Re-run 2026-12-28 with
+<code>tdb laps</code> and <code>tdb compare</code>:</p>
+<table>
+<thead>
+<tr><th></th><th>S1</th><th>S2</th><th>S3</th></tr>
+</thead>
+<tbody>
+<tr><td>laps found / RaceChrono</td><td>6 / 6</td><td>6 / 6</td><td>13 / 13</td></tr>
+<tr><td>laps marked clean</td><td>5 of 6</td><td>3 of 6</td><td>8 of 13</td></tr>
+<tr><td>worst lap delta</td><td>73 ms</td><td>188 ms</td><td>1224 ms</td></tr>
+<tr><td><code>tdb compare</code> σ (gate &lt; 50 ms)</td><td>39.4 ms — <strong>pass</strong></td><td>107.6 ms — fail</td><td>541.6 ms — fail</td></tr>
+</tbody>
+</table>
+<p>The error follows how many fix intervals a crossing was placed across: worst 95&nbsp;ms at one
+(12 laps), 59 at two (7), 179 at three (2), 1224 at four (4). Laps at more than two are marked
+unclean, which is what removes every error above 95&nbsp;ms. Figures from <code>31c8bf2</code>.</p>
+</div>
 
 <p>Over the eight laps where our detector found both crossings and both systems report a complete
 lap — S2's laps 1–4 and S3's laps 6–9:</p>
@@ -1779,6 +1827,128 @@ Details and two related defects in <a href="20-aruani-on-the-pixel.html#7-a-defe
 
 <p><strong>Reproduce any of the above:</strong></p>
 <pre><code class="language-bash">./tdb compare tests/fixtures/sessions/track-aruani-pixel-s2-20261205.tdblog --track tracks/aruani-grid.tdbtrack --reference tests/fixtures/reference/racechrono-aruani-s2-20261205.csv</code></pre>
+
+<h2 id="the-pixel-on-track-by-stream">The Pixel on track, by stream — re-derived 2026-12-07</h2>
+
+<p>The same three sessions, read one stream at a time with <code>./tdb fixes</code>. Aruani Grid
+(~1&nbsp;km kart track), Pixel&nbsp;10, 2026-12-05, n=2,323 pooled. Track data only: road rides
+were a way of collecting data, not a condition to derive a threshold from. Re-computed from the
+logs 2026-12-28, and every figure in the table reproduced.</p>
+
+<p>Each log carries <strong>three</strong> GNSS streams: <code>gps/LocReq</code>,
+<code>gps/legacy</code> and <code>FUSED_PROVIDER</code>. The first two are identical on every
+statistic — one receiver logged twice. <code>SessionIngest</code> reads <code>gps/LocReq</code>
+(the raw <code>gps</code> stream), so <strong>that is the population every gate judges</strong>.</p>
+
+<table>
+<thead>
+<tr><th>raw <code>gps</code></th><th>S1</th><th>S2</th><th>S3</th><th>pooled</th></tr>
+</thead>
+<tbody>
+<tr><td>fixes</td><td>674</td><td>586</td><td>1,063</td><td>2,323</td></tr>
+<tr><td>rate</td><td>1.00 Hz</td><td>1.00 Hz</td><td>1.00 Hz</td><td><strong>1.00 Hz</strong></td></tr>
+<tr><td>hAcc p50, all fixes</td><td>9.69 m</td><td><strong>15.31 m</strong></td><td>13.78 m</td><td><strong>12.76 m</strong></td></tr>
+<tr><td>hAcc p50, moving &gt; 5 m/s</td><td>11.22 m</td><td>18.37 m</td><td>15.82 m</td><td></td></tr>
+<tr><td>hAcc p90</td><td>16.84 m</td><td>30.61 m</td><td>25.51 m</td><td>25.00 m</td></tr>
+<tr><td>satellites p50</td><td>29</td><td>23</td><td>24</td><td>25</td></tr>
+<tr><td>satellites p50, moving</td><td>29</td><td>20</td><td>24</td><td></td></tr>
+<tr><td>rejected, &gt; 32 m</td><td>0.0 %</td><td>8.7 %</td><td>4.5 %</td><td>4.3 %</td></tr>
+<tr><td>usable fix ratio</td><td>1.000</td><td><strong>0.913</strong></td><td>0.955</td><td></td></tr>
+<tr><td>worst fix interval</td><td>1.14 s</td><td>1.00 s</td><td>1.00 s</td><td></td></tr>
+<tr><th><code>FUSED_PROVIDER</code></th><th>S1</th><th>S2</th><th>S3</th><th>pooled</th></tr>
+<tr><td>hAcc p50</td><td>4.57 m</td><td>10.66 m</td><td>9.89 m</td><td>7.98 m</td></tr>
+<tr><td>rate</td><td>1.10 Hz</td><td>1.10 Hz</td><td>1.05 Hz</td><td></td></tr>
+<tr><td>satellite count</td><td colspan="4"><strong>not reported</strong></td></tr>
+<tr><td>worst fix interval</td><td>2.02 s</td><td>1.99 s</td><td>1.55 s</td><td></td></tr>
+</tbody>
+</table>
+
+<ul>
+<li><strong>The pooled median, 12.76&nbsp;m, is above the 12&nbsp;m timing limit.</strong> The gate
+sits below the middle of this phone's ordinary track accuracy. It refuses S2 and S3.</li>
+<li><strong>The accuracy ladder is gone.</strong> The Note&nbsp;10 reported
+<a href="#1-horizontal-accuracy-is-quantised-speed-accuracy-is-not">nine coarse rungs</a>, and several
+constants were justified by where the next rung fell. The Pixel reports continuous values, so
+those arguments are void, not merely dated.</li>
+<li><strong>Detection is correct in all three; only precision degrades</strong>
+(<a href="#lap-detection-fixed">6/6, 6/6, 13/13</a>).</li>
+</ul>
+
+<h3 id="tdb-inspect-pools-the-streams">Defect: <code>tdb inspect</code> pools the three streams</h3>
+
+<p><code>inspect</code> reports one <code>median h-acc</code> over all three streams, and a rate of
+2.0–2.1&nbsp;Hz that counts distinct fix times across them. Neither describes any receiver:
+it printed 7.65 / 13.11 / 12.24&nbsp;m where the raw stream reads 9.69 / 15.31 / 13.78. That rate
+is what produced the claim that <strong>the Pixel records at roughly 2&nbsp;Hz</strong>, which a
+whole work package (WP-003) was then specified around. It records at 1.00&nbsp;Hz. Use
+<code>tdb fixes --provider gps</code> or <code>tdb providers</code> until this is fixed.</p>
+
+<h3 id="proposed-gate-constants">Proposed gate constants — <strong>none applied</strong></h3>
+
+<p><strong>Proposals only. No constant in the code has been changed.</strong> They assume the
+pipeline stays on raw <code>gps</code>; <a href="#which-stream-decides-first">that is not yet
+decided</a>.</p>
+
+<table>
+<thead>
+<tr><th>Constant</th><th>Now</th><th>Proposed</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td><code>MAX_TIMEABLE_MEDIAN_ACCURACY_M</code></td><td>12.0</td><td><strong>16.0</strong></td><td>Detection is complete at 15.31 m. <strong>No failure has been measured on the Pixel at any accuracy</strong> — the 24 m failure was the Note&nbsp;10 — so this is "just above the worst seen to work", not "below where it breaks". Weaker than before.</td></tr>
+<tr><td><code>MIN_USABLE_FIX_RATIO</code></td><td>0.99</td><td><strong>0.90</strong></td><td>S2 sits at 0.913 and still finds all six laps. At 0.99, two of three healthy track sessions are flagged for being normal.</td></tr>
+<tr><td><code>MIN_RIDING_SATELLITES</code></td><td>17</td><td>17</td><td>Track medians while moving are 20–29. An earlier proposal of 15 came from road rides and was withdrawn. Only the Note&nbsp;10 wording goes.</td></tr>
+<tr><td><code>MAX_GOOD_HORIZONTAL_ACCURACY_M</code></td><td>16.0</td><td>16.0</td><td>Re-justified: 16.84 m is S1's p90. It marks 87 % of S1's fixes good and 55 % of S2's.</td></tr>
+<tr><td><code>EXPECTED_FIX_RATE_HZ</code></td><td>1.0</td><td>1.0</td><td>Measured 1.00 Hz. The only constant the device change leaves alone.</td></tr>
+</tbody>
+</table>
+
+<div class="status-card">
+<p><strong>16.0 would then appear twice, from two independent measurements</strong> — 15.31 m
+worked (timing limit), 16.84 m is a clean session's p90 (good fix). That is a coincidence of this
+data set. <strong>Do not merge them into one constant.</strong></p>
+</div>
+
+<p>The other gate constants, from the same pass:</p>
+
+<table>
+<thead>
+<tr><th>Constant (value)</th><th>Verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><code>MAX_USABLE_HORIZONTAL_ACCURACY_M</code> (32.0)</td><td>keep; the Note&nbsp;10 rung reason is void. Rejects 0 / 8.7 / 4.5 %.</td></tr>
+<tr><td><code>MAX_GOOD_SPEED_ACCURACY_MPS</code> (2.0)</td><td>keep. Pixel median 0.85 / 1.57 / 1.43 m/s.</td></tr>
+<tr><td><code>GAP_THRESHOLD_SECONDS</code> (2.0)</td><td>keep on raw (worst 1.14 s); wrong for FUSED (2.02 s).</td></tr>
+<tr><td><code>GATE_SIGMAS</code> (5.0), <code>BEARING_WINDOW_SECONDS</code> (2.5)</td><td><strong>must be re-derived</strong> — both scale with receiver accuracy and set the gate's drawn width.</td></tr>
+<tr><td><code>MAX_EXTRAPOLATION_INTERVALS</code> (2.0)</td><td>keep, re-word.</td></tr>
+<tr><td><code>MIN_PLAUSIBLE_LAP_FRACTION</code> (0.9), <code>MAX_CLEAN_CROSSING_SPAN_INTERVALS</code> (2), <code>MAX_RIDER_FACING_ACCELERATION_G</code> (1.5)</td><td>keep — Pixel-backed or physics.</td></tr>
+<tr><td><code>MAX_CONFIRMED_FIX_LOSS</code> (0.013), <code>MAX_GAP_SECONDS</code> (2.5), <code>MISSED_GATE_LAPS</code> (1.6), <code>MIN_LAP_DISTANCE_FRACTION</code> (0.5), <code>GATE_DEPTH_FIXES</code> (4.0)</td><td><strong>cannot derive</strong> — each rests on a Note&nbsp;10 failure no Pixel fixture reproduces. Mark unverified on this phone.</td></tr>
+</tbody>
+</table>
+
+<h3 id="which-stream-decides-first">The decision that comes first: which stream</h3>
+
+<p>FUSED is about twice as accurate. Read it and S2 and S3 sit at 10.66 and 9.89&nbsp;m and pass
+<strong>today's 12&nbsp;m gate</strong>. It must not be taken on the accuracy figure alone: it
+reports no satellite count, so one trust channel disappears; its worst interval crosses
+<code>GAP_THRESHOLD_SECONDS</code>; and its positions are derived, so smoothing across corners or
+snapping toward roads could hide a worse trajectory behind a better median.</p>
+
+<p><strong>The measurement that settles it:</strong> time laps on both streams for all three
+sessions and compare each with RaceChrono's lap times. Equal or better laps make FUSED the better
+stream; worse laps at better accuracy is smoothing. <code>tdb laps</code> and
+<code>tdb compare</code> have no <code>--provider</code> option yet. Note that RaceChrono's laps
+were computed <a href="#racechrono-used-our-fixes">from the raw stream</a>, so it is not a neutral
+referee between the two.</p>
+
+<h3 id="what-the-three-sessions-cannot-support">What these three sessions cannot support</h3>
+
+<ul>
+<li>Where lap timing fails on the Pixel. All three find every lap, so the top of the working window
+is unknown.</li>
+<li>Any Pixel track session with real fix loss.</li>
+<li>Whether FUSED preserves the line through a corner, as opposed to position accuracy.</li>
+<li>A second circuit, or a second day. Three sessions, one morning, one kart track.</li>
+</ul>
 
 </main>
 
