@@ -99,10 +99,9 @@ Logger writes **raw only**; every derived value is reproducible from raw.
 
 ## Read this much, and no more
 
-**Always:** this file, then [handbook/STATUS.html](handbook/STATUS.html). This file is short;
-STATUS.html is currently **~7,000 words against its own 4,000-word budget** — over budget, and
-STATUS.html says so in its own first section rather than hiding it. STATUS.html carries a
-compressed product summary near its top, so **you do not need Notion to begin work.**
+**Always:** this file, then [handbook/STATUS.html](handbook/STATUS.html). Both are short —
+STATUS.html has a 4,000-word budget; keep it inside that. STATUS.html carries a compressed
+product summary near its top, so **you do not need Notion to begin work.**
 
 Then read *only* what the task needs:
 
