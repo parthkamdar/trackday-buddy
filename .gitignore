@@ -30,6 +30,11 @@ __pycache__/
 
 # Mapbox access token. Never committed; see handbook/dev-setup.html.
 .mapbox-token
+*mapbox-token*
+
+# Handover kit from the Linux machine. Holds a copy of the token.
+/trackday-buddy-handover/
+
 .verify/
 docs/repo-index.md
 .claude/settings.local.json
